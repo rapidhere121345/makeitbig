@@ -146,6 +146,17 @@ func _test_camera_projection() -> void:
 			_expect(input.gameplay_to_screen(world_point).is_equal_approx(screen), "%s: unloaded input camera differs from rendered camera at %s" % [id, str(focus)])
 			_expect(input.screen_to_gameplay(screen).is_equal_approx(world_point), "%s: pointer inverse differs at %s" % [id, str(focus)])
 
+	# The actual approach spawn used to put the head above the top edge.
+	var boss := Vector2(570, 435.5625)
+	var ranger := boss + Vector2(-230, 280)
+	for view in [input, rendered]:
+		view.set_layout_id("colossus_approach")
+		view.begin_frame(viewport, ranger, bounds, boss)
+		var head: float = view.gameplay_to_screen(boss).y - 134.0 * view.native_scale()
+		_expect(head >= 86.0 and view.gameplay_to_screen(ranger).y + 34.0 <= 608.0, "boss framing clips the opening encounter")
+	_expect(input.screen_to_gameplay(rendered.gameplay_to_screen(boss)).is_equal_approx(boss), "boss pointer projection drifted")
+
+
 func _test_campaign() -> void:
 	var registry = Registry.new()
 	_expect(registry.load_campaign().is_empty(), "battlefield campaign invalid")

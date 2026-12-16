@@ -138,7 +138,7 @@ static func validate(command, current_tick: int, equipped_abilities, allow_dodge
 	return _receipt(STATUS_ACCEPTED, "ok", _normalize(candidate, allowed_fields))
 
 
-static func arbitrate(commands: Array, current_tick: int, equipped_abilities, allow_dodge: bool = true) -> Dictionary:
+static func arbitrate(commands: Array, current_tick: int, equipped_abilities, allow_dodge: bool = true, unavailable_mobility: Dictionary = {}) -> Dictionary:
 	var entries: Array[Dictionary] = []
 	for command in commands:
 		var receipt := validate(command, current_tick, equipped_abilities, allow_dodge)
@@ -158,7 +158,10 @@ static func arbitrate(commands: Array, current_tick: int, equipped_abilities, al
 		var category := _category(command)
 		match category:
 			"mobility":
-				if kept.mobility or kept.offensive:
+				var ability := KIND_DODGE if command.kind == KIND_DODGE else ABILITY_DASH
+				if unavailable_mobility.has(ability):
+					_reject_receipt(receipt, String(unavailable_mobility[ability]))
+				elif kept.mobility or kept.offensive:
 					_reject_receipt(receipt, "action_conflict")
 				else:
 					kept.mobility = true

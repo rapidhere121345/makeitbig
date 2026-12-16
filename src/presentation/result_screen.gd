@@ -1,31 +1,8 @@
 class_name ResultScreen
 extends Control
-## Contract settlement: what actually happened in the run that just ended.
-##
-## The header and actions stay pinned. The left lane scrolls complete reward
-## and item text inside a bounded viewport, with pagination outside that viewport.
-## Three-column combat metrics retain their existing layout and typography.
-##
-## Content: values come from the settlement payload; the only bar uses actual
-## rooms_completed / room_count. No score or event tree is inferred. Missing data is
-## left out instead of being drawn as a zero -- a reported zero is a reading and
-## stays -- and a field outside the known table is listed raw in the collapsible
-## Calculation Details block, together with the untruncated drop ids.
-##
-## Drop cards: the face of a card is what the run produced -- the published Chinese
-## name of the base item, its slot and its affixes -- beside one full-size subject
-## icon. The instance id, the base id, the raw affix families and the drop source
-## never enter the player-facing face. They stay reachable through
-## get_equipment_card_texts for the F10 evidence harness and get_detail_text.
-##
-## Names: read-only from the content table (EarlyItemRegistry over
-## content/early_items.json). An explicit name field on the drop wins, then the
-## published table, then the raw id -- an id neither source covers keeps its own
-## text and is never guessed at.
-##
-## Art: drop icons are canonical cells of the published 24-icon batch, read through
-## FacilityArt. An id the package does not publish resolves to null and the card
-## keeps its text alone; no stand-in is drawn in its place.
+## Presents the immutable settlement receipt alongside current equipment ownership.
+## Loot and combat readings scroll in their own lanes, with navigation and exit
+## actions anchored to the shell. Technical evidence stays on the F10 surface.
 
 signal base_requested
 signal ending_requested
@@ -43,9 +20,7 @@ const ResultWidgetsScript = preload("res://src/presentation/result/result_widget
 const ResultReportPanelScript = preload("res://src/presentation/result/result_report_panel.gd")
 const ResultLootPanelScript = preload("res://src/presentation/result/result_loot_panel.gd")
 
-## The shell's one UI resolution. Every rect below is expressed in these pixels.
-const DESIGN_SIZE := Vector2(1280.0, 720.0)
-const SCREEN_MARGIN := 24
+const SCREEN_MARGIN := 28
 
 const DETAIL_HEADING := "Calculation Details"
 const DETAIL_SHOW_TEXT := "Show Calculation Details"
@@ -74,7 +49,7 @@ var _detail_button: Button
 ## The header/report lane and the loot lane are collaborators under
 ## src/presentation/result/; the screen keeps the shell layout, the footer
 ## actions, the settlement state and the public accessors.
-var _report = ResultReportPanelScript.new(self)
+var _report = ResultReportPanelScript.new()
 var _loot = ResultLootPanelScript.new(self)
 var _content: Control
 var _base_button: Button
@@ -86,6 +61,12 @@ func _ready() -> void:
 	_build_ui()
 	_apply_presentation()
 	focus_default_action.call_deferred()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED and is_node_ready():
+		_report.apply_locale(result, _contract)
+		_loot.apply_locale()
 
 
 func present(result: Dictionary, contract: Dictionary = {}, current_profile: Dictionary = {}) -> void:
@@ -121,16 +102,12 @@ func _build_ui() -> void:
 	_report.build_header(root)
 	_build_body(root)
 	_build_footer(root)
-	ResultWidgetsScript.place_section(root.get_node("ResultHeader"), 0.0, 0.0, 0.0, 107.0)
-	ResultWidgetsScript.place_section(root.get_node("ResultContent"), 0.0, 1.0, 121.0, -32.0)
+	ResultWidgetsScript.place_section(root.get_node("ResultHeader"), 0.0, 0.0, 0.0, 94.0)
+	ResultWidgetsScript.place_section(root.get_node("ResultContent"), 0.0, 1.0, 104.0, -60.0)
 	ResultWidgetsScript.place_section(root.get_node("ResultFooter"), 1.0, 1.0, -44.0, 0.0)
 	_layout_footer_against_body()
 	resized.connect(_layout_footer_against_body)
 	(root.get_node("ResultFooter") as Control).minimum_size_changed.connect(_layout_footer_against_body)
-	resized.connect(_report.sync_metric_columns)
-	resized.connect(_loot.sync_page_size)
-	_report.sync_metric_columns()
-	_loot.sync_page_size()
 
 
 func _layout_footer_against_body() -> void:
@@ -169,7 +146,13 @@ func _build_footer(root: Control) -> void:
 	var footer := HBoxContainer.new()
 	footer.name = "ResultFooter"
 	footer.add_theme_constant_override("separation", 12)
+	footer.alignment = BoxContainer.ALIGNMENT_END
 	root.add_child(footer)
+	var spacer := Control.new()
+	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	spacer.size_flags_stretch_ratio = 4.5
+	footer.add_child(spacer)
 	_contract_button = Button.new()
 	_contract_button.name = "ContractAgainButton"
 	_contract_button.text = CONTRACT_BUTTON_TEXT
@@ -220,7 +203,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 func _apply_presentation() -> void:
 	var outcome := String(result.get("outcome", "unknown")).to_lower()
 	var is_final_victory := outcome == "final_victory"
-	_report.apply_header(result, outcome)
+	_report.apply_metrics(result, outcome)
 	_ending_button.visible = is_final_victory
 	_contract_button.visible = not is_final_victory
 	_base_button.size_flags_stretch_ratio = 0.75 if is_final_victory else 1.3
@@ -228,7 +211,7 @@ func _apply_presentation() -> void:
 	ResultWidgetsScript.set_button_primary(_ending_button, is_final_victory)
 	_report.apply_report(result, _contract)
 	_loot.apply(result, UiKit.as_dictionary(result.get("rewards", {})))
-	_report.apply_headline(result, outcome, _loot.equipment_drop_entries.size(), _loot.proxy_component_count)
+	_report.apply_follow_up(result, outcome, _loot.proxy_component_count)
 
 
 ## The authoritative instance id, whole. A display that shortens an id hides the one

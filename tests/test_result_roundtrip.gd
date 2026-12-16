@@ -54,7 +54,7 @@ func _run() -> void:
 	var slot := String(item.slot)
 	var result: Control = game.current_screen
 	var review := result.find_children("ReviewDrop_*", "Button", true, false)[0] as Button
-	_expect(review.text == "Comparison (Not Equipped)" and not review.disabled
+	_expect(review.text == "Compare at Loadout" and not review.disabled
 		and result.get_equipment_card_summaries()[0].contains("Stored, Not Equipped"),
 		"fresh drop state/action is wrong: %s / %s" % [review.text, result.get_equipment_card_summaries()], failures)
 	review.pressed.emit()
@@ -96,7 +96,7 @@ func _run() -> void:
 		await _frames(3)
 		result = game.current_screen
 		_expect(result.get_equipment_card_summaries()[0].contains("Stored, Not Equipped")
-			and (result.find_children("ReviewDrop_*", "Button", true, false)[0] as Button).text == "Comparison (Not Equipped)"
+			and (result.find_children("ReviewDrop_*", "Button", true, false)[0] as Button).text == "Compare at Loadout"
 			and game.application_state.last_result == receipt,
 			"unequip return failed to refresh status or changed reward facts: %s" % [result.get_equipment_card_summaries()], failures)
 	_finish(game, failures)

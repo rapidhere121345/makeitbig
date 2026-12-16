@@ -108,6 +108,7 @@ func attach(presenter: Variant, initial_state: Dictionary, presentation_runtime:
 	if is_instance_valid(_grounding_layer):
 		_grounding_layer.free()
 	world_presenter = presenter
+	world_presenter.ground_layer.modulate = Color("a8b9d3")
 	_grounding_layer = GroundingScript.new()
 	_grounding_layer.name = "TownGrounding"
 	_grounding_layer.configure(world_presenter.sort_root)

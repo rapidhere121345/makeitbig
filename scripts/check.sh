@@ -40,6 +40,24 @@ PY
 # plugin or headless runtime never completes initialization. Keep that probe
 # from occupying a foreground turn forever.
 MIB_CHECK_TIMEOUT_SEC="${MIB_CHECK_TIMEOUT_SEC:-30}"
-timeout --foreground --kill-after=5s "${MIB_CHECK_TIMEOUT_SEC}s" \
-  "$GODOT_BIN" --headless --path . --check-only --script res://tests/run_all.gd "$@"
+# On a fresh checkout the editor must register global classes and resources
+# before the parser can resolve dependencies. Godot can exit zero even after
+# reporting a compilation error in a dependency.
+check_godot() {
+  local seconds="$1" log
+  shift
+  log="$(mktemp "$MIB_TEST_STATE_DIR/godot-check.XXXXXXXX")"
+  if ! timeout --foreground --kill-after=5s "${seconds}s" \
+    "$GODOT_BIN" --headless --path . "$@" 2>&1 | tee "$log" ||
+    grep -Eq 'SCRIPT ERROR:|^ERROR:' "$log"; then
+    echo "[makeitbig] Godot check failed. See $log" >&2
+    return 1
+  fi
+  rm -f "$log"
+}
+
+if [[ ! -s .godot/global_script_class_cache.cfg ]]; then
+  check_godot 180 --import
+fi
+check_godot "$MIB_CHECK_TIMEOUT_SEC" --check-only --script res://tests/run_all.gd "$@"
 echo "[makeitbig] static checks passed"

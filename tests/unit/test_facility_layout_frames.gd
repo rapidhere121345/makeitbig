@@ -36,11 +36,7 @@ func _initialize() -> void:
 	quit(0 if errors.is_empty() else 1)
 
 
-## Concept 10/03: the four open slots and the hero share the top row, the eight locked
-## slots and the current/candidate comparison share the lower row, and each pair spans
-## the workspace exactly. These are the relations the page reads; a page that put the
-## hero under the strip, or the comparison under the strip, has to fail here instead of
-## only in a capture.
+## The comparison has its own vertical budget, independent of the hero.
 func _check_loadout_regions(errors: Array[String]) -> void:
 	for outer in [Vector2(1024,576),Vector2(1280,720),Vector2(1366,768),Vector2(1600,900),Vector2(1920,1080),Vector2(1600,1000)]:
 		var frame := Layout.frame(outer,"loadout")
@@ -51,24 +47,16 @@ func _check_loadout_regions(errors: Array[String]) -> void:
 		var hero: Rect2 = regions.hero
 		var locked: Rect2 = regions.locked
 		var compare: Rect2 = regions.compare
-		if slots.position != Vector2.ZERO or slots.size.y != 192.0:
-			errors.append("%s: the slots are not the 192px top-left lane" % label)
-		if hero.position.y != slots.position.y or hero.size != Vector2(248.0,192.0):
-			errors.append("%s: the hero is not a 248x192 cell on the slots' own top edge" % label)
-		if hero.position.x < slots.end.x or hero.position.x - slots.end.x != Layout.ROW_GAP or hero.end.x != workspace.x:
-			errors.append("%s: the hero is not right of the four slots with exactly one row gap" % label)
-		if slots.size.x != workspace.x - 260.0:
-			errors.append("%s: the four-slot strip is not the workspace minus the hero's lane" % label)
-		if locked.position.y != slots.end.y + Layout.ROW_GAP or compare.position.y != locked.position.y:
-			errors.append("%s: the locked grid and the comparison are not the shared lower row" % label)
-		if locked.position.x != 0.0 or locked.size.x != floorf(workspace.x * 0.30):
-			errors.append("%s: the locked grid is not the floor(.30w) lower-left block" % label)
-		if compare.position.x - locked.end.x != Layout.ROW_GAP or compare.end.x != workspace.x:
-			errors.append("%s: the comparison is not right of the locked grid with exactly one row gap" % label)
-		if locked.size.y != maxf(210.0,workspace.y - locked.position.y) or compare.size.y != locked.size.y:
-			errors.append("%s: the lower row is not the remaining body height floored at 210" % label)
-		if locked.size.x / 4.0 < 64.0:
-			errors.append("%s: the lower-left block cannot hold four 64px locked cells" % label)
+		if hero.position != Vector2.ZERO or hero.size.y != 192 or hero.size.x < 256:
+			errors.append("%s: the Ranger must fit fully in the left column" % label)
+		if slots.position != Vector2(hero.end.x + Layout.ROW_GAP, 0) or slots.end.x != workspace.x:
+			errors.append("%s: the four slots must occupy the right column" % label)
+		if locked.position != Vector2(0, hero.end.y + Layout.ROW_GAP) or locked.end != Vector2(hero.end.x, workspace.y):
+			errors.append("%s: skills must fill the remaining space under the Ranger" % label)
+		if compare.position != Vector2(slots.position.x, slots.end.y + Layout.ROW_GAP) or compare.end != workspace:
+			errors.append("%s: the backpack must fill the column under the slots" % label)
+		if compare.size.y < 420 or compare.position.y >= hero.end.y:
+			errors.append("%s: the comparison lost first-screen space" % label)
 		for rect: Rect2 in [slots,hero,locked,compare]:
 			if not Rect2(Vector2.ZERO,workspace).encloses(rect): errors.append("%s: a loadout region leaves the workspace" % label)
 		if slots.intersects(hero) or locked.intersects(compare): errors.append("%s: two loadout regions overlap" % label)

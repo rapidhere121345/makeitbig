@@ -71,10 +71,10 @@ const SUMMARY_MEASURE_SNAPSHOT := {
 ## world_polish_v01 ships each icon as its own authored 32x32 PNG, so every
 ## cell's atlas region is the whole texture.
 const SKILL_ICON_CELLS := {
-	"Skill1Button": Rect2(0.0, 0.0, 32.0, 32.0),
-	"Skill2Button": Rect2(0.0, 0.0, 32.0, 32.0),
-	"Skill3Button": Rect2(0.0, 0.0, 32.0, 32.0),
-	"DodgeButton": Rect2(0.0, 0.0, 32.0, 32.0),
+	"Skill1Button": Rect2(4, 4, 619, 619),
+	"Skill2Button": Rect2(631, 4, 619, 619),
+	"Skill3Button": Rect2(4, 631, 619, 619),
+	"DodgeButton": Rect2(631, 631, 619, 619),
 }
 const SKILL_NAMES := {
 	"Skill1Button": "Piercing",
@@ -94,6 +94,14 @@ func _run() -> void:
 	var hud := ArenaHudScript.new()
 	root.add_child(hud)
 	await process_frame
+	var boss_warning := CombatEnemyStateScript.new(Vector2.ZERO, 720.0, true, 2)
+	boss_warning.action_state = "windup"
+	boss_warning.action_id = "lane"
+	boss_warning.impact_tick = 35
+	_expect(FrameBuilderScript.boss_cue(boss_warning, 34) == "Fireline · 0.1 s", "last windup tick must still warn before impact", failures)
+	boss_warning.action_state = "recovery"
+	boss_warning.core_vulnerable = true
+	_expect(FrameBuilderScript.boss_cue(boss_warning, 35) == "Core exposed", "vulnerable core takes priority over recovery", failures)
 	_test_room_progress(hud, failures)
 	_test_input_feedback_strip(hud, failures)
 	_test_loot_prompt(hud, failures)
@@ -132,7 +140,7 @@ func _run() -> void:
 		var carrier_style := top_bar.get_theme_stylebox("panel") as StyleBoxFlat
 		_expect(carrier_style != null and is_zero_approx(carrier_style.bg_color.a), "TopBar compatibility carrier must stay transparent", failures)
 	if action_bar != null:
-		_expect(action_bar.size.y <= 104.5 and action_bar.size.x >= 440.0 and action_bar.size.x <= 448.0, "action dock must stay in its single-row lower-right envelope, is %s" % str(action_bar.size), failures)
+		_expect(action_bar.size.y <= 104.5 and action_bar.size.x == 408.0 and action_bar.get_global_rect().get_center().x == 640.0, "action dock must stay in its single row at bottom center, is %s" % str(action_bar.size), failures)
 	var frame := Rect2(Vector2.ZERO, Vector2(1280.0, 720.0))
 	_expect(hud.size == frame.size, "HUD is not laid out on the 1280x720 frame: %s" % str(hud.size), failures)
 	var top_panels: Array[PanelContainer] = [hero_frame, boss_frame, utility_frame]
@@ -224,7 +232,7 @@ func _run() -> void:
 		var hud_font: Font = hero_status.get_theme_font("font")
 		_expect(hud_font != null and hud_font.has_char("R".unicode_at(0)), "HUD text is not drawn with the packaged SC font", failures)
 		_expect(not (hud_font is SystemFont), "HUD must not fall back to a SystemFont", failures)
-		_expect(hud_font == ShellThemeScript.data_font(), "combat HUD should use the medium sans data face", failures)
+		_expect(hud_font == ShellThemeScript.data_font(), "combat HUD should use the semibold data face", failures)
 		_expect(hero_status.get_theme_constant("outline_size") == 1, "combat HUD text lost its crisp one-pixel outline", failures)
 	_expect((hud.find_child("FeedbackLabel", true, false) as Label).get_theme_font_size("font_size") >= 18, "feedback text fell below the 18px floor", failures)
 	for utility_name in ["ReturnButton", "SummaryToggleButton"]:
@@ -240,7 +248,7 @@ func _run() -> void:
 		_expect(utility_frame != null and utility_frame.get_global_rect().encloses(utility_button.get_global_rect()),
 			"%s escapes the utility frame at %s" % [utility_name, str(utility_button.get_global_rect())], failures)
 
-	_expect(String(hud.icon_pending_reason).is_empty(), "approved skill icons did not load: %s" % hud.icon_pending_reason, failures)
+	_expect(hud.find_child("HeroPortrait", true, false).portrait != null, "Ranger portrait missing", failures)
 	for node_name in SKILL_CELLS:
 		var button := _cell(hud, node_name)
 		_expect(button != null, "missing skill cell %s" % node_name, failures)
@@ -253,14 +261,14 @@ func _run() -> void:
 		_expect(icon != null and state_label != null and name_label != null and key_label != null, "cell %s lost its icon/key/state/name labels" % node_name, failures)
 		if icon == null or state_label == null or name_label == null:
 			continue
-		_expect(icon.custom_minimum_size == Vector2(32.0, 32.0) and icon.size == Vector2(32.0, 32.0), "cell %s icon is not displayed at the authored 32px native size" % node_name, failures)
-		_expect(icon.texture_filter == CanvasItem.TEXTURE_FILTER_NEAREST, "cell %s icon is not nearest-neighbour" % node_name, failures)
+		_expect(icon.custom_minimum_size == Vector2(58,58) and icon.size == Vector2(58,58), "cell %s icon is not displayed at the 58px HUD size" % node_name, failures)
+		_expect(icon.texture_filter == CanvasItem.TEXTURE_FILTER_LINEAR, "cell %s illustration is missing downsampling" % node_name, failures)
 		_expect(icon.stretch_mode == TextureRect.STRETCH_KEEP_ASPECT_CENTERED and icon.expand_mode == TextureRect.EXPAND_IGNORE_SIZE, "cell %s icon must preserve the native cell aspect" % node_name, failures)
 		var atlas := hud.skill_icon(node_name) as AtlasTexture
 		_expect(atlas != null, "cell %s has no approved atlas icon" % node_name, failures)
 		if atlas != null:
-			_expect(atlas.region == SKILL_ICON_CELLS[node_name], "cell %s uses atlas region %s instead of its approved 32x32 cell" % [node_name, str(atlas.region)], failures)
-			_expect(atlas.atlas != null and atlas.atlas.get_width() == 32 and atlas.atlas.get_height() == 32, "cell %s atlas is not the authored 32x32 world_polish_v01 icon" % node_name, failures)
+			_expect(atlas.region == SKILL_ICON_CELLS[node_name], "cell %s uses atlas region %s instead of its skill quadrant" % [node_name, str(atlas.region)], failures)
+			_expect(atlas.atlas != null and atlas.atlas.get_size() == Vector2(1254, 1254) and atlas.filter_clip, "cell %s atlas is not using the isolated skill atlas" % node_name, failures)
 		_expect(name_label.text == SKILL_NAMES[node_name], "cell %s name copy is wrong" % node_name, failures)
 		_expect(name_label.get_theme_font_size("font_size") >= 18, "cell %s name fell below the 18px readability floor" % node_name, failures)
 		_expect(state_label.get_theme_font_size("font_size") >= 18, "cell %s state fell below the 18px readability floor" % node_name, failures)
@@ -331,14 +339,14 @@ func _run() -> void:
 	# The strip keeps the true ratio; the two totals behind it stay one Tab away.
 	_expect(_label_text(hud, "HeroHealthLabel") == "HP  72 / 100", "hero strip copy is wrong: %s" % _label_text(hud, "HeroHealthLabel"), failures)
 	_expect(_label_text(hud, "BossHpLabel") == "25.0%", "boss strip copy is wrong: %s" % _label_text(hud, "BossHpLabel"), failures)
-	_expect("Actual Ratio Known" in _label_text(hud, "BossStateLabel"), "known-ratio state must be explicit", failures)
+	_expect(_label_text(hud, "BossStateLabel").is_empty() and _label_text(hud, "BossRatioLabel").contains("Actual Same-Layer Ratio"), "idle target should keep ratio detail in report", failures)
 	# The selection is locked for as long as the battle runs, for Manual exactly as for
 	# AUTO. That is the invariant the previous strip carried, and it needs no new field.
-	_expect(mode_label.text == "MANUAL [Locked]", "concept mode chip must state the locked selection, is %s" % mode_label.text, failures)
-	_expect("[Locked]" in _visible_copy(hud), "the mode lock is not on the default screen", failures)
+	_expect(mode_label.text == "Manual" and mode_label.tooltip_text.contains("Locked"), "concept mode chip must state the locked selection, is %s" % mode_label.text, failures)
+	_expect(mode_label.get_node("../ModeLock").is_visible_in_tree(), "the mode lock is not on the default screen", failures)
 	manual["battle_over"] = true
 	hud.present(manual)
-	_expect(mode_label.text == "MANUAL", "a finished battle must release the mode chip, is %s" % mode_label.text, failures)
+	_expect(mode_label.text == "Manual" and not mode_label.get_node("../ModeLock").visible, "a finished battle must release the mode chip, is %s" % mode_label.text, failures)
 	_expect("Combat Ended" in _label_text(hud, "ModeStateLabel"), "finished battle must not advertise usable combat keys", failures)
 	manual["battle_over"] = false
 	hud.present(manual)
@@ -390,8 +398,8 @@ func _run() -> void:
 	manual["dodge_cooldown_seconds"] = 1.2
 	hud.present(manual)
 	_expect("EXPONENTIAL".to_lower() in _all_copy(summary).to_lower(), "verified growth type is missing", failures)
-	_expect(_state(hud, "Skill1Button") == "CD 0.7s" and skill_one.disabled, "skill cooldown state is wrong", failures)
-	_expect(_state(hud, "DodgeButton") == "CD 1.2s" and dodge.disabled, "dodge cooldown state is wrong", failures)
+	_expect(_state(hud, "Skill1Button") == "0.7s" and skill_one.disabled, "skill cooldown state is wrong", failures)
+	_expect(_state(hud, "DodgeButton") == "1.2s" and dodge.disabled, "dodge cooldown state is wrong", failures)
 	var skill_progress := skill_one.get_node_or_null("CooldownProgress") as ProgressBar
 	var dodge_progress := dodge.get_node_or_null("CooldownProgress") as ProgressBar
 	_expect(skill_progress != null and dodge_progress != null, "skill cells lost their cooldown progress carriers", failures)
@@ -402,11 +410,13 @@ func _run() -> void:
 	hud.present(manual)
 	_expect(absf(hud.skill_cooldown_progress("Skill1Button") - (13.0 / 30.0 - 0.2) / (13.0 / 30.0)) <= 0.005, "piercing arrow cooldown progress is not truthful from registry cooldown: %.4f" % hud.skill_cooldown_progress("Skill1Button"), failures)
 	_expect(absf(hud.skill_cooldown_progress("DodgeButton") - (35.0 / 30.0 - 0.6) / (35.0 / 30.0)) <= 0.005, "dodge cooldown progress is not truthful from registry cooldown: %.4f" % hud.skill_cooldown_progress("DodgeButton"), failures)
+	var dodge_mask := dodge.get_node("SkillIcon/CooldownMask") as TextureProgressBar
+	_expect(dodge_mask.visible and absf(dodge_mask.value + dodge_progress.value - 1.0) < 0.002, "radial cooldown does not match the time remaining", failures)
 	_expect(_icon_modulate(hud, "Skill1Button") != Color.WHITE, "cooling icon must be dimmed without baked text", failures)
 	_expect(_button_border_color(skill_one) != ready_border, "cooldown must change the action-cell border tone as well as text/icon brightness", failures)
 	manual["attack_cooldown_seconds"] = 1.0 / 30.0
 	hud.present(manual)
-	_expect(_state(hud, "Skill1Button") == "CD <0.1s" and skill_one.disabled, "sub-tick cooldown must not be printed as an ambiguous 0.0s", failures)
+	_expect(_state(hud, "Skill1Button") == "<0.1s" and skill_one.disabled, "sub-tick cooldown must not be printed as an ambiguous 0.0s", failures)
 
 	var action_snapshot := _snapshot()
 	action_snapshot["attack_cooldown_seconds"] = 0.3
@@ -433,6 +443,10 @@ func _run() -> void:
 	action_snapshot["attack_phase_label"] = ""
 	hud.present(action_snapshot)
 	_expect(_state(hud, "Skill1Button") == "Buffered", "phase-free buffered attack did not keep the continuous-fire buffer copy", failures)
+	action_snapshot["battle_over"] = true
+	hud.present(action_snapshot)
+	_expect(_state(hud, "Skill1Button") == "Ended" and skill_one.disabled, "finished encounter kept a buffered shot", failures)
+	action_snapshot["battle_over"] = false
 	action_snapshot["attack_buffered"] = false
 	action_snapshot["attack_request_open"] = false
 	hud.present(action_snapshot)
@@ -535,11 +549,17 @@ func _run() -> void:
 	hud.present(equipped)
 	_expect(_state(hud, "Skill2Button") == "Ready" and not skill_two.disabled, "equipped hunter mark is not ready", failures)
 	_expect(_state(hud, "Skill3Button") == "Ready" and not skill_three.disabled, "equipped dash is not ready", failures)
+	for ticks in [4, 3]:
+		equipped["dodge_cooldown_seconds"] = float(ticks) / 30.0
+		equipped["dash_cooldown_seconds"] = float(ticks) / 30.0
+		hud.present(equipped)
+		_expect(dodge.disabled == (ticks > 3) and skill_three.disabled == (ticks > 3), "manual buttons must accept the same last three ticks as keyboard mobility", failures)
+	equipped["dodge_cooldown_seconds"] = 0.0
 	equipped["hunter_mark_cooldown_seconds"] = 2.4
 	equipped["dash_cooldown_seconds"] = 1.7
 	hud.present(equipped)
-	_expect(_state(hud, "Skill2Button") == "CD 2.4s" and skill_two.disabled, "hunter mark cooldown state is wrong", failures)
-	_expect(_state(hud, "Skill3Button") == "CD 1.7s" and skill_three.disabled, "dash cooldown state is wrong", failures)
+	_expect(_state(hud, "Skill2Button") == "2.4s" and skill_two.disabled, "hunter mark cooldown state is wrong", failures)
+	_expect(_state(hud, "Skill3Button") == "1.7s" and skill_three.disabled, "dash cooldown state is wrong", failures)
 	equipped["marked_entity_id"] = 12
 	equipped["marked_target_label"] = "Melee Pursuer"
 	equipped["hunter_mark_remaining_seconds"] = 3.5
@@ -575,7 +595,7 @@ func _run() -> void:
 	auto["proxy_prediction"] = "stable"
 	auto["last_proxy_failure"] = {"category": "cooldown", "reason": "skill not ready"}
 	hud.present(auto)
-	_expect(mode_label.text.contains("AUTO") and mode_label.text.contains("Locked"), "auto chip is not explicit: %s" % mode_label.text, failures)
+	_expect(mode_label.text == "Auto" and mode_label.tooltip_text.contains("Locked"), "auto chip is not explicit: %s" % mode_label.text, failures)
 	_expect(skill_one.disabled and skill_two.disabled and skill_three.disabled and dodge.disabled, "auto mode must disable every operation button", failures)
 	_expect(_state(hud, "Skill1Button") == "Proxy" and _state(hud, "DodgeButton") == "Proxy", "auto controls do not name proxy ownership", failures)
 	_expect(_icon_modulate(hud, "Skill1Button") != Color.WHITE and _button_border_color(skill_one) != ready_border, "AUTO lock must use both icon brightness and border tone", failures)
@@ -589,8 +609,8 @@ func _run() -> void:
 	_expect(_state(hud, "Skill1Button") == "Proxy", "idle auto attack did not return to proxy control copy", failures)
 	_expect(_state(hud, "Skill2Button") == "AUTO" and _state(hud, "Skill3Button") == "AUTO", "auto must visibly lock active skills 2/3", failures)
 	_expect("Last Proxy Block" in _all_copy(summary) and "Skill Not Ready" in _all_copy(summary), "summary did not expose latest proxy refusal", failures)
-	_expect("AUTO" in mode_label.text and "Locked" in mode_label.text, "auto chip must pair the mode with a lock glyph, not colour alone", failures)
-	_expect("AUTO" in _visible_copy(hud) and "Manual Input" not in _visible_copy(hud) and "Proxy " not in _visible_copy(hud), "the proxy explanation belongs to the open detail, not the idle strip", failures)
+	_expect(mode_label.text == "Auto" and mode_label.get_node("../ModeLock").is_visible_in_tree(), "auto chip must pair the mode with a lock glyph, not colour alone", failures)
+	_expect("Auto" in _visible_copy(hud) and "Manual Input" not in _visible_copy(hud) and "Proxy " not in _visible_copy(hud), "the proxy explanation belongs to the open detail, not the idle strip", failures)
 	_expect("Input Locked" in _label_text(hud, "ModeStateLabel"), "auto detail must state the locked binding authority", failures)
 
 	var resource_snapshot := _snapshot()
@@ -701,7 +721,7 @@ func _run() -> void:
 	long_details["selected_mode"] = "Auto"
 	long_details["battle_over"] = true
 	hud.present(long_details)
-	_expect(mode_label.text == "AUTO", "settled AUTO must not be mislabeled MANUAL", failures)
+	_expect(mode_label.text == "Auto" and not mode_label.get_node("../ModeLock").visible, "settled AUTO must not be mislabeled MANUAL", failures)
 	_expect("Combat Ended" in _label_text(hud, "ModeStateLabel"), "settled AUTO still advertises live key state", failures)
 	await _test_elite_feedback(hud, failures)
 
@@ -764,6 +784,13 @@ func _test_compact_english_readouts(hud: Control, failures: Array[String]) -> vo
 	var heading := hud.find_child("EncounterHeading", true, false) as Label
 	var hero := hud.find_child("HeroStatusLabel", true, false) as Label
 	var target := hud.find_child("BossStateLabel", true, false) as Label
+	var target_bar := hud.find_child("BossHealthBar", true, false) as ProgressBar
+	_expect(target_bar.visible and is_equal_approx(target_bar.value, 100.0), "live target meter must use its own HP", failures)
+	snapshot["attack_target_health"] = 180.0
+	hud.present(snapshot)
+	_expect(is_equal_approx(target_bar.value, 25.0), "the live target meter did not track damage", failures)
+	snapshot["attack_target_health"] = 720.0
+	hud.present(snapshot)
 	_expect(hero.text == "Stable" and hero.tooltip_text.contains("Key Status"),
 		"compact hero status lost its full meaning", failures)
 	_expect(heading.text.contains("Clear foes") and not heading.text.contains("Cleared")

@@ -25,7 +25,39 @@ var stream := Stream.new()
 var targets: Array[Dictionary] = [{"entity_id": 7, "kind_id": "grunt", "health": 100.0, "position": Vector2(100, 0), "is_boss": false}]
 
 
+func _test_evasion_timing() -> void:
+	for kind in ["dodge", "dash"]:
+		_reset({})
+		var first := Protocol.dodge(1, "ranger", 1, 1000, 0) if kind == "dodge" else Protocol.cast(1, "ranger", 1, "dash", 0, 1000, 0)
+		var step := _step([first])
+		var cooldown := int(step.player[kind + "_cooldown_ticks"])
+		for i in range(cooldown - 5):
+			_step([])
+		first.tick = world.tick + 1
+		first.sequence = 2
+		_expect(_step([first]).receipts[0].reason == "cooldown_active", "too-early evasion was queued")
+		first.tick = world.tick + 1
+		_expect(state.unavailable_mobility().has(kind), "too-early press can still suppress another action")
+		first.sequence = 3
+		step = _step([first])
+		_expect(not state.unavailable_mobility().has(kind), "queueable press lost its action priority")
+		_expect(step.receipts[0].status == "buffered", kind + " missed the three-tick buffer")
+		for i in 2:
+			_expect(_step([]).receipts.is_empty(), "buffered evasion fired too early")
+		step = _step([])
+		_expect(step.receipts.size() == 1 and step.receipts[0].accepted and step.receipts[0].command.sequence == 3
+			and int(step.player[kind + "_started_tick"]) == 1 + cooldown, kind + " failed to start exactly when ready")
+	for after_release in [false, true]:
+		_reset({})
+		_step([Protocol.cast(1, "ranger", 1, "piercing_arrow", 7)])
+		if after_release:
+			for i in 5: _step([])
+		var canceled := _step([Protocol.dodge(world.tick + 1, "ranger", 2, 0, 1000)])
+		_expect((canceled.player.attack_cooldown_ticks > 0) == after_release, "only unreleased shots should refund cooldown")
+
+
 func _initialize() -> void:
+	_test_evasion_timing()
 	_reset({"three_skill_rhythm_windup_ticks": 2.0, "lost_mark_candidate_ticks": 3.0, "dodge_cooldown_reduction": 0.2, "first_critical_bonus_generations": 2, "expiry_payload_retention": 0.5})
 	var step := _step([Protocol.cast(1, "ranger", 1, "piercing_arrow", 7)])
 	var receipt: Dictionary = step.receipts[0]

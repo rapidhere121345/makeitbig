@@ -2,3 +2,6 @@
 art/fonts/LICENSE-noto-cjk.txt -text
 art/fonts/PROVENANCE.md -text
 docs/art-production/p1-icon-expansion-v01/EXECUTED_PROMPTS.json -text
+# Upstream OFL copies include one space at the end of line 21.
+art/fonts/LICENSE-barlow.txt -text whitespace=-blank-at-eol
+art/fonts/LICENSE-cinzel.txt -text whitespace=-blank-at-eol

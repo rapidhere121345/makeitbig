@@ -92,6 +92,16 @@ func snapshot(tick: int) -> Dictionary:
 	return slice
 
 
+## A mobility press that cannot even be queued must not suppress a shot
+## in the same batch. Leave the final three ticks eligible for buffering.
+func unavailable_mobility() -> Dictionary:
+	var blocked := {}
+	for kind: String in ["dodge", "dash"]:
+		if int(_values[kind + "_cooldown_ticks"]) > Skill.MOBILITY_INPUT_BUFFER_TICKS:
+			blocked[kind] = "cooldown_active"
+	return blocked
+
+
 func equipped_ability_ids() -> Array[String]:
 	var result: Array[String] = ["piercing_arrow"]
 	var skills: Array = _build.get("skills", [])

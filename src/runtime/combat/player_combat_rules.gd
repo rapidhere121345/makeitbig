@@ -115,7 +115,7 @@ func advance_tick(tick: int, routed_intent: Dictionary, read_only_targets: Array
 					receipt = request_cast(tick, String(command.get("ability_id", "")), int(command.get("target_entity_id", 0)), _direction(command), _targets)
 				_:
 					receipt = _rejected("invalid_command")
-		if String(receipt.get("reason", "")) == "mobility_conflict" and _buffer_mobility(tick, command):
+		if String(receipt.get("reason", "")) in ["mobility_conflict", "cooldown_active"] and _buffer_mobility(tick, command):
 			receipt = {"accepted": false, "status": "buffered", "reason": "mobility_buffered"}
 		action_events.append_array(receipt.get("action_events", []))
 		receipts.append(_command_receipt(tick, command, receipt))
@@ -311,7 +311,12 @@ func _start_mobility(tick: int, kind: String, input_direction: Vector2) -> Dicti
 		return _rejected("mobility_conflict")
 	var interrupted_events: Array = []
 	if not bool(values.talent_capabilities.get("mobility_preserves_mark_and_lineage", false)):
+		var drawing := _state._timeline.phase_at(tick) == "windup"
 		interrupted_events = interrupt_action(tick, kind).get("events", [])
+		# Evading before release consumes the draw but no shot. Once the
+		# projectile exists, keep its cooldown even if mobility cuts recovery.
+		if drawing and not interrupted_events.is_empty():
+			values.attack_cooldown_ticks = 0
 	var direction := input_direction.normalized() if input_direction != Vector2.ZERO else (values.player_facing as Vector2).normalized()
 	if direction == Vector2.ZERO:
 		direction = Vector2.RIGHT
@@ -371,14 +376,19 @@ func _process_action_events(events: Array) -> void:
 
 
 func _buffer_mobility(tick: int, command: Dictionary) -> bool:
-	var remaining := maxi(int(_state._values.dodge_remaining_ticks), int(_state._values.dash_remaining_ticks))
-	if remaining <= 0 or remaining > Motion.MOBILITY_INPUT_BUFFER_TICKS:
+	var dodge := String(command.get("kind", "")) == Protocol.KIND_DODGE
+	if not dodge and not (String(command.get("kind", "")) == Protocol.KIND_CAST and String(command.get("ability_id", "")) == "dash"):
 		return false
-	if String(command.get("kind", "")) != Protocol.KIND_DODGE and not (String(command.get("kind", "")) == Protocol.KIND_CAST and String(command.get("ability_id", "")) == "dash"):
+	# Both the current displacement and the requested cooldown must end
+	# inside the same short window. Neither clock is advanced by a press.
+	var values := _state._values
+	var cooldown := int(values.dodge_cooldown_ticks if dodge else values.dash_cooldown_ticks)
+	var remaining := maxi(int(values.dodge_remaining_ticks), int(values.dash_remaining_ticks))
+	if maxi(cooldown, remaining) > Skill.MOBILITY_INPUT_BUFFER_TICKS:
 		return false
 	var buffer := command.duplicate(true)
 	buffer["request_tick"] = tick
-	buffer["expires_tick"] = tick + Motion.MOBILITY_INPUT_BUFFER_TICKS
+	buffer["expires_tick"] = tick + Skill.MOBILITY_INPUT_BUFFER_TICKS
 	_state._values.mobility_input_buffer = buffer
 	return true
 
@@ -392,9 +402,11 @@ func _take_ready_mobility(tick: int) -> Dictionary:
 		return {}
 	if int(_state._values.dodge_remaining_ticks) > 0 or int(_state._values.dash_remaining_ticks) > 0:
 		return {}
-	_state._values.mobility_input_buffer = {}
 	var kind := "dodge" if String(buffer.get("kind", "")) == Protocol.KIND_DODGE else "dash"
-	if int(_state._values[kind + "_cooldown_ticks"]) > 0 or (kind == "dash" and kind not in _state.equipped_ability_ids()):
+	if int(_state._values[kind + "_cooldown_ticks"]) > 0:
+		return {}
+	_state._values.mobility_input_buffer = {}
+	if kind == "dash" and kind not in _state.equipped_ability_ids():
 		return {}
 	var command := buffer.duplicate(true)
 	command.erase("request_tick")

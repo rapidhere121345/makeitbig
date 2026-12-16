@@ -44,11 +44,11 @@ static func draw_contact(canvas: CanvasItem, feet: Vector2, size: Vector2, stren
 ## The lowest opaque contour within the sprite's base band supplies the seam.
 ## Roof/canopy pixels high above the base cannot create a floating shadow.
 ## Anchor is relative to region, as with draw_texture_rect_region's destination.
-static func base_stamp(texture: Texture2D, region: Rect2, anchor: Vector2) -> Dictionary:
+static func base_stamp(texture: Texture2D, region: Rect2, anchor: Vector2, surface: String = "", variation: int = 0) -> Dictionary:
 	if texture == null or not region.has_area():
 		return {}
 	var identity := texture.resource_path if not texture.resource_path.is_empty() else str(texture.get_instance_id())
-	var key := "%s:%s:%s" % [identity, region, anchor]
+	var key := "%s:%s:%s:%s:%d" % [identity, region, anchor, surface, variation]
 	if _bases.has(key):
 		var cached: Dictionary = _bases[key]
 		_bases.erase(key)
@@ -74,30 +74,72 @@ static func base_stamp(texture: Texture2D, region: Rect2, anchor: Vector2) -> Di
 				break
 	if lowest < 0:
 		return {}
+	# Low isometric walls can rise by half their width from the front corner.
+	var stone := surface in ["snow", "slate"]
 	var band := maxi(8, ceili(crop.size.y * 0.27))
+	if stone:
+		band = maxi(band, ceili(crop.size.x * 0.48))
 	var top := maxi(0, lowest - band)
-	var image := Image.create(crop.size.x + 16, lowest - top + 14, false, Image.FORMAT_RGBA8)
+	var dressed := not surface.is_empty()
+	var reach := 15 if dressed else 9
+	var drift := 0.55 if dressed else 0.35
+	var radius := 7 if dressed else 4
+	var image := Image.create(crop.size.x + 40, lowest - top + reach + 8, false, Image.FORMAT_RGBA8)
 	for x in bottoms.size():
 		var y: int = bottoms[x]
 		if y < top:
 			continue
-		for down in range(-1, 10):
-			for spread in range(-3, 5):
-				var point := Vector2i(x + 5 + spread + int(maxi(down, 0) * 0.35), y - top + 2 + down)
-				if point.x < 0 or point.y < 0 or point.x >= image.get_width() or point.y >= image.get_height():
-					continue
-				var alpha := 0.43 * maxf(0.0, 1.0 - absf(float(down) - 1.0) / 9.0) * (1.0 - absf(float(spread)) / 5.0)
+		for down in range(-1, reach + 1):
+			var fade := maxf(0.0, 1.0 - absf(float(down) - 1.0) / reach)
+			var density := 0.64 * fade * fade if dressed else 0.43 * fade
+			for spread in range(1 - radius, radius + 1):
+				var point := Vector2i(x + 12 + spread + int(maxi(down, 0) * drift), y - top + 2 + down)
+				var alpha := density * (1.0 - absf(float(spread)) / (radius + 1))
 				if alpha > image.get_pixelv(point).a:
 					image.set_pixelv(point, Color(SHADOW, alpha))
-	var result := {"texture": ImageTexture.create_from_image(image), "offset": Vector2(-5, top - 2) - anchor + Vector2(crop.position) - region.position,
+	if dressed:
+		_add_grit(image, bottoms, top, surface, variation)
+	var result := {"texture": ImageTexture.create_from_image(image), "offset": Vector2(-12, top - 2) - anchor + Vector2(crop.position) - region.position,
 		"base_y": lowest - anchor.y, "source_unchanged": true}
 	while _bases.size() >= MAX_BASE_STAMPS:
 		_bases.erase(_bases.keys()[0])
 	_bases[key] = result
 	return result
 
-static func draw_base(canvas: CanvasItem, texture: Texture2D, region: Rect2, anchor: Vector2, feet: Vector2, strength: float = 1.0) -> void:
-	var stamp := base_stamp(texture, region, anchor)
+## Cluster little chipped stones on the receiving surface. Each cluster has a
+## shared dark pocket and a short north-west highlight. Only the cached stamp
+## receives these pixels. The placement hash stays fixed as the camera pans.
+static func _add_grit(image: Image, bottoms: PackedInt32Array, top: int, surface: String, variation: int) -> void:
+	var face := Color("353d49cb")
+	var edge := Color("596471b8")
+	var shade := Color("121a2680")
+	if surface == "earth":
+		face = Color("44392fd9")
+		edge = Color("77634a80")
+	elif surface == "snow":
+		face = Color("45506687")
+		edge = Color("7d8eaa77")
+		shade = Color("25324855")
+	for x in range(2 + variation, bottoms.size(), 5):
+		if bottoms[x] < top:
+			continue
+		var bits := absi(hash(Vector2i(x, variation)))
+		if bits % 5 < (3 if surface == "snow" else 2):
+			continue
+		var origin := Vector2i(x + 12, bottoms[x] - top + 4 + bits % 6)
+		for chip in (2 if surface == "snow" else 3):
+			var pos := origin + Vector2i(bits % 15 - 7, (bits >> 4) % 7 - 2)
+			var width := 2 + (bits >> 7) % (6 if chip == 0 else 3)
+			var height := ceili(width * 0.52)
+			image.fill_rect(Rect2i(pos + Vector2i(1, height - 1), Vector2i(width, 2)), shade)
+			image.fill_rect(Rect2i(pos, Vector2i(width, height)), face)
+			image.fill_rect(Rect2i(pos + Vector2i(1, -1), Vector2i(maxi(1, width - 2), 2)), edge)
+			image.set_pixelv(pos + Vector2i(0, height - 1), shade)
+			bits >>= 6
+
+static func draw_base(canvas: CanvasItem, texture: Texture2D, region: Rect2, anchor: Vector2, feet: Vector2, strength: float = 1.0, surface: String = "") -> void:
+	var variation := 0 if surface.is_empty() else absi(hash(Vector2i(feet))) % 4
+	var stamp := base_stamp(texture, region, anchor, surface, variation)
 	if canvas != null and not stamp.is_empty():
 		canvas.draw_texture(stamp.texture, (feet + (stamp.offset as Vector2)).round(), Color(1.0, 1.0, 1.0, clampf(strength, 0.0, 1.0)))
 
@@ -131,4 +173,4 @@ static func draw_dressing(canvas: CanvasItem, texture: Texture2D, anchor: Vector
 	elif family == "relic":
 		draw_pool(canvas, feet, 18.0, ARCANE, 0.09)
 	draw_base(canvas, texture, Rect2(Vector2.ZERO, texture.get_size()), anchor, feet, 0.95)
-	canvas.draw_texture(texture, (feet - anchor).round())
+	canvas.draw_texture(texture, (feet - anchor).round(), Color.WHITE if family in ["votives", "relic"] else Color("c1cfe3"))

@@ -12,6 +12,7 @@ static func material_for(role: String) -> ShaderMaterial:
 		var material := ShaderMaterial.new()
 		material.shader = OutlineShader
 		material.set_shader_parameter("rim_color", RIMS[key])
+		material.set_shader_parameter("brightness", 1.42 if key == "hero" else 1.22)
 		_materials[key] = material
 	return _materials[key] as ShaderMaterial
 

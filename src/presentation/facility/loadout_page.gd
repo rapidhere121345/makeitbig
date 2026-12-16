@@ -114,24 +114,20 @@ func _build_real_loadout() -> void:
 	var left := _workbench_region(stage,"LoadoutLockedRegion",regions.locked)
 	var right := _workbench_region(stage,"LoadoutCompareRegion",regions.compare)
 	var hero := _workbench_region(stage,"LoadoutHeroRegion",regions.hero)
-	slot_column.add_theme_constant_override("separation", 2)
+	slot_column.add_theme_constant_override("separation", 0)
 	_build_slot_grid(slot_column, slots, open, equipped, inventory, {})
-	var character_note: Label = FacilityWidgets.note_label("Select a slot to compare and replace equipment in your backpack")
-	character_note.name = "LoadoutCharacterDescription"
-	slot_column.add_child(character_note)
 	_build_loadout_skill_strip(left)
-	var locked: VBoxContainer = FacilityWidgets.section_in(left, "Backpack and Progression", "ClosedEquipmentSlots")
-	var locked_style: StyleBoxFlat = FacilityWidgets.recessed_panel_style("well")
+	var locked: VBoxContainer = FacilityWidgets.section_in(left, "Ranger", "ClosedEquipmentSlots")
+	var locked_style: StyleBoxFlat = ShellThemeScript.reading_surface()
 	locked_style.content_margin_top = 4
 	locked_style.content_margin_bottom = 4
 	_screen.section_panel(locked).add_theme_stylebox_override("panel", locked_style)
 	locked.add_theme_constant_override("separation", 2)
-	var reason: Label = FacilityWidgets.note_label("Main Hand · Off Hand · Gloves · Ring\n" + _resolved_build_fact_lines()[1].get_slice("    Class:", 0))
+	var reason: Label = FacilityWidgets.note_label(_resolved_build_fact_lines()[1].get_slice("    Class:", 0))
 	reason.name = "ClosedSlotReason"
 	locked.add_child(reason)
 	var slot_reference := Button.new()
 	slot_reference.name = "ClosedSlotReferenceToggle"
-	slot_reference.text = "All 12 Slots"
 	slot_reference.tooltip_text = "View all slots and availability in the popup, without a long table on this page."
 	slot_reference.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	slot_reference.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -356,6 +352,7 @@ func _resolved_build_fact_lines() -> Array[String]:
 ## frame stacks the strip instead of shrinking a cell below the 64px icon display.
 func _build_slot_grid(parent: Container, equipment_slots: Array, open_slots: Array, equipped_ids: Dictionary, inventory: Array, _composition: Dictionary) -> void:
 	var section: VBoxContainer = FacilityWidgets.section_in(parent, "", "OpenSlotStrip")
+	_screen.section_panel(section).add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 	var row := GridContainer.new()
 	row.name = "OpenSlotRow"
 	row.columns = 4
@@ -376,11 +373,19 @@ func _slot_cell(slot: String, equipped_ids: Dictionary, inventory: Array, _open_
 	cell.name = "LoadoutSlotCell_" + token
 	cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	cell.add_theme_stylebox_override("panel", FacilityWidgets.slot_cell_box(focused,item.is_empty()))
+	var horizontal: bool = _screen.layout_frame.x >= 1160
+	var row: BoxContainer = HBoxContainer.new() if horizontal else VBoxContainer.new()
+	row.add_theme_constant_override("separation", 4 if horizontal else 0)
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	cell.custom_minimum_size.y = 92 if horizontal else 132
+	cell.add_child(row)
 	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation",2)
-	cell.add_child(column)
+	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	column.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(column)
 	var title: Label = FacilityWidgets.note_label(_slot_title(slot))
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT if horizontal else HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_color_override("font_color", ShellThemeScript.AMBER if focused else ShellThemeScript.BONE)
 	column.add_child(title)
 	var canonical: String = _screen.art.canonical_id("equipment_slot",slot) if item.is_empty() else _screen.art.canonical_id("equipment_base",String(item.get("base_item_id","")))
 	var texture: Texture2D = _screen.body_icon_texture(canonical)
@@ -389,9 +394,10 @@ func _slot_cell(slot: String, equipped_ids: Dictionary, inventory: Array, _open_
 		icon.name = "SlotIcon_" + token
 		icon.set_meta("canonical_id",canonical)
 		icon.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		column.add_child(icon)
+		row.add_child(icon)
+		row.move_child(icon, 0)
 	var state: Label = FacilityWidgets.note_label("Unequipped" if item.is_empty() else "Equipped")
-	state.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	state.horizontal_alignment = title.horizontal_alignment
 	column.add_child(state)
 	var button := Button.new()
 	button.name = "SlotFocus_" + token
@@ -409,9 +415,9 @@ func _build_slot_compare(open_slots: Array, equipped_ids: Dictionary, inventory:
 		section.add_child(FacilityWidgets.note_label("No available slots on this page can be compared."))
 		return
 	var candidates_panel: VBoxContainer = FacilityWidgets.section_in(section, "Equipment Backpack · %s" % _slot_title(_screen.focus_slot), "CandidateListPanel_%s" % UiKit.stable_node_token(_screen.focus_slot))
-	var panel_style := _screen.section_panel(candidates_panel).get_theme_stylebox("panel").duplicate() as StyleBox
-	panel_style.content_margin_top = 6
-	panel_style.content_margin_bottom = 6
+	var panel_style := ShellThemeScript.reading_surface()
+	panel_style.content_margin_top = 12
+	panel_style.content_margin_bottom = 12
 	_screen.section_panel(candidates_panel).add_theme_stylebox_override("panel", panel_style)
 	candidates_panel.add_theme_constant_override("separation", 4)
 	var alternatives := _same_slot_candidates(_screen.focus_slot, String(equipped_ids.get(_screen.focus_slot, "")), inventory)
@@ -474,17 +480,18 @@ func _refresh_candidate_results() -> void:
 	_screen.loadout_empty_hint.name = "BackpackInspectionHint"
 	_screen.loadout_empty_hint.alignment = BoxContainer.ALIGNMENT_CENTER
 	_screen.loadout_empty_hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_screen.loadout_empty_hint.custom_minimum_size.y = 246
+	var detail_height := maxf(246.0, float(FacilityLayoutScript.loadout_regions(Vector2(_screen.layout_frame.x, maxf(570, _screen.layout_frame.y))).compare.size.y) - 160.0)
+	_screen.loadout_empty_hint.custom_minimum_size.y = detail_height
 	var hint_title: Label = FacilityWidgets.body_label("No Matching Candidates" if alternatives.is_empty() and not all_alternatives.is_empty() else "Choose a piece of loot to see what it changes")
 	hint_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_screen.loadout_empty_hint.add_child(hint_title)
-	var hint_note: Label = FacilityWidgets.note_label("Click Reset to view all\nEquipped items can still be inspected" if alternatives.is_empty() and not all_alternatives.is_empty() else "Hover to inspect · Click to pin comparison\nReview both gains and costs before equipping")
+	var hint_note: Label = FacilityWidgets.note_label("Click Reset to view all\nEquipped items can still be inspected" if alternatives.is_empty() and not all_alternatives.is_empty() else "Hover to inspect · Click to pin comparison")
 	hint_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_screen.loadout_empty_hint.add_child(hint_note)
 	backpack_row.add_child(_screen.loadout_empty_hint)
 	_screen.loadout_backpack_detail_region = Control.new()
 	_screen.loadout_backpack_detail_region.name = "BackpackDetail"
-	_screen.loadout_backpack_detail_region.custom_minimum_size = Vector2(0, 246)
+	_screen.loadout_backpack_detail_region.custom_minimum_size = Vector2(0, detail_height)
 	_screen.loadout_backpack_detail_region.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_screen.loadout_backpack_detail_region.clip_contents = true
 	_screen.loadout_backpack_detail_region.mouse_entered.connect(_on_loadout_detail_mouse_entered)
@@ -512,7 +519,6 @@ func _on_loadout_backpack_inspected(instance_id: String) -> void:
 		call_deferred("_finish_loadout_backpack_exit")
 		return
 	if instance_id == _screen.loadout_backpack_selection:
-		_render_loadout_backpack_detail(instance_id)
 		return
 	_screen.loadout_backpack_selection = instance_id
 	_render_loadout_backpack_detail(instance_id)
@@ -620,17 +626,22 @@ func _add_current_item_backpack_detail(item: Dictionary) -> void:
 		_screen.loadout_backpack_detail.add_child(salvage_button)
 
 
-## The hero who wears the compared equipment stands beside the slot grid, so the page
-## answers "who is this for" without leaving the first screen — the same place cell
-## 03 of the approved concept sheet puts him. The frame is the ranger's own published
-## one; the caption names the clip, the cell and the integer display multiple in
-## words, and says plainly that this is the hero body rather than a paper doll whose
-## appearance follows the equipped items. No second class is offered or drawn.
+## Show the fixed Ranger portrait beside the equipped slots.
 func _build_character_column(parent: Container) -> void:
 	var content: VBoxContainer = FacilityWidgets.section_in(parent, "", "LoadoutCharacterPanel")
 	content.add_theme_constant_override("separation", 0)
 	var box := StyleBoxEmpty.new()
 	_screen.section_panel(content).add_theme_stylebox_override("panel",box)
+	var studio := TextureRect.new()
+	studio.name = "RangerStudio"
+	studio.texture = ShellThemeScript.ranger_studio()
+	studio.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	studio.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	studio.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	studio.self_modulate = Color(0.82, 0.85, 0.92)
+	var panel: PanelContainer = _screen.section_panel(content)
+	panel.add_child(studio)
+	panel.move_child(studio, 0)
 	var row: HBoxContainer = FacilityWidgets.make_row("LoadoutCharacterRow")
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	content.add_child(row)
@@ -642,9 +653,9 @@ func _build_character_column(parent: Container) -> void:
 	_screen.character_view = view
 	# The full identity copy remains with the open equipment slots, where it is
 	# visible without reducing the authored portrait cell.
-	view.tooltip_text = "Current Ranger · White Hood · Longbow and Backpack\nEquipment changes stats, not the current appearance."
+	view.tooltip_text = "Current Ranger · Teal Hood · Bow and Saffron Scarf\nEquipment changes stats, not the current appearance."
 	view.mouse_filter = Control.MOUSE_FILTER_STOP
-	var caption: Label = FacilityWidgets.note_label("Current Ranger · White Hood\nLongbow and Backpack · Fixed Appearance")
+	var caption: Label = FacilityWidgets.note_label("Current Ranger · Teal Hood\nBow and Saffron Scarf · Fixed Appearance")
 	caption.name = "LoadoutCharacterCaption"
 	caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	caption.visible = false
@@ -669,9 +680,6 @@ func _add_candidate_block(parent: Container, item: Dictionary) -> void:
 	cell.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 	parent.add_child(cell)
 	var content := VBoxContainer.new()
-	## Two-point vertical gaps: the standard candidate block (name, actions,
-	## comparison and all three fact lines) must clear the fixed pane at 720p
-	## without shrinking the 18px fact text.
 	content.add_theme_constant_override("separation", 2)
 	cell.add_child(content)
 	var header := HBoxContainer.new()
@@ -682,7 +690,7 @@ func _add_candidate_block(parent: Container, item: Dictionary) -> void:
 	headline.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	headline.add_theme_constant_override("separation", 8)
 	header.add_child(headline)
-	var name_label: Label = FacilityWidgets.body_label(_screen.item_display_name(item))
+	var name_label: Label = FacilityWidgets.heading_label(_screen.item_display_name(item))
 	name_label.name = "CandidateName_%s" % token
 	headline.add_child(name_label)
 	if instance_id == _screen.loadout_review_instance_id:
@@ -699,18 +707,12 @@ func _add_candidate_block(parent: Container, item: Dictionary) -> void:
 	preview_summary.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	headline.add_child(preview_summary)
 	var actions: HBoxContainer = FacilityWidgets.make_row("BackpackActions")
-	content.add_child(actions)
 	var equip: Button = _screen.action_button(actions, "Equip", "equip_item", {"instance_id": instance_id}, "Equip_%s" % token)
 	equip.tooltip_text = "Equip and Apply · " + _screen.item_display_name(item)
 	var decision_text := _candidate_decision_text(instance_id)
 	var preview := _equip_preview_data(instance_id)
-	_screen.add_interface_changes(content, preview)
 	var comparison_scroll := ScrollContainer.new()
 	comparison_scroll.name = "CandidateFactsRow_%s" % token
-	## Sized to the 246px detail pane after the name and action rows: the standard
-	## three-line facts block fits, longer rune/law rows scroll deliberately, and
-	## the container takes keyboard focus so the arrows reach the overflow. Font
-	## sizes stay at the published 18px floor.
 	comparison_scroll.custom_minimum_size.y = 78
 	comparison_scroll.focus_mode = Control.FOCUS_ALL
 	comparison_scroll.follow_focus = true
@@ -725,9 +727,13 @@ func _add_candidate_block(parent: Container, item: Dictionary) -> void:
 	comparison.tooltip_text = decision_text
 	comparison.present(_screen.facility_data.resolved_build.final_parameters, _equip_preview_data(instance_id).get("final_parameters", {}))
 	comparison_body.add_child(comparison)
-	var summary: Label = FacilityWidgets.note_label(_candidate_inline_item_facts(item))
+	var facts := _candidate_inline_item_facts(item)
+	var summary: Label = FacilityWidgets.note_label(facts.split("\n", true, 1)[-1].replace(" · Multiplier included in the comparison above", ""))
+	summary.tooltip_text = facts
 	summary.name = "CandidateSummary_%s" % token
 	comparison_body.add_child(summary)
+	_screen.add_interface_changes(content, preview)
+	content.add_child(actions)
 	var detail_text := "%s\n\nEquipment Conclusion\n%s\n\nSacred Law Preview\n%s\n%s" % [
 		_item_summary_text(item, true),
 		decision_text,
@@ -753,10 +759,8 @@ func _add_candidate_block(parent: Container, item: Dictionary) -> void:
 			String(salvage.get("operation", "")),
 			int(salvage.get("amount", 0))
 		))
-		# Candidate actions share one row. The amount stays on the button and the full
-		# yield stays in its tooltip, preventing a fourth vertical block from falling
-		# below the 246px first-screen surface at 1280x720.
 		actions.add_child(salvage_button)
+	actions.move_child(equip, -1)
 
 
 ## Sacred Law Preview is a state word, not a promise: a classification only appears when the

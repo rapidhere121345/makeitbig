@@ -138,7 +138,7 @@ func draw_shadows(canvas: CanvasItem, frame: Dictionary, world_view: RefCounted)
 			world_view.draw_shadow(canvas, world_view.gameplay_to_world(enemy.position), 20.0, 8.0, 0.38)
 	for loot: Dictionary in frame.get("loot_entities", []):
 		if String(loot.get("state", "")) == "available":
-			world_view.draw_shadow(canvas, world_view.gameplay_to_world(loot.get("position", Vector2.ZERO)), 12.0, 5.0, 0.30)
+			world_view.draw_loot_shadow(canvas, world_view.gameplay_to_world(loot.get("position", Vector2.ZERO)))
 	_record_report(frame, "actor_shadows")
 
 

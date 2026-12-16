@@ -120,6 +120,7 @@ func _build_header(root: Control) -> void:
 	header.add_child(title_row)
 	var title := Label.new()
 	title.name = "EndingTitle"
+	title.theme_type_variation = "DisplayLabel"
 	title.text = TITLE_TEXT
 	title.add_theme_font_size_override("font_size", TITLE_FONT_SIZE)
 	title.add_theme_color_override("font_color", ShellThemeScript.BONE)

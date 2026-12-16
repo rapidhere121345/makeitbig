@@ -293,20 +293,18 @@ func _run_layout_checks(failures: Array[String]) -> void:
 		_expect(frame_reading.size() == 2 and frame_reading[0] == 1216.0 and frame_reading[1] == 570.0,
 			"facility layout: the loadout report does not name the shipped 1216x570 frame (%s)" % str(frame_reading), failures)
 		var regions: Dictionary = report.get("regions", {})
-		var origin := slots_region.get_global_rect().position
+		var origin := hero_region.get_global_rect().position
 		for key: String in ["slots", "hero", "locked", "compare"]:
 			var region_node: Control = {"slots": slots_region, "hero": hero_region, "locked": locked_region, "compare": compare_region}[key]
 			var measured := Rect2(region_node.get_global_rect().position - origin, region_node.get_global_rect().size)
 			_expect(_same_rect(measured, regions.get(key, Rect2())),
 				"facility layout: the %s region is not the reported one (%s vs %s)" % [key, str(measured), str(regions.get(key, Rect2()))], failures)
-		# Concept 10/03: the hero is right of the four slots on the same top edge. The
-		# lower left starts with the two-column skill strip; closed equipment follows in
-		# that lane while the comparison begins alongside the skills.
-		_expect(hero_region.get_global_rect().position.x >= slots_region.get_global_rect().end.x and _same_top(hero_region, slots_region),
-			"facility layout: the hero region is not right of the four slots on the same top edge (%s vs %s)" % [str(hero_region.get_global_rect()), str(slots_region.get_global_rect())], failures)
-		_expect(portrait.get_global_rect().position.x >= strip.get_global_rect().end.x and _same_top(portrait, strip),
-			"facility layout: the hero is not right of the four open slots on the same top edge (%s vs %s)" % [str(portrait.get_global_rect()), str(strip.get_global_rect())], failures)
-		_expect(skill_strip.columns == 2 and _same_top(skill_strip, comparison)
+		# The portrait and skills anchor the left of the comparison workspace.
+		_expect(slots_region.get_global_rect().position.x >= hero_region.get_global_rect().end.x and _same_top(hero_region, slots_region),
+			"facility layout: the hero region is not left of the four slots on the same top edge (%s vs %s)" % [str(hero_region.get_global_rect()), str(slots_region.get_global_rect())], failures)
+		_expect(strip.get_global_rect().position.x >= portrait.get_global_rect().end.x and _same_top(portrait, strip),
+			"facility layout: the hero is not left of the four open slots on the same top edge (%s vs %s)" % [str(portrait.get_global_rect()), str(strip.get_global_rect())], failures)
+		_expect(skill_strip.columns == 2 and _same_top(skill_strip, locked_region) and _same_top(comparison, compare_region)
 			and closed.get_global_rect().position.y >= skill_strip.get_global_rect().end.y,
 			"facility layout: skills are not the two-column start of the lower-left lane before locked slots (%s / %s / %s)" % [str(skill_strip.get_global_rect()), str(closed.get_global_rect()), str(comparison.get_global_rect())], failures)
 	# Only the four usable slot cells belong on the surface. The complete twelve
@@ -608,9 +606,9 @@ func _check_open_workspace_styles(host: Control, screen: Control, failures: Arra
 				await _settle_frames()
 				var section := screen.find_child(entry[2], true, false) as PanelContainer
 				var style := section.get_theme_stylebox("panel") if section != null else null
-				_expect(style is StyleBoxFlat and (style as StyleBoxFlat).bg_color.a == 0.0
+				_expect(style is StyleBoxFlat and ((style as StyleBoxFlat).bg_color.a >= 0.9 if entry[0] == "loadout" else (style as StyleBoxFlat).bg_color.a == 0.0)
 					and (style as StyleBoxFlat).border_width_left == 0 and (style as StyleBoxFlat).border_width_bottom == 0,
-					"facility %s: workspace section should be unframed at %s in %s" % [entry[0], size, language], failures)
+					"facility %s: workspace contrast or edge treatment changed at %s in %s" % [entry[0], size, language], failures)
 				_check_logical_layout(screen, size, "%s %s %s" % [entry[0], size, language], failures)
 				if not String(entry[3]).is_empty():
 					var button := screen.find_child(entry[3], true, false) as Button

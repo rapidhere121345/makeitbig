@@ -8,7 +8,21 @@ coverage checks remain relevant: the interface is now offered in English and
 Simplified Chinese (see [LANGUAGE_POLICY.md](../../docs/LANGUAGE_POLICY.md)), and
 these complete SC fonts render the Chinese catalog without system fallback.
 
-## Current Production Fonts
+## Side-view typography
+
+The 2026-12-15 update uses Cinzel at weight 700 for Latin display text and Barlow Semi Condensed Medium for reading. Barlow Semi Condensed SemiBold carries controls, values and combat damage. Noto Serif CJK SC Medium and Noto Sans CJK SC Medium supply the matching Chinese glyphs. The runtime selects the Cinzel weight using the original variable font.
+
+These files are the unmodified Google Fonts originals used for the approved previews. The links point to upstream paths. The hashes identify the exact local copies. All three desktop export presets include the upstream licenses using `art/fonts/LICENSE-*.txt`.
+
+| Source and local filename | SHA-256 |
+| --- | --- |
+| [Cinzel-Variable.ttf](https://raw.githubusercontent.com/google/fonts/main/ofl/cinzel/Cinzel%5Bwght%5D.ttf) | `f4d83d34d1f6c741193e4acf4b3dff9531e5a67b6aa65228d00a7db72a4e0f34` |
+| [BarlowSemiCondensed-Medium.ttf](https://raw.githubusercontent.com/google/fonts/main/ofl/barlowsemicondensed/BarlowSemiCondensed-Medium.ttf) | `4998b693a190b76f2b11315844345a8546c1e2e6a320905507a9eed04edf8b48` |
+| [BarlowSemiCondensed-SemiBold.ttf](https://raw.githubusercontent.com/google/fonts/main/ofl/barlowsemicondensed/BarlowSemiCondensed-SemiBold.ttf) | `bd299f4bc5b44d30be8d42e9bad3a5df7d66af1cd55d0ed72a8b8916360a1424` |
+| [LICENSE-cinzel.txt](https://raw.githubusercontent.com/google/fonts/main/ofl/cinzel/OFL.txt) | `f2b3029aba64c378bf0963b62945eee15e564fe4330b934c8f2eb058282b5e83` |
+| [LICENSE-barlow.txt](https://raw.githubusercontent.com/google/fonts/main/ofl/barlowsemicondensed/OFL.txt) | `186d750eb496a4c17a76385f82be6aea2ac1cf2de074a811d63786cf374ea73f` |
+
+## Original Chinese typefaces
 
 The 2026-10-08 record assigns **Noto Serif CJK SC Medium** to titles, narrative,
 and body text, and **Noto Sans CJK SC Medium** to buttons, options, inputs, and
@@ -31,8 +45,7 @@ Upstream: [Noto CJK](https://github.com/notofonts/noto-cjk), pinned commit
 
 Embedded copyrights identify Adobe, 2017-2024 for Serif and 2014-2021 for Sans.
 Both use SIL OFL 1.1, permitting redistribution with the game. Full licenses and
-embedded copyright metadata are retained. Both platform exports include
-`LICENSE-noto-*.txt` through the export include filter.
+embedded copyright metadata are retained. The export include filter covers all Noto licenses.
 
 `ShellTheme.create()` loads its fonts from this directory, not from developer
 machine fonts or `SystemFont`. System fallback is disabled in import settings

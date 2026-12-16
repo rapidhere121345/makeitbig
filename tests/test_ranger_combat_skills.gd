@@ -723,8 +723,9 @@ func _test_manual_pointer_exact_selection(arena: Node, failures: Array[String]) 
 
 func _test_manual_pointer_blank_and_quick_edge(arena: Node, failures: Array[String]) -> void:
 	_configure_enemies(arena)
-	var blank: Vector2 = arena.session.player_position() + Vector2(0.0, 90.0)
+	var blank: Vector2 = arena.session.player_position() + Vector2(-120.0, -60.0)
 	var blank_screen: Vector2 = _gameplay_to_screen(arena, blank)
+	_expect(not arena.presentation.is_pointer_over_interface(blank_screen), "pointer blank: expected open ground outside the skill dock", failures)
 	arena.input_adapter.capture_attack_event(_mouse_attack_event(blank_screen, true), false, arena.gameplay_snapshot())
 	_expect(_piercing_cast(arena.input_adapter.collect_commands(arena.gameplay_snapshot())).is_empty(), "pointer blank: empty space fell back to another enemy", failures)
 	_expect(arena.input_adapter.manual_pointer_target_entity_id == 0 and arena.input_adapter.manual_pointer_status == arena.input_adapter.POINTER_STATUS_NO_TARGET, "pointer blank: empty click retained a target lock", failures)

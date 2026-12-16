@@ -4,3 +4,4 @@
 
 [node name="GameRoot" type="Node"]
 script = ExtResource("1_root")
+side_view = true

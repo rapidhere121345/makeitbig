@@ -13,6 +13,7 @@ const Animations := preload("res://src/presentation/combat_animation_controller.
 const Feedback := preload("res://src/presentation/combat_feedback_controller.gd")
 const FrameBuilder := preload("res://src/presentation/combat_presentation_frame_builder.gd")
 const ArenaHud := preload("res://src/presentation/arena_hud.gd")
+const Air := preload("res://src/presentation/scene_atmosphere.gd")
 const ArenaPresenter := preload("res://src/presentation/arena_presenter.gd")
 const ArenaCombatPresenter := preload("res://src/presentation/arena_combat_presenter.gd")
 const ArenaActorPresenter := preload("res://src/presentation/arena_actor_presenter.gd")
@@ -260,7 +261,7 @@ func load_assets(presentation_enabled: bool, interface_theme: Theme) -> Array[St
 		errors.append("presentation:%s" % String(_sort_report.error))
 	if not enabled:
 		return errors
-	font = ShellTheme.ui_font()
+	font = ShellTheme.data_font()
 	feedback.load_assets()
 	world_view = ArenaWorldView.new()
 	if not world_view.load_assets():
@@ -334,7 +335,7 @@ func commit(snapshot: Dictionary, input_view: Dictionary, display_delta: float =
 		_clear_render_state(String(binding.error))
 		return binding
 	_input_projection.set_layout_id(String(snapshot.get("layout_id", "rectangle_arena")))
-	_input_projection.begin_frame(Rect2(Vector2.ZERO, get_viewport_rect().size), snapshot["player_position"], snapshot["arena_rect"])
+	_input_projection.begin_frame(Rect2(Vector2.ZERO, get_viewport_rect().size), snapshot["player_position"], snapshot["arena_rect"], _boss_position(snapshot))
 	_domain.global_transform = _input_projection.gameplay_transform()
 	_set_native_visible(enabled)
 	if not enabled:
@@ -364,7 +365,7 @@ func commit(snapshot: Dictionary, input_view: Dictionary, display_delta: float =
 	# Camera preparation precedes occlusion and node submission. Draw callbacks
 	# reuse this committed camera; they never reset the per-part cutaway plan.
 	world_view.set_layout_id(String(snapshot.get("layout_id", "rectangle_arena")))
-	world_view.begin_frame(viewport, snapshot["player_position"], snapshot["arena_rect"])
+	world_view.begin_frame(viewport, snapshot["player_position"], snapshot["arena_rect"], _boss_position(snapshot))
 	_world_frame["camera_prepared"] = true
 	_domain.global_transform = world_view.gameplay_transform()
 	var submitted := actor_presenter.sync_sort_views(_domain, _actor_frame, world_view, display_delta)
@@ -457,10 +458,14 @@ func world_dependencies() -> Dictionary:
 	return {"world_view": world_view, "font": font}
 
 
+static func _boss_position(snapshot: Dictionary) -> Vector2:
+	return snapshot["boss"].position if snapshot.get("boss") != null else Vector2.INF
+
+
 func screen_to_gameplay(screen_point: Vector2, snapshot: Dictionary) -> Vector2:
 	# Coordinate interpretation is available even when all drawing is disabled.
 	_input_projection.set_layout_id(String(snapshot.get("layout_id", "rectangle_arena")))
-	_input_projection.begin_frame(Rect2(Vector2.ZERO, get_viewport_rect().size), snapshot["player_position"], snapshot["arena_rect"])
+	_input_projection.begin_frame(Rect2(Vector2.ZERO, get_viewport_rect().size), snapshot["player_position"], snapshot["arena_rect"], _boss_position(snapshot))
 	return _input_projection.screen_to_gameplay(screen_point)
 
 
@@ -488,7 +493,10 @@ func _pointer_query_accepts_point(node: Object) -> bool:
 func draw_ground_pass(canvas: CanvasItem) -> void:
 	if not _render_active:
 		return
+	# Cool the high-frequency terrain before actors and hostile warnings.
+	canvas.draw_rect(get_viewport_rect(), Color("10284752"))
 	canvas.draw_set_transform_matrix(world_view.world_transform())
+	world_view.draw_structure_shadows(canvas)
 	actor_presenter.draw_shadows(canvas, _actor_frame, world_view)
 	canvas.draw_set_transform_matrix(world_view.gameplay_transform())
 	combat_presenter.draw_ground(canvas, _combat_frame)
@@ -498,6 +506,7 @@ func draw_ground_pass(canvas: CanvasItem) -> void:
 func _draw() -> void:
 	if not _render_active:
 		return
+	Air.draw_winter_air(self, get_viewport_rect().size, float(_combat_frame["sim_tick"]) / FrameBuilder.SIM_TICKS_PER_SECOND, false)
 	draw_set_transform_matrix(world_view.world_transform())
 	combat_presenter.draw_target_indicators(self, _combat_frame, world_view)
 	draw_set_transform_matrix(world_view.gameplay_transform())
@@ -511,8 +520,8 @@ func _combat_focus_near_action_edge(snapshot: Dictionary, nearest: CombatEnemySt
 	if frame.size.x <= 0.0 or frame.size.y <= 0.0:
 		return false
 	_input_projection.set_layout_id(String(snapshot.get("layout_id", "rectangle_arena")))
-	_input_projection.begin_frame(frame, snapshot["player_position"], snapshot["arena_rect"])
-	var edge := Rect2(frame.end - Vector2(332.0, 190.0), Vector2(324.0, 182.0)).grow(24.0)
+	_input_projection.begin_frame(frame, snapshot["player_position"], snapshot["arena_rect"], _boss_position(snapshot))
+	var edge := Rect2(Vector2(frame.size.x * 0.5 - 204.0, frame.size.y - 112.0), Vector2(408.0, 100.0)).grow(24.0)
 	if edge.has_point(_input_projection.gameplay_to_screen(snapshot["player_position"])):
 		return true
 	if nearest != null and edge.has_point(_input_projection.gameplay_to_screen(nearest.position)):

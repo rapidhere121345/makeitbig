@@ -2,19 +2,18 @@ extends RefCounted
 ## R13 snowy-outpost production skin. New ground, ruins, beacon and colossus
 ## textures keep the original scene/legacy cells, layout and module anchors.
 ##
-## The world fills the whole window: the camera shows exactly the approved native
-## 640x360 framing at an integer 2x, follows the hero and keeps world headroom
-## above it so a colossus is never cut by the frame or the HUD.
+## The camera follows the hero at 2x. In the Colossus room it frames both
+## actors and uses a wider view below 940px to leave space for the boss and HUD.
 ##
 ## This file is presentation only. It never writes gameplay state and never
 ## derives damage, collision, AI or drop behaviour. The single size conversion in
 ## this package is the invertible transform built in begin_frame():
 ##
 ##   world  = anchor + (gameplay - arena.position) * GAMEPLAY_TO_WORLD
-##   screen = clip.position + (world - camera_origin) * DISPLAY_SCALE
+##   screen = clip.position + (world - camera_origin) * native_scale()
 ##
 ## so the playfield keeps its full geometry (uniform scale, no per-axis squeeze)
-## while the sprites are drawn at the fixed native 2x.
+## and sprites and pointer input share the same camera scale.
 
 const Readability = preload("res://src/presentation/actor_readability.gd")
 const PaletteScript = preload("res://src/presentation/combat_palette.gd")
@@ -72,6 +71,7 @@ var _sprites: Dictionary = {}
 var _textures: Dictionary = {}
 var _structures: Array[Dictionary] = []
 var _tower_feet := Vector2.ZERO
+var _view_scale := DISPLAY_SCALE
 var _clip := Rect2()
 var _arena := Rect2()
 var _anchor := Vector2.ZERO
@@ -116,7 +116,7 @@ func world_size() -> Vector2:
 
 
 func native_scale() -> float:
-	return DISPLAY_SCALE
+	return _view_scale
 
 
 func gameplay_scale() -> float:
@@ -132,7 +132,7 @@ func clip_rect() -> Rect2:
 
 
 func visible_world_size() -> Vector2:
-	return _clip.size / DISPLAY_SCALE
+	return _clip.size / _view_scale
 
 
 func camera_origin() -> Vector2:
@@ -230,7 +230,11 @@ func load_assets() -> bool:
 	return true
 
 
-func begin_frame(clip_rect: Rect2, focus_gameplay: Vector2, arena_rect: Rect2) -> void:
+func begin_frame(clip_rect: Rect2, focus_gameplay: Vector2, arena_rect: Rect2, boss_position: Vector2 = Vector2.INF) -> void:
+	# Frame the Colossus at a fixed scale throughout the fight so moving
+	# between close and long range never changes the pointer projection.
+	var boss_room := boss_position.is_finite() and _layout_id == "colossus_approach"
+	_view_scale = clampf((clip_rect.size.y - 268.0) / 336.0, 1.0, DISPLAY_SCALE) if boss_room else DISPLAY_SCALE
 	_clip = clip_rect
 	_arena = arena_rect
 	_grounding_counts = {"contact": 0, "base": 0, "base_ids": [], "lit": 0}
@@ -240,6 +244,16 @@ func begin_frame(clip_rect: Rect2, focus_gameplay: Vector2, arena_rect: Rect2) -
 	_hero_world = gameplay_to_world(focus_gameplay)
 	_hero_occlusion_box = _default_hero_cell(_hero_world)
 	_origin = camera_origin_for(_hero_world)
+	if boss_room:
+		var extent := visible_world_size()
+		var boss := gameplay_to_world(boss_position)
+		# Reserve the HUD strip above the raised hands and a dodge margin
+		# around the hero. At extreme separation the hero takes priority.
+		var top := boss.y - 134.0 - 96.0 / _view_scale
+		var lower := _hero_world.y - extent.y + 172.0 / _view_scale
+		var upper := _hero_world.y - 188.0 / _view_scale
+		var center := (_hero_world.y + boss.y - extent.y) * 0.5 - 50.0
+		_origin.y = roundf(clampf(clampf(minf(center, top), lower, maxf(lower, upper)), -128.0, maxf(0, WORLD_SIZE.y - extent.y) + 48.0))
 	_atmosphere_drawn = false
 	_cutaway.begin_frame()
 
@@ -264,11 +278,11 @@ func world_to_gameplay(world_point: Vector2) -> Vector2:
 
 
 func to_screen(world_point: Vector2) -> Vector2:
-	return _clip.position + (world_point - _origin) * DISPLAY_SCALE
+	return _clip.position + (world_point - _origin) * _view_scale
 
 
 func to_world(screen_point: Vector2) -> Vector2:
-	return _origin + (screen_point - _clip.position) / DISPLAY_SCALE
+	return _origin + (screen_point - _clip.position) / _view_scale
 
 
 func gameplay_to_screen(gameplay_point: Vector2) -> Vector2:
@@ -285,14 +299,14 @@ func screen_to_gameplay(screen_point: Vector2) -> Vector2:
 
 ## Native art (world) coordinates -> screen. Draw world art under this matrix.
 func world_transform() -> Transform2D:
-	return Transform2D(0.0, Vector2(DISPLAY_SCALE, DISPLAY_SCALE), 0.0, _clip.position - _origin * DISPLAY_SCALE)
+	return Transform2D(0.0, Vector2(_view_scale, _view_scale), 0.0, _clip.position - _origin * _view_scale)
 
 
 ## Gameplay (authoritative) coordinates -> screen. Draw telegraphs and status
 ## overlays under this matrix so nothing has to convert a single point by hand.
 func gameplay_transform() -> Transform2D:
-	var scale := DISPLAY_SCALE * GAMEPLAY_TO_WORLD
-	return Transform2D(0.0, Vector2(scale, scale), 0.0, _clip.position + (_anchor - _arena.position * GAMEPLAY_TO_WORLD - _origin) * DISPLAY_SCALE)
+	var scale := _view_scale * GAMEPLAY_TO_WORLD
+	return Transform2D(0.0, Vector2(scale, scale), 0.0, _clip.position + (_anchor - _arena.position * GAMEPLAY_TO_WORLD - _origin) * _view_scale)
 
 
 ## Draws one authoritative Piercing Arrow snapshot under gameplay_transform().
@@ -454,29 +468,34 @@ func draw_shadow(canvas: CanvasItem, feet_world: Vector2, width_world: float, de
 	GroundingScript.draw_contact(canvas, feet_world, Vector2(width_world, depth_world), alpha)
 
 
-## Room-local equipment is rendered as a small readable pickup marker. The item
-## preview remains detached data; this pass never inspects or mutates inventory.
+## Keep the reflected light below the combat warnings. Only the crystal itself
+## is sorted with actors, at the exact position used to collect the drop.
+func draw_loot_shadow(canvas: CanvasItem, feet_world: Vector2) -> void:
+	GroundingScript.draw_pool(canvas, feet_world, 21.0, PaletteScript.COLD, 0.26)
+	draw_shadow(canvas, feet_world, 17.0, 6.0, 0.55)
+
+
 func draw_loot(canvas: CanvasItem, feet_world: Vector2, entity: Dictionary) -> void:
 	if canvas == null or not feet_world.is_finite() or String(entity.get("state", "")) != "available":
 		return
-	var pulse := 1.0 + 0.12 * sin(float(entity.get("spawned_tick", 0)) * 0.25)
-	var center := feet_world + Vector2(0.0, -10.0)
-	var half := 6.0 * pulse
-	var diamond := PackedVector2Array([
-		center + Vector2(0.0, -half), center + Vector2(half, 0.0),
-		center + Vector2(0.0, half), center + Vector2(-half, 0.0),
-	])
-	canvas.draw_colored_polygon(diamond, Color(PaletteScript.COLD, 0.86))
-	canvas.draw_polyline(PackedVector2Array([
-		center + Vector2(0.0, -half), center + Vector2(half, 0.0),
-		center + Vector2(0.0, half), center + Vector2(-half, 0.0),
-		center + Vector2(0.0, -half),
-	]), PaletteScript.BONE, 1.0, false)
+	var foot := feet_world.round()
+	var top := foot + Vector2(0, -15)
+	var left := foot + Vector2(-6, -6)
+	var right := foot + Vector2(6, -6)
+	var ridge := foot + Vector2(-1, -5)
+	canvas.draw_colored_polygon(PackedVector2Array([top, right, foot, left]), Color("147080"))
+	canvas.draw_colored_polygon(PackedVector2Array([top, left, ridge]), Color("a5ffed"))
+	canvas.draw_colored_polygon(PackedVector2Array([top, ridge, right]), Color("45c5c8"))
+	canvas.draw_polyline(PackedVector2Array([left, top, right, foot, left]), Color("112333"), 1.5, false)
+	canvas.draw_polyline(PackedVector2Array([left, top, right]), PaletteScript.BONE, 1.0, false)
+	canvas.draw_line(ridge, foot, PaletteScript.COLD, 1.0, false)
 
 
 func draw_structure_shadows(canvas: CanvasItem) -> void:
-	for placement in structure_placements():
-		_draw_base_shadow(canvas, String(placement.get("id", "")), gameplay_to_world(_point(placement.get("feet", []))))
+	_grounding_counts.base = 0
+	_grounding_counts.base_ids.clear()
+	for entry in structure_draw_list():
+		_draw_base_shadow(canvas, entry.sprite_id, entry.feet_world)
 	_draw_base_shadow(canvas, "tower", tower_feet_world())
 
 
@@ -491,7 +510,8 @@ func _draw_base_shadow(canvas: CanvasItem, sprite_id: String, feet_world: Vector
 			break
 		_grounding_counts.base += 1
 		_grounding_counts.base_ids.append(sprite_id)
-		GroundingScript.draw_base(canvas, texture, band.source, feet_world - (band.dest as Rect2).position, feet_world)
+		var surface := "snow" if _layout_id == "snowbound_road" else "slate"
+		GroundingScript.draw_base(canvas, texture, band.source, feet_world - (band.dest as Rect2).position, feet_world, 1.0, surface)
 		return
 	var size := _cell_size(sprite(sprite_id))
 	_grounding_counts.contact += 1
@@ -730,7 +750,7 @@ func sprite_screen_rect(sprite_id: String, feet_world: Vector2) -> Rect2:
 		var rows: Array = metadata["keep_rows"]
 		region = Rect2(rect.position.x, rect.position.y + float(rows[0]), rect.size.x, float(rows[1]) - float(rows[0]))
 	var destination := Rect2((feet_world - anchor + (region.position - rect.position)).round(), region.size)
-	return Rect2(to_screen(destination.position), destination.size * DISPLAY_SCALE)
+	return Rect2(to_screen(destination.position), destination.size * _view_scale)
 
 
 ## Upper-band report. Solid-base clearance belongs to the authored movement
@@ -741,7 +761,7 @@ func hero_cover_report(hero_world_point: Vector2) -> Dictionary:
 
 func draw_structure(canvas: CanvasItem, sprite_id: String, feet_world: Vector2, _hero_world_point: Vector2) -> void:
 	for band: Dictionary in structure_geometry(sprite_id, feet_world):
-		_draw_cell_piece(canvas, _textures[band.texture], band.source, band.dest, band.dest, _lit(Color(1, 1, 1, band.alpha), feet_world))
+		_draw_cell_piece(canvas, _textures[band.texture], band.source, band.dest, band.dest, _lit(Color(1, 1, 1, band.alpha), feet_world) * Color("b7cce4"))
 
 
 func structure_draw_alpha(sprite_id: String, feet_world: Vector2, hero_world_point: Vector2) -> float:
@@ -750,7 +770,7 @@ func structure_draw_alpha(sprite_id: String, feet_world: Vector2, hero_world_poi
 
 func draw_tower(canvas: CanvasItem, _hero_world_point: Vector2) -> void:
 	for band: Dictionary in structure_geometry("tower", tower_feet_world()):
-		_draw_cell_piece(canvas, _textures[band.texture], band.source, band.dest, band.dest, _lit(Color(1, 1, 1, band.alpha), tower_feet_world()))
+		_draw_cell_piece(canvas, _textures[band.texture], band.source, band.dest, band.dest, _lit(Color(1, 1, 1, band.alpha), tower_feet_world()) * Color("cddbed"))
 
 ## ------------------------------------------------------------------- boss
 ## Part layout, per-part cutaway and footprints live in arena_world/boss_parts.gd.

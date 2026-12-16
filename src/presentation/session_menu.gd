@@ -93,6 +93,7 @@ func _ready() -> void:
 	column.add_theme_constant_override("separation", 12)
 	scroll.add_child(column)
 	_heading = _label("", 28)
+	_heading.theme_type_variation = "DisplayLabel"
 	outer.add_child(_heading)
 	outer.move_child(_heading, 0)
 	_note = _label("", 18)
@@ -222,6 +223,14 @@ func set_route(route: String) -> void:
 	_arena = route == "arena"
 	_launcher.visible = route in ["title", "base", "arena"]
 	_launcher.text = "Pause Esc" if _arena else "Settings F1"
+	if _arena:
+		preload("res://src/presentation/arena_hud/hud_style.gd").utility_button(_launcher)
+	else:
+		_launcher.remove_theme_font_override("font")
+		for key in ["normal", "hover", "pressed"]:
+			_launcher.remove_theme_stylebox_override(key)
+		for key in ["font_color", "font_hover_color"]:
+			_launcher.remove_theme_color_override(key)
 	_heading.text = "Combat Paused" if _arena else "Game Settings"
 	_note.text = "Resume to continue combat. Abandoning forfeits this contract's rewards." if _arena else "Language and menu size apply immediately and are saved."
 	_abandon.visible = _arena

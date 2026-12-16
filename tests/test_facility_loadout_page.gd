@@ -87,9 +87,7 @@ func _run() -> void:
 		and screen.find_child("CurrentItemDetail_main_hand", true, false) == null,
 		"facility: current-item internal fields escaped the test console", failures)
 	text = screen.get_visible_text()
-	# The page shows the current ranger himself beside the comparison: one published
-	# action frame, drawn at an integer multiple of the 48px cell, named in words, and
-	# stated to be the hero body rather than a paper doll.
+	# The loadout must use the same anchored idle cell as the field.
 	var portrait: Control = screen.find_child("LoadoutCharacterPortrait", true, false)
 	_expect(portrait != null, "facility: the loadout page has no ranger preview", failures)
 	var portrait_report: Dictionary = screen.character_preview_report()
@@ -97,35 +95,28 @@ func _run() -> void:
 		"facility: the ranger preview drew nothing: %s" % str(portrait_report.get("notes", [])), failures)
 	var portrait_cell: Array = portrait_report.get("cell", [])
 	var portrait_anchor: Array = portrait_report.get("anchor", [])
-	var portrait_scale := int(portrait_report.get("display_scale", 0))
-	_expect(portrait_cell == [48, 48] and portrait_anchor == [24, 44],
-		"facility: the ranger preview left the published 48x48 cell or its (24,44) foot anchor: %s / %s" % [str(portrait_cell), str(portrait_anchor)], failures)
-	_expect(portrait_scale >= 3 and portrait_report.get("display_pixels") == [48 * portrait_scale, 48 * portrait_scale],
-		"facility: the ranger preview is not an integer multiple of the published cell: %s" % str(portrait_report.get("display_pixels")), failures)
-	_expect(String(portrait_report.get("clip", "")) == "ranger.east.idle" and int(portrait_report.get("frame", -1)) == 0,
-		"facility: the ranger preview is not the published idle frame: %s" % String(portrait_report.get("clip", "")), failures)
-	_expect(String(portrait_report.get("atlas_path", "")).contains("ranger_actions_v01"),
-		"facility: the ranger preview did not read the published action atlas", failures)
+	_expect(portrait_cell == [224,160] and portrait_anchor == [112,152],
+		"facility: the ranger preview lost the published side-view foot anchor", failures)
+	_expect(portrait_report.get("display_pixels") == [192,192],
+		"facility: studio size changed", failures)
+	_expect(portrait_report.clip == "ranger.east.idle" and portrait_report.frame == 69,
+		"facility: expected the Ranger's side-view idle cell", failures)
+	_expect(String(portrait_report.render_texture_path).ends_with("side_cast_v01/cast.png"),
+		"facility: studio and field should share their art", failures)
 	if portrait != null:
-		_expect(portrait.texture_filter == CanvasItem.TEXTURE_FILTER_NEAREST,
-			"facility: the ranger preview is not nearest-neighbour", failures)
-		_expect(portrait.custom_minimum_size == Vector2(48 * portrait_scale, 48 * portrait_scale),
-			"facility: the ranger preview box is not the integer multiple it reports", failures)
-	const CHARACTER_COPY := "Current Ranger · White Hood · Longbow and Backpack; equipment changes stats, not the current appearance."
+		_expect(portrait.texture_filter == CanvasItem.TEXTURE_FILTER_NEAREST and portrait.custom_minimum_size == Vector2(192,192),
+			"facility: preview box changed size or filtering", failures)
 	_expect(not text.contains("48px Cells"),
 		"facility: the loadout page lost its published ranger identity copy or exposed production specifications", failures)
-	# The identity stays under the open equipment slots. The portrait column keeps its
-	# authored art cell and its caption remains intentionally hidden.
-	var slot_region: Control = screen.find_child("LoadoutSlotsRegion", true, false)
-	var character_note: Label = screen.find_child("LoadoutCharacterDescription", true, false) as Label
 	var character_caption: Control = screen.find_child("LoadoutCharacterCaption", true, false) as Control
-	_expect(slot_region != null and character_note != null and character_note.is_visible_in_tree()
-		and character_note.text == "Select a slot to compare and replace equipment in your backpack" and slot_region.is_ancestor_of(character_note),
-		"facility: the ranger identity copy is not visible in the open-slot region", failures)
+	var strip := screen.find_child("OpenSlotRow", true, false) as GridContainer
+	_expect(strip != null and strip.get_child_count() == 4 and strip.is_visible_in_tree()
+		and screen.find_child("LoadoutCharacterDescription", true, false) == null,
+		"facility: four visible slot tabs should replace the redundant instruction", failures)
 	_expect(character_caption == null or not character_caption.is_visible_in_tree(),
 		"facility: the hidden character-column caption became visible", failures)
 	if portrait != null:
-		_expect(portrait.tooltip_text.contains("Current Ranger · White Hood · Longbow and Backpack")
+		_expect(portrait.tooltip_text.contains("Current Ranger · Teal Hood · Bow and Saffron Scarf")
 			and portrait.tooltip_text.contains("Equipment changes stats, not the current appearance."),
 			"facility: the hero portrait tooltip lost the appearance caption", failures)
 	_expect(text.contains("Carrier Damage: ×1.12") and text.contains("Piercing Arrow Continuation Chance Tier II"),
@@ -157,7 +148,7 @@ func _run() -> void:
 	# not occupy inventory cells or expose equip actions on the decision surface.
 	var slot_reference: Button = screen.get_action_button("ClosedSlotReferenceToggle")
 	_expect(slot_reference != null and slot_reference.text == "Slot Details"
-		and text.contains("Backpack and Progression") and screen.find_child("ClosedSlotRow", true, false) == null,
+		and text.contains("Ranger") and screen.find_child("ClosedSlotRow", true, false) == null,
 		"facility: closed slots did not move into the slot reference", failures)
 	for slot: String in ["head", "chest", "pants", "leg_armor", "bracers", "belt", "ring_2", "necklace"]:
 		_expect(screen.get_action_button("SlotFocus_" + slot) == null,
@@ -273,10 +264,10 @@ func _run() -> void:
 		var candidate_facts_row := screen.find_child("CandidateFactsRow_loot_bow_2", true, false) as ScrollContainer
 		_expect_comparison_row(candidate_decision, "Continuation Chance", "61%", "↓ 54%", ShellThemeScript.WARNING, failures)
 		_expect(candidate_actions != null and candidate_facts_row != null and candidate_facts != null and candidate_decision != null
-			and candidate_actions.get_index() < candidate_facts_row.get_index()
+			and candidate_actions.get_index() > candidate_facts_row.get_index()
 			and candidate_facts_row.is_ancestor_of(candidate_decision) and candidate_facts_row.is_ancestor_of(candidate_facts)
 			and candidate_facts_row.horizontal_scroll_mode == ScrollContainer.SCROLL_MODE_DISABLED,
-			"facility: primary equip/detail actions must precede the locally scrolling comparison and item facts", failures)
+			"facility: primary equip/detail actions must follow the locally scrolling comparison and item facts", failures)
 		_expect(candidate_actions != null and candidate_actions.get_child_count() == 2
 			and candidate_actions.find_child("Salvage_*", true, false) == null,
 			"facility: the primary row must contain only equip and complete detail", failures)
@@ -285,7 +276,7 @@ func _run() -> void:
 		var preview_copy := (screen.find_child("ItemDetailText", true, false) as Label).text
 		_expect(preview_copy.contains("Piercing Arrow Continuation Chance: 61% → 54%") and preview_copy.contains("Projectile Speed: 682 units/s → 750.2 units/s"),
 			"facility: complete equip preview did not render changed parameters with signs", failures)
-		_expect(preview_copy.contains("Interfaces Gained: Unknown Interface (quick_draw)") and preview_copy.contains("Interfaces Lost: Breedable Child Arrows, Branch Target History"),
+		_expect(preview_copy.contains("Interfaces Gained: Quick Draw") and preview_copy.contains("Interfaces Lost: Breedable Child Arrows, Branch Target History"),
 			"facility: equip preview did not render gained or lost interfaces", failures)
 		_expect(preview_copy.contains("Tags Gained: 1 items") and preview_copy.contains("Tags Lost: 1 items"),
 			"facility: equip preview did not render gained or lost tags", failures)

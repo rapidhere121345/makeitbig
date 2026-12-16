@@ -4,12 +4,16 @@ The authoritative production resources are those read by runtime code in `art/pr
 
 | Current resource | Retained source |
 | --- | --- |
+| Side-view Ranger, five residents, three monsters, two Colossus phases and eight items | [Cast sources, prompts and atlas recipe](side-cast-v01/README.md) |
+| Side-view town, five battlefields and stalls | [Original PNGs, prompts and runtime slicing](side-world-v01/README.md) |
 | Road-facing forge/equipment shop and alternate wall runs | [Town order provenance and prompts](town-order-20261026/provenance.json); deterministic recipe in `tools/art_pipeline/town_order_v01/packing_config.json` uses the shared world-expansion packer |
 | Winding town terrain, bridges, perimeter and residential variants; distinct combat floors | [World expansion](world-expansion-20261025/README.md): original sources, prompts, pinned hashes and deterministic packing |
 | Town and battlefield ground and whole-object scenery | [Generated world v02](generated-world-v02/README.md): angled `perspective-20261024/` sources (the earlier front-facing set was retired on 2026-10-26), exact prompts/hashes, deterministic packing and aligned opaque/transparent pairs |
 | Ranger, enemy families, articulated boss and five resident animations | [Actor redraw](actor-redraw-20261024/README.md): prompts, sources and provenance; runtime `art/production/p1/actors_v02/` is built by `tools/art_pipeline/actors_v02/build.py` (the compiler reads every raw sheet, including the five `npc_*_raw.png` resident sheets, from `actor-redraw-20261024/sources/`; the `npc_*_raw.png` files in `generated-world-v02/sources/` are the earlier first-generation sheets kept for provenance and are not read by it) |
 | Five combat battlefield plates, outpainted backings, two material textures and a shoreline stone | [Battlefields](battlefields-20261028/README.md): original sources, prompts, pinned hashes, 2026-11-01 source reconciliation; deterministic packing by `tools/art_pipeline/battlefields_v01/` into `art/production/p1/battlefields_v01/` |
 | Ground details and the four combat skill icons | [World and UI polish](world-polish-20261025/README.md): eight original sources, prompts and hashes; packed by `tools/art_pipeline/world_polish_v01/build.py` into `art/production/p1/world_polish_v01/` |
+| Combat HUD portrait and illustrated action tiles | [HUD artwork](ui-hud-v01/README.md) with original PNGs, exact prompts, hashes and atlas layout |
+| Loadout workshop and contract reward chest | [Loot illustrations](ui-loot-v01/README.md) with original runtime PNGs, import settings, hashes and exact prompts |
 | Workshop backdrop, primary-action plaque and Ranger crest for the open UI | [Crafted UI materials](ui-crafted-20261101/README.md): original sources, `PROMPTS.md`, pinned `recipe.json`; `tools/art_pipeline/ui_crafted_v01/build.py [--verify]` writes `art/production/p1/ui_crafted_v01/` |
 | Hamlet style, concept and life references | `p1-hamlet-style-r13/`, `p1-hamlet-concept-v02/`, `p1-hamlet-life-v01/` |
 | Retained battlefield actors and historical scene compatibility assets | `p1-combat-style-r13/`; `p1-scene-rework-v01/`, `p1-calibration-v01/` |

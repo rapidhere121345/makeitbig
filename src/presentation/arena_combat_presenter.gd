@@ -55,7 +55,7 @@ const COLOR_PROXY: Color = PaletteScript.COLD
 const COLOR_ANOMALY: Color = PaletteScript.PURPLE
 const COMBAT_FEEDBACK_LIFETIME_SECONDS: float = 0.72
 const COMBAT_SPARK_LIFETIME_SECONDS: float = 0.15
-const COMBAT_FEEDBACK_TEXT_FONT_SIZE: int = 14
+const COMBAT_FEEDBACK_TEXT_FONT_SIZE: int = 15
 const PLAYER_DAMAGE_OVERLAY_TICKS: int = 6
 const POINTER_STATUS_OUT_OF_RANGE := "out_of_range"
 const ATTACK_SOURCE_ASSISTED := "assisted"
@@ -207,7 +207,7 @@ func draw_ground(canvas: CanvasItem, frame: Dictionary) -> void:
 	for enemy: CombatEnemyState in frame["enemies"]:
 		if enemy.is_boss:
 			_draw_boss_transition_rings(canvas, enemy, int(frame["sim_tick"]))
-			_draw_boss_target_shape(canvas, enemy)
+			_draw_boss_target_shape(canvas, enemy, int(frame["sim_tick"]))
 		else:
 			_draw_normal_target_shape(canvas, enemy, active_ticks)
 	for hazard: Dictionary in frame["hazard_states"]:
@@ -234,6 +234,24 @@ func draw_target_indicators(canvas: CanvasItem, frame: Dictionary, world_view: R
 	## pass under world_view.world_transform(), before gameplay overlays.
 	if canvas == null or world_view == null or not _frame_is_drawable(frame):
 		return
+	# Keep wounded foes and attack timing legible amid streaks and projectiles.
+	for enemy: CombatEnemyState in frame["enemies"]:
+		if enemy.is_boss or enemy.health <= 0 or enemy.maximum_health <= 0:
+			continue
+		var winding := enemy.action_state == "windup"
+		if not winding and enemy.health >= enemy.maximum_health:
+			continue
+		var feet: Vector2 = world_view.gameplay_to_world(enemy.position)
+		var origin := feet.round() - Vector2(11, 44)
+		canvas.draw_rect(Rect2(origin, Vector2(22, 4)), COLOR_INK)
+		var width := clampf(ceilf(20.0 * enemy.health / enemy.maximum_health), 1.0, 20.0)
+		canvas.draw_rect(Rect2(origin + Vector2.ONE, Vector2(width, 2)), COLOR_WARNING)
+		if winding:
+			var ticks := maxi(1, enemy.state_ends_tick - enemy.state_started_tick)
+			var elapsed := int(frame["sim_tick"]) - enemy.state_started_tick
+			var progress := clampf(float(elapsed) / ticks, 0.0, 1.0)
+			canvas.draw_rect(Rect2(origin - Vector2(0, 3), Vector2(22, 3)), COLOR_INK)
+			canvas.draw_rect(Rect2(origin + Vector2(1, -2), Vector2(ceilf(20 * progress), 1)), Color("ffd369"))
 	_draw_mark_indicator(canvas, frame, world_view)
 	_draw_pointer_target_indicator(canvas, frame, world_view)
 	_record_report(frame, "world_target_markers")
@@ -377,6 +395,7 @@ func _draw_piercing_projectiles(canvas: CanvasItem, frame: Dictionary) -> void:
 
 func _draw_combat_feedback_marks(canvas: CanvasItem, frame: Dictionary) -> void:
 	var font: Font = frame["font"]
+	var occupied: Array[Rect2] = []
 	for mark: Dictionary in frame["combat_feedback_marks"]:
 		var duration := maxf(0.001, float(mark.get("duration", COMBAT_FEEDBACK_LIFETIME_SECONDS)))
 		var remaining := clampf(float(mark.get("remaining", 0.0)), 0.0, duration)
@@ -392,7 +411,7 @@ func _draw_combat_feedback_marks(canvas: CanvasItem, frame: Dictionary) -> void:
 		elif kind == "miss":
 			color = COLOR_NEUTRAL
 		elif kind == "death":
-			color = COLOR_AMBER
+			color = Color("ffcf78")
 		var live_color := Color(color, alpha)
 		match kind:
 			"enemy_damage", "player_damage":
@@ -416,15 +435,28 @@ func _draw_combat_feedback_marks(canvas: CanvasItem, frame: Dictionary) -> void:
 		if font != null:
 			var text := _compact_feedback_number(String(mark.get("text", "")))
 			var lane := int(mark.get("text_lane", 0))
-			var height := 64.0 if kind == "player_damage" else 38.0
-			## The death label gets a wider berth: at 15px lanes the "Defeated" tag
-			## stacked into the final damage digits at the kill point.
-			var lane_offset := 34.0 if lane >= 2 else float(lane) * 15.0
-			var baseline := position + Vector2(-49.0, -height - lane_offset - progress * 14.0)
-			var outline_color := Color(COLOR_INK, 0.92 * alpha)
-			for offset: Vector2 in [Vector2(-1.0, 0.0), Vector2(1.0, 0.0), Vector2(0.0, -1.0), Vector2(0.0, 1.0)]:
-				canvas.draw_string(font, baseline + offset, text, HORIZONTAL_ALIGNMENT_CENTER, 98.0, COMBAT_FEEDBACK_TEXT_FONT_SIZE, outline_color)
-			canvas.draw_string(font, baseline, text, HORIZONTAL_ALIGNMENT_CENTER, 98.0, COMBAT_FEEDBACK_TEXT_FONT_SIZE, live_color)
+			var height := 72.0 if kind == "player_damage" else 66.0
+			var width := maxf(24.0, font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, COMBAT_FEEDBACK_TEXT_FONT_SIZE).x + 8.0)
+			var desired := position - Vector2(width * 0.5, height + lane * 19.0 + progress * 15.0)
+			var rect := feedback_bounds(desired.round(), width, occupied)
+			occupied.append(rect)
+			var baseline := rect.position + Vector2(0, 15)
+			canvas.draw_string_outline(font, baseline, text, HORIZONTAL_ALIGNMENT_CENTER, width, COMBAT_FEEDBACK_TEXT_FONT_SIZE, 4, Color(COLOR_INK, alpha))
+			canvas.draw_string(font, baseline, text, HORIZONTAL_ALIGNMENT_CENTER, width, COMBAT_FEEDBACK_TEXT_FONT_SIZE, live_color)
+
+
+## Different targets often occupy the same lane. Lift each label past all
+## earlier contacts, including hits that happened at a different height.
+static func feedback_bounds(origin: Vector2, width: float, occupied: Array[Rect2]) -> Rect2:
+	var rect := Rect2(origin, Vector2(width, 20))
+	for attempt in occupied.size():
+		var previous_y := rect.position.y
+		for other in occupied:
+			if rect.intersects(other):
+				rect.position.y = other.position.y - rect.size.y
+		if previous_y == rect.position.y:
+			break
+	return rect
 
 
 func _draw_contact_sparks(canvas: CanvasItem, position: Vector2, direction: Vector2, color: Color, mark_remaining: float) -> void:
@@ -516,12 +548,18 @@ func _draw_bracket_rect(canvas: CanvasItem, rect: Rect2) -> void:
 		canvas.draw_line(point, point + Vector2(0.0, sy * corner), COLOR_WARNING, 3.0)
 
 
-func _draw_boss_target_shape(canvas: CanvasItem, enemy: CombatEnemyState) -> void:
+func _draw_boss_target_shape(canvas: CanvasItem, enemy: CombatEnemyState, tick: int) -> void:
 	if enemy.action_state not in ["windup", "active", "recovery"] or enemy.target_shape.is_empty():
 		return
 	var active := enemy.action_state == "active"
 	var recovery := enemy.action_state == "recovery"
 	var color := Color(COLOR_NEUTRAL, 0.55) if recovery else (Color(COLOR_BLOOD, 0.68) if active else Color(COLOR_WARNING, 0.34))
+	# Time changes the intensity, never the reach. The complete footprint
+	# remains visible from the first warning frame through impact.
+	if enemy.action_state == "windup":
+		var duration := maxi(1, enemy.state_ends_tick - enemy.state_started_tick)
+		var progress := clampf(float(tick - enemy.state_started_tick) / duration, 0.0, 1.0)
+		color = Color(COLOR_WARNING.lerp(Color("ffba62"), progress), 0.42 + progress * 0.55)
 	match enemy.action_id:
 		"slam":
 			var rect: Rect2 = enemy.target_shape.get("rect", Rect2())
@@ -532,6 +570,9 @@ func _draw_boss_target_shape(canvas: CanvasItem, enemy: CombatEnemyState) -> voi
 			elif recovery:
 				canvas.draw_rect(rect, color, false, 2.0)
 			else:
+				canvas.draw_rect(rect, Color(COLOR_BLOOD, color.a * 0.26))
+				canvas.draw_rect(rect, Color(COLOR_INK, 0.85), false, 4.0)
+				canvas.draw_rect(rect, color, false, 2.0)
 				_draw_bracket_rect(canvas, rect)
 				for segment in CombatMarksScript.diagonal_hatch_segments(rect, CombatMarksScript.HATCH_SPACING):
 					canvas.draw_line(segment[0], segment[1], Color(COLOR_WARNING, 0.55), 1.0)
@@ -556,6 +597,8 @@ func _draw_lane_shape(canvas: CanvasItem, origin: Vector2, direction: Vector2, l
 		canvas.draw_colored_polygon(polygon, color)
 		canvas.draw_line(finish + side, finish - side, COLOR_BONE, 3.0)
 	else:
+		if emphasize_boundary and length > 0.0 and width > 0.0:
+			canvas.draw_colored_polygon(polygon, Color(COLOR_BLOOD, color.a * 0.26))
 		var edge_color := Color(color, maxf(color.a, 0.80)) if emphasize_boundary else color
 		for edge in [PackedVector2Array([origin + side, finish + side]), PackedVector2Array([origin - side, finish - side])]:
 			if emphasize_boundary:
@@ -577,6 +620,12 @@ func _draw_fan_shape(canvas: CanvasItem, origin: Vector2, direction: Vector2, ha
 		canvas.draw_colored_polygon(points, color)
 		canvas.draw_polyline(PackedVector2Array(points.slice(1)), COLOR_BONE, 3.0)
 	else:
+		if radius > 0.0 and half_angle > 0.0 and not direction.is_zero_approx():
+			canvas.draw_colored_polygon(points, Color(COLOR_BLOOD, color.a * 0.26))
+			var edge := points.duplicate()
+			edge.append(origin)
+			canvas.draw_polyline(edge, Color(COLOR_INK, 0.82), 5.0)
+			canvas.draw_polyline(edge, Color(color, maxf(0.8, color.a)), 2.0)
 		for index in range(0, SEGMENTS + 1, 3):
 			canvas.draw_line(origin, points[index + 1], color, 2.0)
 		canvas.draw_polyline(PackedVector2Array(points.slice(1)), color, 3.0)

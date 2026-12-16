@@ -3,6 +3,10 @@
 The retained records describe historical runs, not the current checkout's test
 status. Consult logs and run fresh checks before making a new acceptance claim.
 
+- [Side-view cast and equipment](SIDE_CAST_20261215.md) covers the redraw, gameplay captures, 240 passing checks and desktop package verification.
+- [Ranger typography](TYPOGRAPHY_20261215.md) covers the approved fonts, bilingual visual checks, narrow results layout, 239 passing checks, package contents and Linux replays.
+- [Ranger side-view chapter](SIDE_VIEW_20261215.md) covers the street, combat timing, visual checks, 239 passing checks, both replays and Linux export validation.
+- [Ranger HUD, equipment and combat](RANGER_HUD_20261215.md) covers the bilingual visual review, changed combat replay reference, 229 passing checks, exports, Linux startup and remaining shutdown warnings.
 - [Crafted UI materials](CRAFTED_UI_20261101.md): generated workshop backdrop, primary-action plaque and Ranger crest with exact prompts and deterministic packing, warm charcoal controls; rendered English/Chinese fixtures, 222/0 gate, 600/600 encounters, matching replays, three exports and Linux smoke passed, local `v0.1.1-ui.2` packaged. No native Windows/macOS execution.
 - [Modern UI refinement](MODERN_UI_20261101.md): open workspaces, fewer frames, shared sans-serif reading text and clear primary/focus states; rendered and localized layout evidence.
 - [Art consistency refresh](ART_REFRESH_20261101.md): new title plate, current-world facility marks and epilogue, scoped retirement of superseded runtime art with source provenance retained.

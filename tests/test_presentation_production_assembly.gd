@@ -383,6 +383,13 @@ func _test_presented_room_display_driving() -> void:
 	_expect(ids.has("ranger"), "presented: frame lost the ranger entry", failures)
 	_expect(ids.has(enemy_id), "presented: frame lost the enemy entry %s" % enemy_id, failures)
 	_check_real_actor_art_box(presented, entries)
+	if DisplayServer.get_name() != "headless":
+		await RenderingServer.frame_post_draw
+		var world = presented.node.presentation.world_view
+		var drawn: Array = world.grounding_report().base_ids
+		var expected: Array = world.structure_draw_list().map(func(row: Dictionary): return row.sprite_id)
+		expected.append("tower")
+		_expect(drawn == expected, "presented: live ground pass must seat every placed structure exactly once", failures)
 
 	var plan_result: Dictionary = presented.port.call("latest_occlusion_plan")
 	_expect(bool(plan_result.get("ok", false)) and (plan_result.get("value", null) as Variant).call("size") == entries.size(), "presented: detached plan diverged from the projected frame", failures)

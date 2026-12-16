@@ -7,7 +7,6 @@ const Skill := preload("res://src/content/ranger_skill_rules.gd")
 const PlayerState := preload("res://src/runtime/world/player_combat_state.gd")
 const PLAYER_SPEED := 245.0
 const SIM_STEP_SECONDS := 1.0 / float(Skill.TICKS_PER_SECOND)
-const MOBILITY_INPUT_BUFFER_TICKS := 3
 
 
 func advance_player(state: PlayerState, world, tick: int, direction: Vector2, speed_scale: float = 1.0) -> Dictionary:

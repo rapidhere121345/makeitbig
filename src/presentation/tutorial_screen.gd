@@ -565,6 +565,7 @@ func _build_ui() -> void:
 	var title := Label.new()
 	title.text = "Before Departure · A Bow in the Snow"
 	title.add_theme_font_size_override("font_size", 30)
+	title.theme_type_variation = "DisplayLabel"
 	title.add_theme_color_override("font_color", ShellThemeScript.AMBER)
 	_place_control(title, Rect2(32.0, 8.0, 760.0, 42.0))
 	_design_canvas.add_child(title)

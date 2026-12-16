@@ -165,6 +165,11 @@ func _test_direct_thresholds_and_execution(failures: Array[String]) -> void:
 func _test_retreat_terrain(failures: Array[String]) -> void:
 	var build: Dictionary = builds.white
 	var target := Vector2(20, 0)
+	var flanked := _snapshot_at(0, Vector2.ZERO, [_enemy(1, target), _enemy(2, -target)], 100.0)
+	var escape := Decision.decide(flanked, build, Decision.initial_state(build), 0)
+	_expect(escape.ok and escape.commands[0].kind == "move" and abs(escape.commands[0].direction_y_milli) == 1000,
+		"flanked retreat should step sideways instead of into the second enemy", failures)
+	_expect(escape == Decision.decide(flanked, build, Decision.initial_state(build), 0), "retreat tie changed direction", failures)
 	for polygon in [false, true]:
 		var blocker := {"points": PackedVector2Array([Vector2(-40, -10), Vector2(-20, -10), Vector2(-20, 10), Vector2(-40, 10)])} if polygon else {"center": Vector2(-30, 0), "radius": 10.0}
 		var state := Decision.initial_state(build)

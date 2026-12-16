@@ -1,25 +1,6 @@
 extends Control
-## Formal arena HUD. Every number, lock and disabled state below comes from the
-## authoritative snapshot that src/game/main.gd already publishes; the art only
-## supplies the four approved 32x32 icons, drawn at an integer 2x (64 display
-## pixels) with no baked state, no glow and no invented resource.
-##
-## Information hierarchy (concept 05 COMBAT in 10_ui_screens.png, hierarchy only):
-##  * default strip = three separated cards for hero life, the one important target,
-##    and low-frequency controls. TopBar stays as a transparent compatibility carrier.
-##  * short input notices (blank-click hints, unavailable-skill reasons, assisted
-##    out-of-range cues) and the actionable room-loot cue share one strip, docked
-##    left of the action bar so they can never cover the four action icons or the
-##    opening-room banner. Specific authoritative receipts always take priority.
-##    Routine attack/count feedback stays collapsed into the TAB summary.
-##  * the strip numbers the concept makes prominent are the cells that already
-##    existed: HeroHealthLabel above the hero bar and BossHpLabel above the target
-##    bar. Raw scientific totals, cumulative damage, layout metadata and the
-##    mode/proxy explanation are not deleted, they sit in the summary panel that
-##    the TAB key or the Summary button opens (ART_BIBLE 12: "large formulas, long affixes, and proxy
-##    pipelines go in expandable details").
-##  * a cell hidden with the summary is moved into that panel instead of staying at
-##    a stale offset, so no invisible control can pass a containment check.
+## Arena HUD. The live snapshot drives health, threat cues and ability
+## availability. The full statistics and proxy report remain accessible via Tab.
 
 signal skill_one_requested
 signal skill_two_requested
@@ -27,7 +8,6 @@ signal skill_three_requested
 signal dodge_requested
 signal return_requested
 
-const SkillIconsScript = preload("res://src/presentation/combat_skill_icons.gd")
 const StyleScript = preload("res://src/presentation/arena_hud/hud_style.gd")
 const TextScript = preload("res://src/presentation/arena_hud/hud_text.gd")
 const InterfaceScript = preload("res://src/presentation/arena_hud/hud_interface.gd")
@@ -46,8 +26,7 @@ const COLOR_PROXY: Color = StyleScript.COLOR_PROXY
 const MODE_MANUAL_LOCKED: String = "MANUAL [Locked]"
 const MODE_AUTO_LOCKED: String = "AUTO [Locked]"
 
-var icons = SkillIconsScript.new()
-var icon_pending_reason: String = ""
+var _mode_lock: Control
 var ui_font: FontFile
 ## Node construction, the four action cells and the style/label factories live in
 ## collaborators under src/presentation/arena_hud/; they write the widgets below
@@ -176,14 +155,16 @@ func _present_room_heading(snapshot: Dictionary, has_boss: bool, objective_label
 	var room_entry_hint := String(snapshot.get("room_entry_hint", "Watch for attack telegraphs"))
 	if has_room_progress:
 		var room_title := "Threshold Colossus" if has_boss else room_display_name
-		var room_objective := "Boss" if has_boss else objective_label
-		if not has_boss and not has_room_display_name:
+		if has_boss:
+			_encounter_heading.text = "Stage %d / %d · %s" % [room_number, room_count, room_title]
+		elif not has_room_display_name:
 			# Keep diagnostic snapshots and older callers on the compact contract;
 			# live embedded rooms publish the authored scene name explicitly.
-			_encounter_heading.text = "Stage %d / %d · %s" % [room_number, room_count, room_objective]
+			_encounter_heading.text = "Stage %d / %d · %s" % [room_number, room_count, objective_label]
 		else:
-			_encounter_heading.text = "Stage %d / %d · %s · %s" % [room_number, room_count, room_title, room_objective]
+			_encounter_heading.text = "Stage %d / %d · %s · %s" % [room_number, room_count, room_title, objective_label]
 	_encounter_heading.tooltip_text = _encounter_heading.text
+	_encounter_heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT if has_boss else HORIZONTAL_ALIGNMENT_CENTER
 	## Full boss-layout width for both cases; then measured-fit so the authored
 	## name is never clipped at the render width.
 	_encounter_heading.size.x = 342.0 if has_boss else 456.0
@@ -218,10 +199,12 @@ func _present_target_card(snapshot: Dictionary, has_boss: bool, objective_label:
 	_boss_value_label.text = "%s / %s" % [String(snapshot.get("boss_remaining", "—")), String(snapshot.get("boss_maximum", "—"))] if has_boss else "Target %s · Alive %d" % [objective_label, int(snapshot.get("living_targets", 0))]
 	var ratio_known := bool(snapshot.get("boss_ratio_known", false))
 	_boss_health_bar.value = clampf(float(snapshot.get("boss_ratio", 0.0)), 0.0, 1.0) * 100.0 if ratio_known else 0.0
-	_boss_health_bar.visible = has_boss
+	_boss_health_bar.visible = has_boss or has_live_attack_target
+	if not has_boss and has_live_attack_target:
+		_boss_health_bar.value = clampf(attack_target_health / attack_target_maximum_health, 0.0, 1.0) * 100.0
 	# The default strip shows the true ratio when the shared layer makes it comparable
 	# and says so explicitly when it is not; the two totals behind it stay one Tab away.
-	_boss_hp_label.text = "%.1f%%" % _boss_health_bar.value if ratio_known else "Ratios Not Comparable"
+	_boss_hp_label.text = "%.1f%%" % _boss_health_bar.value if ratio_known else "—"
 	_boss_hp_label.visible = has_boss
 	_boss_ratio_label.text = ("Actual Same-Layer Ratio  %.1f%%" % _boss_health_bar.value if ratio_known else "Different Structural Layers · Ratios Not Comparable") if has_boss else "Watch for enemy attack telegraphs"
 	# Ordinary rooms already expose their objective and living count in
@@ -232,8 +215,9 @@ func _present_target_card(snapshot: Dictionary, has_boss: bool, objective_label:
 	_boss_damage_label.visible = has_boss
 	_boss_damage_label.text = "Boss Damage  %s" % String(snapshot.get("damage", "0")) if has_boss else ""
 	if has_boss:
-		_boss_state_label.text = "Actual Ratio Known" if ratio_known else "Ratios Not Comparable"
-		_boss_state_label.add_theme_color_override("font_color", COLOR_NEUTRAL)
+		var cue := String(snapshot.get("boss_cue", ""))
+		_boss_state_label.text = cue if not cue.is_empty() else ("" if ratio_known else "Ratios Not Comparable")
+		_boss_state_label.add_theme_color_override("font_color", Color("ffd183") if not cue.is_empty() else COLOR_NEUTRAL)
 	elif has_live_attack_target:
 		var target_range := "In Range" if attack_target_in_range else "Out of Range"
 		_boss_state_label.text = "%s · %s/%s · %s" % [
@@ -245,7 +229,7 @@ func _present_target_card(snapshot: Dictionary, has_boss: bool, objective_label:
 		# The target line drives the immediate shooting decision. Use the light
 		# body colour for a legal shot and the amber warning colour when the
 		# selected target is outside the authoritative range.
-		_boss_state_label.add_theme_color_override("font_color", COLOR_BONE if attack_target_in_range else COLOR_AMBER)
+		_boss_state_label.add_theme_color_override("font_color", COLOR_BONE if attack_target_in_range else Color("ffce89"))
 	else:
 		_boss_state_label.text = "Targets Remaining  %d" % int(snapshot.get("living_targets", 0))
 		_boss_state_label.add_theme_color_override("font_color", COLOR_NEUTRAL)
@@ -279,8 +263,11 @@ func _present_mode(snapshot: Dictionary, mode: String, is_auto: bool, battle_ove
 	var mode_locked := not battle_over
 	var mode_chip := (MODE_AUTO_LOCKED if is_auto else MODE_MANUAL_LOCKED) if mode_locked else mode
 	var mode_detail := "%s · Combat Ended" % mode_chip if battle_over else ("%s · Input Locked" % mode_chip if is_auto else "%s · Input Available" % mode_chip)
-	_mode_label.text = mode_chip
-	_mode_label.add_theme_color_override("font_color", COLOR_PROXY if is_auto else COLOR_AMBER)
+	_mode_label.text = "Auto" if is_auto else "Manual"
+	_mode_label.tooltip_text = mode_chip
+	_mode_label.mouse_filter = Control.MOUSE_FILTER_PASS
+	_mode_lock.visible = mode_locked
+	_mode_label.add_theme_color_override("font_color", COLOR_PROXY if is_auto else Color("ffdfa3"))
 	_mode_state_label.text = mode_detail
 	if is_auto:
 		var prediction := String(snapshot.get("proxy_prediction", "unknown")).to_upper()
@@ -464,11 +451,13 @@ func _input(event: InputEvent) -> void:
 ## the hero panel border all change together, so it does not rely on colour alone.
 func _apply_hero_health_state(hero_ratio: float) -> void:
 	var critical := hero_ratio <= 0.30
-	StyleScript.style_progress(_hero_health_bar, COLOR_WARNING if critical else COLOR_BONE)
-	var style := StyleScript.panel_style(5.0, 0.90)
+	StyleScript.style_progress(_hero_health_bar, COLOR_WARNING if critical else Color("6ed7bf"))
+	var style := StyleScript.transparent_panel_style()
+	_hero_status_label.add_theme_color_override("font_color", COLOR_WARNING if critical else Color("a9e5db"))
 	if critical:
 		style.border_color = COLOR_WARNING
-		style.set_border_width_all(3)
+		style.set_content_margin_all(0)
+		style.border_width_bottom = 3
 	_hero_frame.add_theme_stylebox_override("panel", style)
 
 
@@ -484,14 +473,14 @@ func _update_summary(snapshot: Dictionary) -> void:
 	_summary_block_label.text = "%s\nFull Combat Feedback  %s" % [block, _feedback_text]
 
 
-## The active playfield wins when an actor reaches the lower-right input pad.
+## The active playfield wins when an actor reaches the centered skill dock.
 ## Preserve every actionable icon/state, while fading only its nonessential
 ## backing and collapsing the repeated feedback sentence.
 func _set_action_edge_occlusion(occluded: bool) -> void:
 	if _action_bar == null:
 		return
 	_action_edge_occluded = occluded
-	_action_bar.add_theme_stylebox_override("panel", StyleScript.panel_style(5.0, 0.38 if occluded else 0.78))
+	_action_bar.modulate.a = 0.64 if occluded else 1.0
 	_feedback_label.visible = false
 
 

@@ -135,6 +135,7 @@ func hud_frame(snapshot: Dictionary, input_view: Dictionary, action_edge_occlude
 		"boss_ratio_known": ratio_known,
 		"boss_ratio": ratio,
 		"has_boss": snapshot["boss"] != null,
+		"boss_cue": boss_cue(snapshot["boss"], int(snapshot["sim_tick"])),
 		"living_targets": snapshot["enemies"].size(),
 		"layout_id": snapshot["layout_id"],
 		"objective_id": snapshot["objective_id"],
@@ -438,6 +439,20 @@ func aim_candidate(enemy: CombatEnemyState) -> Dictionary:
 		"health": enemy.health,
 		"is_boss": enemy.is_boss,
 	}
+
+
+static func boss_cue(boss: CombatEnemyState, tick: int) -> String:
+	if boss == null:
+		return ""
+	if boss.action_state == "windup":
+		var action := String({"slam": "Slam", "sweep": "Sweep", "lane": "Fireline"}.get(boss.action_id, "Attack"))
+		var seconds := float(maxi(0, boss.impact_tick - tick)) / SIM_TICKS_PER_SECOND
+		return "%s · %.1f s" % [action, ceilf(seconds * 10.0) / 10.0]
+	if boss.core_vulnerable:
+		return "Core exposed"
+	if boss.action_state == "recovery":
+		return "Recovering"
+	return ""
 
 
 func boss_remaining(snapshot: Dictionary) -> BigValue:

@@ -348,6 +348,22 @@ func get_world_feature_position(feature_id: String) -> Vector2:
 	return Vector2(entry.get("feet", Vector2.ZERO)) * float(int(1.0 / DESIGN_TO_WORLD))
 
 
+class TownAir extends Control:
+	const Air = preload("res://src/presentation/scene_atmosphere.gd")
+	var seconds := 0.0
+	var last_frame := -1
+
+	func _process(delta: float) -> void:
+		seconds += delta
+		var frame := int(seconds * 24.0)
+		if frame != last_frame:
+			last_frame = frame
+			queue_redraw()
+
+	func _draw() -> void:
+		Air.draw_winter_air(self, size, seconds, true)
+
+
 func _build_ui() -> void:
 	if _built:
 		return
@@ -399,6 +415,11 @@ func _build_ui() -> void:
 		_design_canvas.add_child(failure)
 	_layout_design_canvas()
 
+	var air := TownAir.new()
+	air.name = "HearthsideSnow"
+	air.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_design_canvas.add_child(air)
+	air.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_build_header()
 	_build_feedback()
 	_landmark_ui._build_landmarks()
@@ -415,6 +436,9 @@ func _build_header() -> void:
 	## Quiet slate strip with a copper bottom rule: the ornate frame was reading
 	## as the loudest element on a strip that is supposed to stay chrome.
 	var header_style := ShellThemeScript.slate_header()
+	header_style.bg_color = Color("0e171eeb")
+	header_style.shadow_color = Color("03080d66")
+	header_style.shadow_size = 5
 	header_style.content_margin_top = 8
 	header_style.content_margin_bottom = 8
 	_header.add_theme_stylebox_override("panel", header_style)
@@ -429,7 +453,9 @@ func _build_header() -> void:
 	identity.custom_minimum_size.x = 132
 	identity.add_theme_constant_override("separation", 0)
 	row.add_child(identity)
-	identity.add_child(_copy_label(TITLE_TEXT, "HubIdentity", 22))
+	var title := _copy_label(TITLE_TEXT, "HubIdentity", 22)
+	title.add_theme_color_override("font_color", Color("f7cd88"))
+	identity.add_child(title)
 	_profile_label = _copy_label("", "HubProfile", 18)
 	identity.add_child(_profile_label)
 	var objective := VBoxContainer.new()

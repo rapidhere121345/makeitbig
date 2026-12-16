@@ -5,6 +5,7 @@ extends RefCounted
 ## Systems keep raw ids for resolution and diagnostics; player copy asks here.
 
 const PLAYER_NAMES := {
+	"quick_draw": "Quick Draw",
 	"piercing_continuation": "Piercing Continuation",
 	"breedable_event": "Breedable Child Arrows",
 	"branch_hit_counter": "Branch Hit Counter",

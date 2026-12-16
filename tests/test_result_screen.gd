@@ -126,10 +126,11 @@ func _run() -> void:
 		_expect(cards[1].contains("Gloves") and cards[1].contains("damage T1") and cards[1].contains("critical T3"), "result: second equipment card missing multi-affix detail: " + cards[1], failures)
 	var review_button := screen.find_child("ReviewDrop_drop_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", true, false) as Button
 	var page_two := screen.find_child("EquipmentNextPage", true, false) as Button
-	_expect(review_button != null and review_button.text == "Comparison (Not Equipped)", "result: equipment drop has no direct loadout comparison action", failures)
+	_expect(review_button != null and review_button.text == "Compare at Loadout", "result: equipment drop has no direct loadout comparison action", failures)
 	if review_button != null:
-		var long_summary := review_button.get_parent().find_child("EquipmentCardText", false, false)
-		_expect(long_summary != null and review_button.get_index() < long_summary.get_index(),
+		var actions := review_button.get_parent()
+		var long_summary := actions.get_parent().find_child("EquipmentCardText", false, false)
+		_expect(long_summary != null and actions.get_index() < long_summary.get_index(),
 			"result: the direct comparison action is hidden below the long equipment description", failures)
 		review_button.pressed.emit()
 	_expect(review_requests == [{"instance_id": drops[0].instance_id, "slot": "main_hand"}],
@@ -568,7 +569,9 @@ func _check_first_victory_layout(drops: Array, failures: Array[String]) -> void:
 		screen.present(receipt, {}, profile)
 		screen.focus_equipment(String(drops[1].instance_id))
 		await _frames(3)
-		_expect(screen.get_equipment_card_texts()[0].contains(String(drops[1].instance_id))
+		var focused_review := screen.find_child("ReviewDrop_*", true, false) as Button
+		_expect(focused_review != null and host.gui_get_focus_owner() == focused_review
+			and screen.get_equipment_card_texts()[0].contains(String(drops[1].instance_id))
 			and screen.get_presented_result() == receipt,
 			"result: returning from item review did not restore that item's page", failures)
 		# Missing profile data must not be guessed from the historical receipt.
@@ -596,8 +599,15 @@ func _check_localized_metrics(failures: Array[String]) -> void:
 			root.add_child(host)
 			var screen = ResultScreenScript.new()
 			host.add_child(screen)
-			screen.present({"outcome": "victory", "elapsed_seconds": 12.34, "defeated": 12,
-				"casts": 24, "rooms_completed": 2, "room_count": 2, "rewards": {}})
+			screen.present({
+				"outcome": "victory", "contract_id": "mainline_01_first_hunt", "mode": "Manual",
+				"elapsed_seconds": 12.34, "defeated": 12, "casts": 24, "rooms_completed": 2, "room_count": 2,
+				"first_reward_tags": ["hunter_mark_skill", "breeding_split_item"],
+				"character_growth": {"experience_delta": 80, "level_before": 2, "level_after": 3, "talent_points_delta": 1},
+				"rewards": {"equipment_drops": [
+					{"instance_id": "localized_quiver", "base_item_id": "lineage_quiver", "slot": "off_hand", "affixes": []},
+				]},
+			})
 			await _frames(4)
 			var scroll := screen.find_child("CurrentRunScroll", true, false) as ScrollContainer
 			for key in ["outcome", "elapsed", "kills", "casts"]:
@@ -624,6 +634,21 @@ func _check_localized_metrics(failures: Array[String]) -> void:
 					and body.get_global_rect().end.x <= scroll.get_global_rect().end.x,
 					"result: %s report text overflows horizontally at %s in %s" % [key, logical_size, language], failures)
 			report_button.pressed.emit()
+			var catalog: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://content/localization/zh_CN.json"))
+			var composed_copy := {
+				"ResultSubtitle": ["Main 01 · First Hunt", catalog["Main 01 · First Hunt"]],
+				"CharacterGrowthSummary": ["Talent Points +1", (String(catalog["   Talent Points +%d"]) % 1).strip_edges()],
+				"RewardSummary": ["New Equipment: 1 Items · First Clears: 2", (String(catalog["New Equipment: %d Items"]) % 1) + " · " + (String(catalog["First Clears: %d"]) % 2)],
+			}
+			for locale in ["en", "zh_CN"]:
+				Locale.select(locale)
+				await _frames(2)
+				for selector: String in composed_copy:
+					var label := screen.find_child(selector, true, false) as Label
+					var expected := String(composed_copy[selector][0 if locale == "en" else 1])
+					_expect(label.text.contains(expected),
+						"result: %s did not update fully for %s: %s" % [selector, locale, label.text], failures)
+			Locale.select(language)
 			root.remove_child(host)
 			host.free()
 	Locale.select(previous_locale)

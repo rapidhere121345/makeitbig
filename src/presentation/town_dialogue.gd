@@ -66,6 +66,7 @@ func _ready() -> void:
 	heading.add_theme_constant_override("separation", 16)
 	column.add_child(heading)
 	_speaker = UiKit.colored_label("", 28, ShellTheme.BONE)
+	_speaker.theme_type_variation = "DisplayLabel"
 	_speaker.name = "DialogueSpeaker"
 	heading.add_child(_speaker)
 	_role = UiKit.colored_label("", 18, ShellTheme.NEUTRAL)

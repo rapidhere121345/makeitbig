@@ -431,7 +431,7 @@ func _measure_row(font: Font, index: int) -> Dictionary:
 		)
 	var text_height := title_height
 	if inline_subtitle:
-		text_height = maxf(title_height, subtitle_height)
+		text_height = maxf(title_height, _baseline_shift() + subtitle_height)
 	elif subtitle_height > 0.0:
 		text_height += (SUBTITLE_GAP if title_height > 0.0 else 0.0) + subtitle_height
 	var height := maxf(ROW_PITCH, text_height)
@@ -522,7 +522,7 @@ func _baseline_shift() -> float:
 	return roundf(font.get_ascent(TITLE_FONT_SIZE) - font.get_ascent(SUBTITLE_FONT_SIZE))
 
 func _ui_font() -> Font:
-	var packaged := ShellThemeScript.ui_font()
+	var packaged := ShellThemeScript.body_font()
 	if packaged != null:
 		return packaged
 	var themed := get_theme_default_font()
@@ -568,7 +568,9 @@ func _marker_top(index: int) -> float:
 func _text_height(font: Font, text: String, width: float, font_size: int) -> float:
 	if font == null or text.is_empty() or width <= 0.0:
 		return 0.0
-	return maxf(ceilf(_measure(font, text, width, font_size).y), float(font_size))
+	# A Label reserves a full line including the fallback font's metrics,
+	# even when the current string contains only Latin characters.
+	return ceilf(maxf(_measure(font, text, width, font_size).y, font.get_height(font_size)))
 
 func _line_width(font: Font, text: String, font_size: int) -> float:
 	if font == null or text.is_empty():

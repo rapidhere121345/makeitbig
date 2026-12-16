@@ -9,6 +9,7 @@ func _initialize() -> void:
 
 func _run() -> void:
 	_test_contour()
+	_test_wall_footing()
 	_test_light_budget()
 	_test_cache_bound()
 	var hub := Hub.new()
@@ -70,6 +71,22 @@ func _test_contour() -> void:
 	var clipped := Effects.base_stamp(texture, Rect2(-4, -3, 36, 51), Vector2(20, 47))
 	_expect(clipped.offset == stamp.offset, "clipping source region preserves visible base position")
 	_expect(clipped.texture.get_image().get_data() == image.get_data(), "clipped region draws same contact mask")
+
+func _test_wall_footing() -> void:
+	var source := Image.create(80, 50, false, Image.FORMAT_RGBA8)
+	for x in 80:
+		source.fill_rect(Rect2i(x, 0, 1, 49 - int(absf(x - 24) * 0.45)), Color.WHITE)
+	var texture := ImageTexture.create_from_image(source)
+	var region := Rect2(Vector2.ZERO, source.get_size())
+	var anchor := Vector2(24, 49)
+	var slate := Effects.base_stamp(texture, region, anchor, "slate", 2)
+	var snow := Effects.base_stamp(texture, region, anchor, "snow", 2)
+	var mask: Image = slate.texture.get_image()
+	var origin := Vector2i(anchor + slate.offset)
+	_expect(mask.get_pixelv(Vector2i(76, 26) - origin).a > 0.25, "far end of sloping wall seated")
+	_expect(mask.get_pixelv(Vector2i(24, 49) - origin).a > 0.25, "front corner seated")
+	_expect(snow.texture.get_image().get_data() != mask.get_data(), "snow and slate carry distinct ground colors")
+	_expect(Effects.base_stamp(texture, region, anchor, "slate", 2).texture == slate.texture, "repeated placements reuse their mask")
 
 func _test_cache_bound() -> void:
 	var image := Image.create(4, 4, false, Image.FORMAT_RGBA8)

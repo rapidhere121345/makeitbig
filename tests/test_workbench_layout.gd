@@ -143,12 +143,7 @@ func _inside(node: Control, screen: Control) -> bool:
 	return true
 
 
-## Concept 10/03 at the size under test: the four open slots and the hero share the top
-## row. The four action summaries start the lower-left local scroll lane, beside the
-## current/candidate comparison; the eight locked cells remain behind them in that same
-## reachable lane. On the shipped 1280 canvas the candidate identity and primary Equip
-## action sit inside the first screen; the longer comparison follows in local scroll. The smaller
-## frame may scroll vertically, and the sweep above still forbids sideways overflow.
+## The slot tabs sit above the inventory, beside the Ranger and skills.
 func _check_loadout_composition(screen: Control, size: Vector2) -> void:
 	var tag := "loadout %dx%d" % [int(size.x),int(size.y)]
 	var slots: Control = screen.find_child("LoadoutSlotsRegion",true,false)
@@ -165,22 +160,22 @@ func _check_loadout_composition(screen: Control, size: Vector2) -> void:
 		return
 	var report: Dictionary = screen.layout_report()
 	var regions: Dictionary = report.get("regions",{})
-	var origin := slots.get_global_rect().position
+	var origin := hero_region.get_global_rect().position
 	for key in ["slots","hero","locked","compare"]:
 		var region_node: Control = {"slots":slots,"hero":hero_region,"locked":locked,"compare":compare}[key]
 		var measured := Rect2(region_node.get_global_rect().position - origin,region_node.get_global_rect().size)
 		if not _same_rect(measured,regions.get(key,Rect2())):
 			failures.append("%s: the %s region is not the reported one (%s vs %s)" % [tag,key,str(measured),str(regions.get(key,Rect2()))])
-	if hero_region.get_global_rect().position.x < slots.get_global_rect().end.x or not _same_top(hero_region,slots):
-		failures.append("%s: the hero region is not right of the four slots on the same top edge" % tag)
-	if portrait.get_global_rect().position.x < strip.get_global_rect().end.x or not _same_top(portrait,strip):
-		failures.append("%s: the hero is not right of the four open slots on the same top edge" % tag)
+	if slots.get_global_rect().position.x < hero_region.get_global_rect().end.x or not _same_top(hero_region,slots):
+		failures.append("%s: the hero region is not left of the four slots on the same top edge" % tag)
+	if strip.get_global_rect().position.x < portrait.get_global_rect().end.x or not _same_top(portrait,strip):
+		failures.append("%s: the hero is not left of the four open slots on the same top edge" % tag)
 	if skill_strip.get_global_rect().position.y < slots.get_global_rect().end.y + 1.0:
 		failures.append("%s: the skill strip is not below the four-slot row" % tag)
 	if closed.get_global_rect().position.y < skill_strip.get_global_rect().end.y - 1.0:
 		failures.append("%s: the locked grid is not after the skill strip" % tag)
-	if comparison.get_global_rect().position.x < locked.get_global_rect().end.x or not _same_top(comparison,locked):
-		failures.append("%s: the comparison is not right of the lower-left region on the same top edge" % tag)
+	if comparison.get_global_rect().position.x < locked.get_global_rect().end.x or not _same_top(comparison,compare) or comparison.get_global_rect().position.y < slots.get_global_rect().end.y:
+		failures.append("%s: the comparison is outside the right column below the tabs" % tag)
 	if not locked is ScrollContainer or not locked.is_ancestor_of(closed):
 		failures.append("%s: the locked grid is not reachable through its local scroll region" % tag)
 	var open_row := screen.find_child("OpenSlotRow",true,false) as GridContainer

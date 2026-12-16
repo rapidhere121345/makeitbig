@@ -7,6 +7,7 @@ signal action_requested(facility_id: String, action_id: String, payload: Diction
 
 const ShellThemeScript = preload("res://src/presentation/shell_theme.gd")
 const FacilityArtScript = preload("res://src/presentation/facility_art.gd")
+const SideGear := preload("res://src/presentation/side_gear.gd")
 const FacilityLayoutScript = preload("res://src/presentation/facility_layout.gd")
 const LoadoutCharacterViewScript = preload("res://src/presentation/loadout_character_view.gd")
 const TrainingTraceViewScript = preload("res://src/presentation/training_trace_view.gd")
@@ -28,7 +29,7 @@ const FacilityWidgets := preload("res://src/presentation/facility_widgets.gd")
 const FacilityItemText := preload("res://src/presentation/facility/item_text.gd")
 
 const FACILITY_TITLES: Dictionary = {
-	"loadout": "Loadout · Equipment and Runes",
+	"loadout": "Loadout",
 	"forge": "Tempering Anvil · Law Token Forge",
 	"training": "Training · Trials and Reports",
 	"proxy": "Proxy Bay · Core Assembly",
@@ -39,7 +40,7 @@ const FACILITY_TITLES: Dictionary = {
 ## cannot do. The route id stays the lookup key, so a title can be reworded
 ## without moving a single published cell.
 const FACILITY_SUBTITLES: Dictionary = {
-	"loadout": "Choose loot and compare the effects of equipping it",
+	"loadout": "Equipment and Runes",
 	"forge": "Forecasts are free; Law Tokens are spent only when you commit",
 	"training": "Fire an arrow and see how far your equipment can take its chain",
 	"proxy": "Assemble four slots; the proxy build freezes when the contract starts",
@@ -408,6 +409,7 @@ func _build_ui() -> void:
 	_header_row = header
 	_title_label = Label.new()
 	_title_label.name = "FacilityTitle"
+	_title_label.theme_type_variation = "DisplayLabel"
 	_title_label.add_theme_font_size_override("font_size", 30)
 	_title_label.add_theme_color_override("font_color", ShellThemeScript.BONE)
 	header.add_child(_title_label)
@@ -964,13 +966,15 @@ func _recessed_panel_style(kind: String = "well") -> StyleBoxFlat:
 	return FacilityWidgets.recessed_panel_style(kind)
 
 
-## The 64x64 display rect of a canonical id, or null when the package publishes
-## nothing under it. Null means no image: the caller's own text stays the only
-## disclosure, and `art.missing_ids()` names the id for the report.
+## Prefer the chapter-one gear art for equipment base IDs. The facility
+## atlas supplies slot badges, other roles, and equipment without a new icon.
 func body_icon_texture(canonical_id: String) -> Texture2D:
-	if canonical_id.strip_edges().is_empty() or not art.is_ready():
-		return null
-	return art.icon(canonical_id)
+	var id := canonical_id.strip_edges()
+	if id.begins_with("equipment."):
+		var gear_icon := SideGear.icon(id)
+		if gear_icon != null:
+			return gear_icon
+	return art.icon(id) if not id.is_empty() and art.is_ready() else null
 
 
 ## A row of real item/slot icons. Empty when nothing resolves, so a page keeps
@@ -1044,7 +1048,7 @@ func add_interface_changes(parent: Container, preview: Dictionary) -> void:
 	for key in ["interfaces_gained", "interfaces_lost"]:
 		var names: Array[String] = []
 		for value in preview.get(key, []):
-			names.append(EarlyInterfaceVocabularyScript.player_name(String(value)))
+			names.append(EarlyInterfaceVocabularyScript.PLAYER_NAMES.get(String(value).strip_edges(), "Unknown Effect"))
 		if not names.is_empty():
 			var note := FacilityWidgets.note_label(("Gained: " if key == "interfaces_gained" else "Lost: ") + ", ".join(names))
 			note.name = "InterfaceGained" if key == "interfaces_gained" else "InterfaceLost"

@@ -105,8 +105,8 @@ static func decide(public_snapshot: Variant, resolved_build: Variant, prior_stat
 
 	if next_band == "retreat":
 		var retreat_direction := -target_direction
-		if not snapshot.static_blockers.is_empty():
-			retreat_direction = Navigation.retreat_direction(snapshot.player_position, retreat_direction, snapshot.walkable_geometry, snapshot.static_blockers, -1 if target_id % 2 == 0 else 1)
+		if not snapshot.static_blockers.is_empty() or snapshot.visible_enemies.size() > 1:
+			retreat_direction = Navigation.retreat_direction(snapshot.player_position, retreat_direction, snapshot.walkable_geometry, snapshot.static_blockers, -1 if target_id % 2 == 0 else 1, snapshot.visible_enemies)
 		var retreat_result := _feasible_move_direction(snapshot.player_position, retreat_direction, snapshot.walkable_geometry, target_id)
 		if not retreat_result.ok:
 			return _failure(String(retreat_result.error), sequence)

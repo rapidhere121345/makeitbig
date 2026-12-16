@@ -11,6 +11,12 @@ func _initialize() -> void:
 
 func _run() -> void:
 	var failures: Array[String] = []
+	var occupied: Array[Rect2] = []
+	for position in [Vector2(50, 120), Vector2(42, 82), Vector2(60, 118), Vector2(30, 100)]:
+		var label := ArenaCombatPresenterScript.feedback_bounds(position, 64, occupied)
+		for previous in occupied:
+			_expect(not label.intersects(previous), "overlapping damage and defeat labels", failures)
+		occupied.append(label)
 	var presenter := ArenaCombatPresenterScript.new()
 	var contract: Dictionary = presenter.contract_report()
 	_expect(bool(contract.get("writes_gameplay_state", true)) == false, "presenter exposes gameplay writes", failures)

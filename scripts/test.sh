@@ -243,26 +243,34 @@ step "verify p1_story_portraits_r14/verify_imports.gd" "$GODOT_BIN" --headless -
 STATE_DIR="${MIB_TEST_STATE_DIR:-$(pwd -P)/build/test-state}"
 mkdir -p "$STATE_DIR"
 # Versioned historical-geometry replay hash for the current runtime authority.
-EXPECTED_HASH="c7353c04f81f9c497654a47fd4909fa20a72b49eff53cee3f7bde4d8d4b7df02"
+# Refunding an interrupted pre-release draw changes the Manual Colossus
+# replay from 121 casts in 1849 ticks to 129 in 1830. Auto stays at 189 ticks.
+EXPECTED_HASH="9def393b8eda3e520dded92c9b6b3d4635ca1005b4655e10b5c10e83a2e2cdcb"
 HISTORICAL_REPLAY_PROFILE="historical_circle_v1"
 
-replay_check() {  # replay_check <name> <hash path> <godot args...>
-  local name="$1" hash_path="$2" actual
-  shift 2
+replay_check() {  # replay_check <name> <hash path> <expected> <geometry> <godot args...>
+  local name="$1" hash_path="$2" actual expected="$3" geometry="$4"
+  shift 4
+  local -a replay_args=("$geometry")
+  if [[ "${1:-}" == --presentation-off ]]; then
+    replay_args+=(--presentation-off)
+    shift
+  fi
   rm -f "$hash_path"
   step "$name" "$GODOT_BIN" --headless "$@" --path . -- \
-    --auto-smoke "--replay-geometry-profile=${HISTORICAL_REPLAY_PROFILE}" "--state-hash-out=${hash_path}"
+    --auto-smoke "${replay_args[@]}" "--state-hash-out=${hash_path}"
   [[ -f "$hash_path" ]] || return 0  # step already recorded the failure
   actual="$(tr -d '\r\n' < "$hash_path")"
-  if [[ "$actual" == "$EXPECTED_HASH" ]]; then
+  if [[ "$actual" == "$expected" ]]; then
     record 0 "${name} hash"
   else
-    fail_check "${name} hash" "Replay mismatch: golden=${EXPECTED_HASH} ${name}=${actual}"
+    fail_check "${name} hash" "Replay mismatch: golden=${expected} ${name}=${actual}"
   fi
 }
 
 for render_rate in 30 60 144; do
-  replay_check "replay ${render_rate}Hz" "$STATE_DIR/${render_rate}hz.sha256" --fixed-fps "$render_rate"
+  replay_check "replay ${render_rate}Hz" "$STATE_DIR/${render_rate}hz.sha256" "$EXPECTED_HASH" \
+    "--replay-geometry-profile=${HISTORICAL_REPLAY_PROFILE}" --fixed-fps "$render_rate"
 done
 rm -f "$STATE_DIR/presentation-off-60hz.sha256"
 step "replay presentation-off 60Hz" "$GODOT_BIN" --headless --fixed-fps 60 --path . -- \
@@ -274,6 +282,16 @@ if [[ -f "$STATE_DIR/presentation-off-60hz.sha256" ]] \
 else
   fail_check "replay presentation-off 60Hz hash" "Presentation-off replay hash does not match golden ${EXPECTED_HASH}"
 fi
+
+# The shipped side view has a separate simulation and settlement reference.
+# With contact-timed charge dodges the smoke driver takes 359 boss ticks and 193 Auto ticks.
+SIDE_HASH="cbbf2ac1a757e39bb203c92dfe75e98b895871aeec787d3ce3eb0c9e310e1d8a"
+for render_rate in 30 60 144; do
+  replay_check "side view ${render_rate}Hz" "$STATE_DIR/side-${render_rate}hz.sha256" "$SIDE_HASH" \
+    --side-view --fixed-fps "$render_rate"
+done
+
+replay_check "side view presentation-off" "$STATE_DIR/side-off.sha256" "$SIDE_HASH" --side-view --presentation-off --fixed-fps 60
 
 # --------------------------------------------------------------- summary ----
 echo

@@ -31,26 +31,33 @@ func run() -> Array[String]:
 		{
 			"ok": true,
 			"final_parameters": {"p": 0.61},
-			"interfaces_gained": ["breedable_event", "quick_draw"],
-			"interfaces_lost": ["branch_target_history"],
+			"interfaces_gained": ["breedable_event", "quick_draw", "experimental_link"],
+			"interfaces_lost": ["branch_target_history", "future_interface"],
 		}
 	)
-	_expect(default_decision.contains("Interfaces Gained: Breedable Child Arrows, Unknown Interface (quick_draw)")
-		and default_decision.contains("Interfaces Lost: Branch Target History"),
-		"candidate decision summary did not translate default known interfaces or retain unknown ids", failures)
+	_expect(default_decision.contains("Interfaces Gained: Breedable Child Arrows, Quick Draw, Unknown Effect")
+		and default_decision.contains("Interfaces Lost: Branch Target History, Unknown Effect")
+		and not default_decision.contains("quick_draw")
+		and not default_decision.contains("experimental_link")
+		and not default_decision.contains("future_interface")
+		and not default_decision.contains("Unknown Interface"),
+		"candidate decision summary did not translate default known interfaces or use player-friendly unknown fallback", failures)
 	var decision := formatter.format_candidate_decision_summary(
-		{"p": 0.61, "v": 682.0, "damage": 160.0},
+		{"p": 0.61, "v": 682.0, "damage": 160.0, "critical_chance": 0.1},
 		{
 			"ok": true,
-			"final_parameters": {"p": 0.54, "v": 750.2, "damage": 160.0},
+			"final_parameters": {"p": 0.54, "v": 750.2, "damage": 160.0, "critical_chance": 0.125},
 			"interfaces_gained": ["quick_draw"],
 			"interfaces_lost": ["breedable_event", "branch_target_history"],
 		},
 		{"breedable_event": "Custom Breeding Interface"}
 	)
-	_expect(decision.contains("Continuation Chance -7 percentage points") and decision.contains("Projectile Speed +68.2 units/s")
-		and decision.contains("Interfaces Gained: Unknown Interface (quick_draw)")
-		and decision.contains("Interfaces Lost: Custom Breeding Interface, Branch Target History"),
+	_expect(decision.contains("Continuation Chance -7 percentage points")
+		and decision.contains("Critical Chance +2.5 percentage points")
+		and decision.contains("Projectile Speed +68.2 units/s")
+		and decision.contains("Interfaces Gained: Quick Draw")
+		and decision.contains("Interfaces Lost: Custom Breeding Interface, Branch Target History")
+		and not decision.contains("quick_draw"),
 		"candidate decision summary lost concrete parameter deltas, defaults, or explicit overrides", failures)
 	_expect(not decision.contains("Carrier Damage"), "candidate decision summary included an unchanged parameter", failures)
 	var item := {

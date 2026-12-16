@@ -32,10 +32,7 @@ static func compact_cell_state(node_name: String, text: String) -> String:
 ## public skill_cell_detail value and the cell tooltip.
 static func short_cell_phrase(value: String) -> String:
 	if value.begins_with("Cooldown "):
-		var suffix := value.trim_prefix("Cooldown ")
-		if suffix.begins_with("<"):
-			return "CD <0.1s"
-		return "CD %s" % suffix
+		return value.trim_prefix("Cooldown ")
 	return String({
 		"Ready": "Ready",
 		"No Target": "No Target",

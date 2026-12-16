@@ -112,8 +112,8 @@ func format_comparison(current_values: Dictionary, equipped_values: Dictionary) 
 ## A compact decision surface for an authoritative equipment preview. It names
 ## every changed parameter and every gained/lost interface before the player is
 ## offered the equip action; it does not derive recommendations or recompute the
-## preview. Unknown interface ids remain visible as ids instead of being hidden
-## behind a count.
+## preview. Unknown interface ids use a player-friendly fallback instead of
+## exposing raw internal identifiers.
 func format_candidate_decision_summary(current_values: Dictionary, preview: Dictionary, interface_names: Dictionary = {}) -> String:
 	if preview.is_empty() or preview.get("ok", true) == false:
 		return "Changes Unknown · No Comparison Available"
@@ -291,9 +291,9 @@ func _append_named_preview_group(lines: Array[String], preview: Dictionary, key:
 		return
 	var names: Array[String] = []
 	for value in values:
-		var interface_id := String(value)
+		var interface_id := String(value).strip_edges()
 		var readable_name := String(interface_names.get(interface_id, "")).strip_edges()
-		names.append(readable_name if not readable_name.is_empty() else "Unknown Interface (%s)" % interface_id)
+		names.append(readable_name if not readable_name.is_empty() else "Unknown Effect")
 	lines.append("%s: %s" % [label, ", ".join(names)])
 
 

@@ -34,7 +34,7 @@ void fragment() {
 	vec3 body = clamp(source.rgb * actor_tint.rgb * brightness, vec3(0.0), vec3(1.0));
 	// An upper/left rim gives a second, lighter edge against dark ground.
 	float lit_edge = source.a * (1.0 - min(left, up));
-	body = mix(body, rim_color.rgb, lit_edge * 0.48);
+	body = mix(body, rim_color.rgb, lit_edge * 0.74);
 	float outline = (1.0 - source.a) * step(0.5, around) * 0.94;
 	float alpha = source.a + outline;
 	vec3 rgb = mix(outline_color.rgb, body, source.a / max(alpha, 0.0001));

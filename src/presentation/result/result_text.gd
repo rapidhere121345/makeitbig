@@ -21,7 +21,7 @@ const METRICS: Array = [
 	{"key": "elapsed", "label": "Actual Time"},
 	{"key": "kills", "label": "Kills"},
 	{"key": "casts", "label": "Casts"},
-	{"key": "rooms", "label": "Room Progress"},
+	{"key": "rooms", "label": "Rooms"},
 ]
 
 ## The settlement's own run totals and one room's readings, in reading order: the
@@ -238,7 +238,7 @@ static func reward_lines(result: Dictionary, rewards: Dictionary, equipment_item
 	return lines
 
 
-static func compact_reward_text(result: Dictionary, rewards: Dictionary, equipment_items: Array, proxy_items: Array) -> String:
+static func compact_reward_parts(result: Dictionary, rewards: Dictionary, equipment_items: Array, proxy_items: Array) -> Array[String]:
 	var parts: Array[String] = []
 	if not equipment_items.is_empty():
 		parts.append("New Equipment: %d Items" % equipment_items.size())
@@ -258,38 +258,19 @@ static func compact_reward_text(result: Dictionary, rewards: Dictionary, equipme
 	var drop := drop_line(result, rewards)
 	if not drop.is_empty():
 		parts.append(drop.split(": ")[-1].strip_edges() if drop.contains(": ") else drop)
-	return " · ".join(parts) if not parts.is_empty() else NO_REWARD_TEXT
+	if parts.is_empty():
+		parts.append(NO_REWARD_TEXT)
+	return parts
 
 
-static func settlement_headline(result: Dictionary, outcome: String, equipment_count: int, proxy_component_count: int) -> String:
-	var outcome_copy := outcome_text(outcome)
-	var first_reward := first_reward_headline(result)
-	var acquisition := ""
-	if equipment_count > 0:
-		acquisition = "New Equipment: %d Items" % equipment_count
-	elif proxy_component_count > 0:
-		acquisition = "Proxy Components: %d" % proxy_component_count
-	elif is_first_proxy_unlock(result, UiKit.as_dictionary(result.get("rewards", {}))):
-		acquisition = "Proxy Bay Unlocked"
-	if not first_reward.is_empty():
-		acquisition = first_reward if acquisition.is_empty() else "%s · %s" % [acquisition, first_reward]
-	if acquisition.is_empty():
-		return outcome_copy
-	return "%s · %s" % [outcome_copy, acquisition]
-
-
-static func next_step_text(result: Dictionary, outcome: String, equipment_count: int, proxy_component_count: int) -> String:
-	if equipment_count > 0:
-		return "Compare new equipment, then return to town to prepare"
+static func follow_up_text(result: Dictionary, outcome: String, proxy_component_count: int) -> String:
+	if outcome in ["defeat", "error"]:
+		return "Review the battle report, then return to town to adjust"
 	if proxy_component_count > 0:
 		return "Proxy component stored; install it after returning to town"
 	if is_first_proxy_unlock(result, UiKit.as_dictionary(result.get("rewards", {}))):
 		return "Proxy Bay unlocked; return to town to install cores"
-	if outcome in ["defeat", "error"]:
-		return "Review the battle report, then return to town to adjust"
-	if outcome == "final_victory":
-		return "View the epilogue"
-	return "Return to town or depart again"
+	return ""
 
 
 static func first_reward_headline(result: Dictionary) -> String:

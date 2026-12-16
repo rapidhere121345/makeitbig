@@ -5,8 +5,8 @@ extends RefCounted
 ## builders; the instance methods create nodes that take the HUD's combat font
 ## from the host control (`ui_font`) and parent cards on it.
 
+const ArtSets := preload("res://src/presentation/art/art_sets.gd")
 const PaletteScript = preload("res://src/presentation/combat_palette.gd")
-const UiKit := preload("res://src/presentation/ui_kit.gd")
 const SharedPalette := preload("res://src/presentation/palette.gd")
 
 const COLOR_INK: Color = PaletteScript.INK
@@ -33,12 +33,13 @@ func _init(host: Control) -> void:
 
 static func panel_style(vertical_margin: float = 9.0, opacity: float = 0.92) -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
-	style.bg_color = Color(SharedPalette.PANEL_INK, opacity)
+	style.bg_color = Color(Color("101b23"), opacity)
 	style.border_color = SharedPalette.BRONZE_EDGE
 	style.set_border_width_all(0)
 	style.set_corner_radius_all(0)
 	style.shadow_color = Color(0.01,0.02,0.025,0.5)
-	style.shadow_size = 0
+	style.shadow_size = 3
+	style.border_width_bottom = 2
 	style.shadow_offset = Vector2(0,2)
 	style.content_margin_left = 12.0
 	style.content_margin_right = 12.0
@@ -53,24 +54,124 @@ static func transparent_panel_style() -> StyleBoxFlat:
 	return style
 
 
+## Readability gradients taper into the playfield. The portrait and meter
+## ornament are passive so their hit areas stay with the HUD controls.
+class Banner extends Control:
+	var portrait: Texture2D
+	var wash := GradientTexture2D.new()
+
+	func _init(hero: bool) -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var ramp := Gradient.new()
+		var ink := Color("071117ee")
+		var edge := Color("07111700")
+		if hero:
+			portrait = load(ArtSets.UI_HUD_V01 + "/ranger_hood.png")
+			ramp.offsets = PackedFloat32Array([0.0, 0.82, 1.0])
+			ramp.colors = PackedColorArray([ink, Color("071117dc"), edge])
+		else:
+			ramp.offsets = PackedFloat32Array([0.0, 0.22, 0.78, 1.0])
+			ramp.colors = PackedColorArray([edge, ink, ink, edge])
+		wash.gradient = ramp
+		wash.width = 256
+		wash.height = 1
+
+	func _draw() -> void:
+		if portrait == null:
+			draw_texture_rect(wash, Rect2(-32, 0, size.x + 64, 72), false)
+			return
+		draw_texture_rect(wash, Rect2(34, 2, size.x - 8, 72), false)
+		var center := Vector2(38, 38)
+		var points := PackedVector2Array()
+		var uvs := PackedVector2Array()
+		for i in 48:
+			var radial := Vector2.from_angle(TAU * i / 48.0)
+			points.append(center + radial * 32.0)
+			uvs.append(Vector2(0.5, 0.5) + radial * 0.5)
+		draw_circle(center, 38.0, Color("070f15ed"), true, -1, true)
+		draw_arc(center, 35, 0, TAU, 64, Color("e4bd77"), 1.5, true)
+		draw_colored_polygon(points, Color.WHITE, uvs, portrait)
+		draw_arc(center, 37, PI * 0.65, PI * 1.35, 28, Color("fff2c2"), 2, true)
+
+
+class ModeLock extends Control:
+	func _draw() -> void:
+		var accent := Color("ead4a8")
+		draw_arc(Vector2(8, 7), 4, PI, TAU, 16, accent, 1.8, true)
+		draw_rect(Rect2(2, 7, 12, 9), accent)
+		draw_circle(Vector2(8, 11), 1.6, Color("14202b"))
+
+
+class Divisions extends Control:
+	var divisions := 4
+
+	func _draw() -> void:
+		for i in range(1, divisions):
+			var x := roundf(size.x * i / divisions)
+			draw_line(Vector2(x, 0), Vector2(x, size.y), Color("0c121992"), 2)
+		draw_line(Vector2(2, 1), Vector2(size.x - 2, 1), Color("ffffff55"), 1)
+
+
+static func meter_ticks(bar: ProgressBar, count: int) -> void:
+	var ticks := Divisions.new()
+	ticks.divisions = count
+	ticks.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bar.add_child(ticks)
+	ticks.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+
+static func plate(ink: Color, edge: Color, radius: int = 6) -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = ink
+	style.border_color = edge
+	style.set_corner_radius_all(radius)
+	style.set_border_width_all(1)
+	style.set_content_margin_all(0)
+	return style
+
+
 static func style_progress(bar: ProgressBar, fill_color: Color) -> void:
-	bar.add_theme_stylebox_override("background", UiKit.flat_style(SharedPalette.PANEL_INK, COLOR_NEUTRAL, 1))
-	bar.add_theme_stylebox_override("fill", UiKit.flat_style(fill_color, COLOR_BONE, 1))
+	var bed := plate(Color("0b1018"), Color("02070c"), 3)
+	bed.set_expand_margin_all(2)
+	bed.shadow_color = Color("00000099")
+	bed.shadow_size = 3
+	var fill := plate(fill_color, fill_color, 2)
+	fill.set_border_width_all(0)
+	bar.add_theme_stylebox_override("background", bed)
+	bar.add_theme_stylebox_override("fill", fill)
 
 
-static func style_action_button(button: Button, disabled: bool, tone: String) -> void:
-	var accent := COLOR_WARNING if tone == "active" else (COLOR_AMBER if tone == "ready" else (COLOR_PROXY if tone == "locked" else (COLOR_BLOOD if tone == "cooldown" else SharedPalette.BRONZE_EDGE)))
+static func utility_button(button: Button) -> void:
+	button.add_theme_font_override("font", preload("res://src/presentation/shell_theme.gd").data_font())
+	button.add_theme_color_override("font_color", Color("f0ebdd"))
+	button.add_theme_color_override("font_hover_color", Color("ffdf9d"))
+	button.add_theme_stylebox_override("normal", plate(Color("0a131eeb"), Color("9baebe70")))
+	button.add_theme_stylebox_override("hover", plate(Color("1c2c37"), Color("e3c58e")))
+	button.add_theme_stylebox_override("pressed", plate(Color("1a2229"), Color("ffe4ae")))
+
+
+static func style_action_button(button: Button, _disabled: bool, tone: String) -> void:
+	if button.get_meta("tone", "") == tone:
+		return
+	button.set_meta("tone", tone)
+	var accent := Color("edcd91")
+	match tone:
+		"active": accent = Color("fff5c0")
+		"locked": accent = Color("78bddd")
+		"cooldown": accent = Color("78a3bc")
+		"unequipped", "ended": accent = Color("495461")
+		"blocked": accent = Color("89919e")
 	for state_name in ["normal", "hover", "pressed", "focus", "disabled"]:
-		var style := StyleBoxFlat.new()
-		style.bg_color = SharedPalette.BUTTON_NORMAL if state_name == "normal" else (SharedPalette.BUTTON_HOVER if state_name == "hover" else Color("100f0df5"))
-		if state_name == "pressed":
-			style.bg_color = Color(accent, 0.32) if tone in ["active", "ready", "locked", "cooldown"] else SharedPalette.BUTTON_PRESSED
-		if state_name == "disabled":
-			style.bg_color = SharedPalette.BUTTON_DISABLED
-		style.border_color = accent
-		style.set_border_width_all(2 if state_name == "focus" else 0)
-		style.border_width_bottom = 2 if tone in ["active", "ready", "locked", "cooldown"] or state_name == "focus" else 1
-		style.set_corner_radius_all(3)
+		var bright: bool = state_name in ["pressed", "hover", "focus"]
+		var rim := Color("ffefbf") if bright else accent
+		var style := plate(Color("0b1119f5"), rim, 7)
+		# The click target includes the caption. The frame hugs the art.
+		style.expand_margin_left = -16
+		style.expand_margin_right = -16
+		style.expand_margin_bottom = -32
+		style.shadow_size = 7 if bright or tone == "active" else 4
+		style.shadow_color = Color(rim, 0.55) if bright or tone == "active" else Color("000000ce")
+		style.set_border_width_all(2 if bright else 1)
 		button.add_theme_stylebox_override(state_name, style)
 
 

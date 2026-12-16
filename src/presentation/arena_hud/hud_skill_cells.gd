@@ -5,19 +5,21 @@ extends RefCounted
 ## state, tone and tooltip from the authoritative snapshot, and re-emits presses
 ## through the HUD's own signals, so the HUD keeps its public signal contract.
 
+const SkillRules := preload("res://src/content/ranger_skill_rules.gd")
+const MOBILITY_BUFFER_SECONDS := float(SkillRules.MOBILITY_INPUT_BUFFER_TICKS) / SkillRules.TICKS_PER_SECOND
 const EarlySkillRegistryScript = preload("res://src/content/early_skill_registry.gd")
 const PlayerReadableBuildScript = preload("res://src/presentation/player_readable_build.gd")
 const StyleScript = preload("res://src/presentation/arena_hud/hud_style.gd")
 const TextScript = preload("res://src/presentation/arena_hud/hud_text.gd")
 
-## Icons render at the authored 32px native size: crisp nearest-neighbour, and
-## it leaves the cell room for the key/name/state rows to breathe.
-const SKILL_ICON_DISPLAY: float = 32.0
-const SKILL_CELL_MINIMUM := Vector2(104.0, 100.0)
+const ArtSets := preload("res://src/presentation/art/art_sets.gd")
+const SKILL_SHEET := preload(ArtSets.UI_HUD_V01 + "/skill_quartet.png")
+const SKILL_ICON_DISPLAY: float = 58.0
+const SKILL_CELL_MINIMUM := Vector2(96.0, 100.0)
 const SKILL_STATE_SIZE := Vector2(96.0, 24.0)
 const SKILL_STATE_FONT_SIZE: int = 18
-const SKILL_KEY_FONT_SIZE: int = 18
-const SKILL_NAME_FONT_SIZE: int = 18
+const SKILL_KEY_FONT_SIZE: int = 19
+const SKILL_NAME_FONT_SIZE: int = 19
 const SKILL_SLOTS: Array[Dictionary] = [
 	{"node_name": "Skill1Button", "slot_id": "piercing_arrow", "title": "Piercing"},
 	{"node_name": "Skill2Button", "slot_id": "hunter_mark", "title": "Mark"},
@@ -39,6 +41,7 @@ var _cell_buttons: Dictionary = {}
 var _cell_icons: Dictionary = {}
 var _cell_states: Dictionary = {}
 var _cell_progress: Dictionary = {}
+var _cooldown_masks: Dictionary = {}
 var _cell_details: Dictionary = {}
 var _skill_overrides: Dictionary = {}
 
@@ -78,7 +81,18 @@ func all_controls_visible() -> bool:
 	return true
 
 
-## One action cell: 40px approved icon, primary key, name and live state. The
+## Use the four quadrants of the original illustration. Inset each by
+## four source pixels so the neighboring tile never bleeds into the rim.
+static func _illustration(index: int) -> AtlasTexture:
+	var icon := AtlasTexture.new()
+	icon.atlas = SKILL_SHEET
+	var cell := SKILL_SHEET.get_size() / 2
+	icon.region = Rect2(Vector2(index % 2, index / 2) * cell, cell).grow(-4)
+	icon.filter_clip = true
+	return icon
+
+
+## State overlays the icon while the binding and name stay in place. The
 ## button stays the only interactive node, so the existing signal contract is unchanged.
 func build_cell(slot: Dictionary) -> Button:
 	var node_name := String(slot["node_name"])
@@ -93,30 +107,53 @@ func build_cell(slot: Dictionary) -> Button:
 
 	var icon := TextureRect.new()
 	icon.name = "SkillIcon"
-	icon.position = Vector2(8.0, 8.0)
+	icon.position = Vector2(19, 4)
 	icon.size = Vector2(SKILL_ICON_DISPLAY, SKILL_ICON_DISPLAY)
 	icon.custom_minimum_size = Vector2(SKILL_ICON_DISPLAY, SKILL_ICON_DISPLAY)
-	icon.texture = _hud.icons.icon(String(slot["slot_id"]))
+	icon.texture = _illustration(SKILL_SLOTS.find(slot))
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	icon.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	button.add_child(icon)
 	_cell_icons[node_name] = icon
 
+	# Uncover the illustration clockwise. Both indicators use the same
+	# registry duration and remain hidden when the duration is unknown.
+	var mask := TextureProgressBar.new()
+	mask.name = "CooldownMask"
+	var shade := GradientTexture2D.new()
+	shade.width = 58
+	shade.height = 58
+	shade.gradient = Gradient.new()
+	shade.gradient.colors = PackedColorArray([Color("040918c0"), Color("010410bb")])
+	mask.texture_progress = shade
+	mask.fill_mode = TextureProgressBar.FILL_COUNTER_CLOCKWISE
+	mask.max_value = 1.0
+	mask.step = 0.001
+	mask.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mask.visible = false
+	icon.add_child(mask)
+	_cooldown_masks[node_name] = mask
+
 	var key_label := _style.named_label("PrimaryKey")
 	key_label.text = String(SLOT_PRIMARY_KEYS[node_name])
-	key_label.position = Vector2(52.0, 8.0)
-	key_label.size = Vector2(46.0, 30.0)
+	var key_width := 64.0 if key_label.text.length() > 1 else 32.0
+	key_label.position = Vector2(48 - key_width * 0.5, 46)
+	key_label.size = Vector2(key_width, 25)
+	key_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	key_label.add_theme_stylebox_override("normal", StyleScript.plate(Color("091018f8"), Color("c5b087"), 5))
 	key_label.add_theme_font_size_override("font_size", SKILL_KEY_FONT_SIZE)
 	key_label.autowrap_mode = TextServer.AUTOWRAP_OFF
 	key_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	key_label.add_theme_color_override("font_color", StyleScript.COLOR_AMBER)
+	key_label.add_theme_color_override("font_color", Color("fff7df"))
 	key_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	button.add_child(key_label)
 
 	var state_label := _style.named_label("SkillState")
-	state_label.position = Vector2(6.0, 70.0)
+	state_label.position = Vector2(0, 13)
+	state_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	state_label.add_theme_constant_override("outline_size", 4)
 	state_label.size = SKILL_STATE_SIZE
 	state_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	state_label.add_theme_font_size_override("font_size", SKILL_STATE_FONT_SIZE)
@@ -133,9 +170,10 @@ func build_cell(slot: Dictionary) -> Button:
 	progress.show_percentage = false
 	progress.min_value = 0.0
 	progress.max_value = 1.0
+	progress.step = 0.001
 	progress.value = 0.0
-	progress.position = Vector2(6.0, 96.0)
-	progress.size = Vector2(92.0, 5.0)
+	progress.position = Vector2(19, 41)
+	progress.size = Vector2(58, 4)
 	progress.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	StyleScript.style_progress(progress, StyleScript.COLOR_BONE)
 	button.add_child(progress)
@@ -143,8 +181,9 @@ func build_cell(slot: Dictionary) -> Button:
 
 	var name_label := _style.named_label("SkillName")
 	name_label.text = String(slot["title"])
-	name_label.position = Vector2(6.0, 42.0)
-	name_label.size = Vector2(92.0, 24.0)
+	name_label.position = Vector2(0, 75)
+	name_label.add_theme_constant_override("outline_size", 4)
+	name_label.size = SKILL_STATE_SIZE
 	name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	name_label.add_theme_font_size_override("font_size", SKILL_NAME_FONT_SIZE)
 	name_label.clip_text = true
@@ -178,9 +217,9 @@ func update(snapshot: Dictionary, is_auto: bool, battle_over: bool) -> void:
 		marked_target_label = "Target"
 	var mark_active := marked_id > 0 and mark_remaining > 0.0
 	var dash_active := bool(snapshot.get("dash_active", false))
-	var attack_phase_label := String(snapshot.get("attack_phase_label", ""))
-	var attack_held := bool(snapshot.get("attack_held", false))
-	var attack_buffered := bool(snapshot.get("attack_buffered", false))
+	var attack_phase_label := "" if battle_over else String(snapshot.get("attack_phase_label", ""))
+	var attack_held := not battle_over and bool(snapshot.get("attack_held", false))
+	var attack_buffered := not battle_over and bool(snapshot.get("attack_buffered", false))
 	var attack_request_open := bool(snapshot.get("attack_request_open", attack_cooldown <= 0.0))
 
 	var attack_state := TextScript.action_state(is_auto, battle_over, attack_cooldown, attack_has_target, attack_target_in_range)
@@ -252,10 +291,10 @@ func update(snapshot: Dictionary, is_auto: bool, battle_over: bool) -> void:
 			dash_state = TextScript.cooldown_text(dash_cooldown)
 		else:
 			dash_state = "Ready"
-	_apply_cell("Skill3Button", dash_state, dash_state, _tone_for(is_auto, battle_over, dash_cooldown > 0.0, true, dash_equipped), not dash_equipped or is_auto or battle_over or dash_cooldown > 0.0 or dash_active, dash_cooldown)
+	_apply_cell("Skill3Button", dash_state, dash_state, _tone_for(is_auto, battle_over, dash_cooldown > 0.0, true, dash_equipped), not dash_equipped or is_auto or battle_over or dash_cooldown > MOBILITY_BUFFER_SECONDS or dash_active, dash_cooldown)
 
 	var dodge_state := "Proxy Control" if is_auto else ("Combat Ended" if battle_over else (TextScript.cooldown_text(dodge_cooldown) if dodge_cooldown > 0.0 else "Ready"))
-	_apply_cell("DodgeButton", dodge_state, dodge_state, _tone_for(is_auto, battle_over, dodge_cooldown > 0.0, true, true), is_auto or battle_over or dodge_cooldown > 0.0, dodge_cooldown)
+	_apply_cell("DodgeButton", dodge_state, dodge_state, _tone_for(is_auto, battle_over, dodge_cooldown > 0.0, true, true), is_auto or battle_over or dodge_cooldown > MOBILITY_BUFFER_SECONDS, dodge_cooldown)
 
 	_update_detail("Skill1Button", _skill_tooltip("piercing_arrow", attack_state, attack_live_detail))
 	_update_detail("Skill2Button", _skill_tooltip("hunter_mark", mark_detail))
@@ -302,9 +341,11 @@ func _apply_cell(node_name: String, text: String, detail: String, tone: String, 
 		return
 	button.disabled = disabled
 	state_label.text = TextScript.compact_cell_state(node_name, text)
+	state_label.visible = state_label.text != "Ready"
+	state_label.add_theme_color_override("font_outline_color", Color("02070c"))
 	state_label.add_theme_font_size_override("font_size", SKILL_STATE_FONT_SIZE)
-	state_label.add_theme_color_override("font_color", StyleScript.COLOR_AMBER if tone in ["ready", "active"] else (StyleScript.COLOR_PROXY if tone == "locked" else (StyleScript.COLOR_NEUTRAL if tone in ["unequipped", "blocked"] else StyleScript.COLOR_BONE)))
-	icon.modulate = Color.WHITE if not disabled or tone == "active" else Color(0.55, 0.55, 0.58, 0.85)
+	state_label.add_theme_color_override("font_color", Color("ffd997") if tone in ["ready", "active"] else (StyleScript.COLOR_PROXY if tone == "locked" else Color("e0e8ed")))
+	icon.modulate = Color.WHITE if not disabled or tone == "active" else (Color(0.18, 0.21, 0.24) if tone == "unequipped" else Color(0.56, 0.58, 0.64))
 	StyleScript.style_action_button(button, disabled, tone)
 	_apply_cooldown_progress(node_name, cooldown_remaining, tone)
 	_update_detail(node_name, detail)
@@ -337,6 +378,9 @@ func _apply_cooldown_progress(node_name: String, cooldown_remaining: float, tone
 			progress.value = clampf((maximum - seconds) / maximum, 0.0, 1.0)
 		elif progress.value > 0.0:
 			progress.value = 0.0
+	var mask: TextureProgressBar = _cooldown_masks[node_name]
+	mask.visible = progress.visible
+	mask.value = 1.0 - progress.value if progress.visible else 0.0
 
 
 func _update_detail(node_name: String, detail: String) -> void:
@@ -344,7 +388,7 @@ func _update_detail(node_name: String, detail: String) -> void:
 	var button: Button = _cell_buttons.get(node_name)
 	if button == null:
 		return
-	button.tooltip_text = detail if _hud.icon_pending_reason.is_empty() else "%s\n%s" % [detail, _hud.icon_pending_reason]
+	button.tooltip_text = detail
 
 
 func _tone_for(is_auto: bool, battle_over: bool, on_cooldown: bool, in_reach: bool, equipped: bool) -> String:

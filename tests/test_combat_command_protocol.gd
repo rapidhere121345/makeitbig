@@ -16,6 +16,7 @@ func _initialize() -> void:
 	_test_dodge_dash_overlap(failures)
 	_test_mark_before_arrow(failures)
 	_test_dash_arrow_conflict(failures)
+	_test_unavailable_mobility(failures)
 	_test_duplicate_move(failures)
 	_test_deterministic_receipts(failures)
 	if failures.is_empty():
@@ -96,6 +97,16 @@ func _test_mark_before_arrow(failures: Array[String]) -> void:
 	], TICK, EQUIPPED)
 	_expect(result.commands.size() == 2, "compatible mark and arrow were not both accepted", failures)
 	_expect(result.commands[0].ability_id == "hunter_mark" and result.commands[1].ability_id == "piercing_arrow", "hunter mark was not ordered before piercing arrow", failures)
+
+
+func _test_unavailable_mobility(failures: Array[String]) -> void:
+	var shot := Protocol.cast(TICK, ACTOR, 1, "piercing_arrow", 13, 1000, 0)
+	for ability in ["dodge", "dash"]:
+		var press := Protocol.dodge(TICK, ACTOR, 2, 0, 1000) if ability == "dodge" else Protocol.cast(TICK, ACTOR, 2, "dash", 0, 0, 1000)
+		var blocked := {ability: "cooldown_active"}
+		var result := Protocol.arbitrate([press, shot], TICK, EQUIPPED, true, blocked)
+		_expect(result.commands == [shot], "unavailable mobility suppressed simultaneous shot", failures)
+		_expect(result == Protocol.arbitrate([shot, press], TICK, EQUIPPED, true, blocked), "cooldown arbitration changed with ordering", failures)
 
 
 func _test_dash_arrow_conflict(failures: Array[String]) -> void:

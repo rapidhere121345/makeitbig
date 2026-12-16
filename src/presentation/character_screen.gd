@@ -95,6 +95,7 @@ func _build_heading(page: VBoxContainer) -> void:
 	heading_row.add_child(title_column)
 	var title := UiKit.colored_label("Ranger Progression", TITLE_FONT_SIZE, ShellThemeScript.BONE)
 	title.name = "CharacterTitle"
+	title.theme_type_variation = "DisplayLabel"
 	title_column.add_child(title)
 	var subtitle := UiKit.colored_label("Hunting · Three Paths on Cold Stone", BODY_FONT_SIZE, ShellThemeScript.NEUTRAL)
 	subtitle.name = "CharacterSubtitle"

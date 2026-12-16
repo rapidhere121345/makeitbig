@@ -8,11 +8,16 @@ const ShellThemeScript = preload("res://src/presentation/shell_theme.gd")
 const FacilityArtScript = preload("res://src/presentation/facility_art.gd")
 const UiKit := preload("res://src/presentation/ui_kit.gd")
 
-const BLOCK_SEPARATION := 14
+const BLOCK_SEPARATION := 16
+const LANE_PADDING := Vector4(22, 18, 22, 18)
+const LOOT_SURFACE := Color("171510f5")
+const REPORT_SURFACE := Color("151412f5")
+const ITEM_SURFACE := Color("241e17")
+const PANEL_EDGE := Color("544332")
+const ITEM_EDGE := Color("7d5e40")
+const GOLD := Color("e7bc82")
 
-## Header and value steps of the approved UI band: 28px Chinese title, 18px
-## neutral subtitle and small copy, 28px metric values.
-const TITLE_FONT_SIZE := 28
+const TITLE_FONT_SIZE := 36
 const SUBTITLE_FONT_SIZE := 18
 const METRIC_LABEL_FONT_SIZE := 18
 const METRIC_VALUE_FONT_SIZE := 24
@@ -46,17 +51,22 @@ static func report_note(text: String) -> Label:
 	return label
 
 
-## The modal keeps a surface; reading groups use open space and a single rule.
-static func frame(_fill: Color, _border: Color, width: int) -> StyleBoxFlat:
-	var box := ShellThemeScript.panel_style("panel") if width > 1 else ShellThemeScript.section_style()
-	if width == 1:
-		box.border_width_top = 1
-		box.border_color = Color(ShellThemeScript.COPPER_DULL, 0.35)
-	box.content_margin_left = 14.0
-	box.content_margin_top = 10.0
-	box.content_margin_right = 14.0
-	box.content_margin_bottom = 10.0
+static func surface(fill: Color, edge: Color, padding: Vector4) -> StyleBoxFlat:
+	return UiKit.flat_style(fill, edge, 1, 4, padding)
+
+
+static func frame(fill: Color, edge: Color, width: int) -> StyleBoxFlat:
+	var box := surface(fill, edge, Vector4(14, 10, 14, 10))
+	box.set_border_width_all(width)
 	return box
+
+
+static func style_compare(button: Button) -> void:
+	var padding := Vector4(14, 8, 14, 8)
+	button.add_theme_stylebox_override("normal", surface(Color("5b412c"), ITEM_EDGE, padding))
+	button.add_theme_stylebox_override("hover", surface(Color("735135"), GOLD, padding))
+	button.add_theme_stylebox_override("pressed", surface(Color("483223"), GOLD, padding))
+	button.add_theme_color_override("font_color", Color("ffe2bb"))
 
 
 static func place_section(section: Control, top_anchor: float, bottom_anchor: float, top_offset: float, bottom_offset: float) -> void:
@@ -74,7 +84,8 @@ static func set_button_primary(button: Button, primary: bool) -> void:
 	if primary:
 		ShellThemeScript.apply_primary_button(button)
 	else:
-		button.remove_theme_stylebox_override("normal")
+		for style_name in ["normal", "hover", "pressed", "disabled"]:
+			button.remove_theme_stylebox_override(style_name)
 
 
 ## One published 32x32 cell. The default is the batch's single allowed display step

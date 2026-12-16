@@ -38,11 +38,14 @@ class MaterialBackdrop extends Control:
 			var tint := Color(intensity, intensity, intensity, 1) if workshop else Color(0.22, 0.25, 0.29, 1)
 			draw_texture_rect(scenery, Rect2((size - extent) * 0.5, extent), false, tint)
 
-## Full Simplified-Chinese faces, bundled with their upstream OFL licences.
-## Serif carries the town's book/inscription character; medium sans keeps
-## controls and numerical comparisons easy to scan. See art/fonts/PROVENANCE.md.
-const FONT_PATH := "res://art/fonts/NotoSerifCJKsc-Medium.otf"
-const DATA_FONT_PATH := "res://art/fonts/NotoSansCJKsc-Medium.otf"
+## Shared type roles. The complete Simplified Chinese faces stay bundled
+## with the Latin fonts. See art/fonts/PROVENANCE.en.md for exact sources.
+const DISPLAY_FACE := preload("res://art/fonts/Cinzel-Variable.ttf")
+const READING_FACE := preload("res://art/fonts/BarlowSemiCondensed-Medium.ttf")
+const DATA_FACE := preload("res://art/fonts/BarlowSemiCondensed-SemiBold.ttf")
+const CJK_SERIF := preload("res://art/fonts/NotoSerifCJKsc-Medium.otf")
+const CJK_SANS := preload("res://art/fonts/NotoSansCJKsc-Medium.otf")
+const WEIGHT_AXIS := 0x77676874 # OpenType wght
 
 ## The body step stays comfortably readable in a 1600x900 desktop window. Smaller
 ## 18px copy is reserved for secondary notes; ordinary labels no longer use it to
@@ -73,36 +76,39 @@ const WARNING := Color("d95149")
 const PROXY := Color("41b7ae")
 const ANOMALY := Color("7450a6")
 
-static var _ui_font: FontFile = null
-static var _ui_font_checked := false
-static var _data_font: FontFile
+static var _display: FontVariation
 
 
-## The packaged UI font, or null when the project has not imported it yet.
-## Callers that only need "the theme already uses it" should not call this at all:
-## create() wires it into the returned Theme.
-static func ui_font() -> FontFile:
-	if not _ui_font_checked:
-		_ui_font_checked = true
-		_ui_font = ResourceLoader.load(FONT_PATH, "FontFile") as FontFile
-		if _ui_font == null:
-			push_error(
-				"ShellTheme: packaged UI font missing at %s. Import the project " % FONT_PATH
-				+ "assets (godot --headless --path . --import) so Chinese UI text "
-				+ "renders from the bundled font; no system font is substituted."
-			)
-	return _ui_font
+static func _static_init() -> void:
+	# Setting fallbacks invalidates every label using a face. Font getters
+	# also run inside _draw(), so keep them free of resource changes.
+	READING_FACE.set_fallbacks([CJK_SANS])
+	DATA_FACE.set_fallbacks([CJK_SANS])
+
+
+## Reserve the engraved face for titles and place names.
+static func ui_font() -> FontVariation:
+	if _display == null:
+		_display = FontVariation.new()
+		_display.base_font = DISPLAY_FACE
+		_display.variation_opentype = {WEIGHT_AXIS: 700}
+		_display.fallbacks = [CJK_SERIF]
+	return _display
+
+
+static func body_font() -> FontFile:
+	return READING_FACE
 
 
 static func data_font() -> FontFile:
-	if _data_font == null:
-		_data_font = load(DATA_FONT_PATH) as FontFile
-	return _data_font
+	return DATA_FACE
 
 
 static func create() -> Theme:
 	var theme := Theme.new()
-	theme.default_font = data_font()
+	theme.default_font = body_font()
+	theme.set_type_variation("DisplayLabel", "Label")
+	theme.set_font("font", "DisplayLabel", ui_font())
 	theme.default_font_size = BODY_FONT_SIZE
 
 	theme.set_color("font_color", "Label", BONE)
@@ -142,6 +148,8 @@ static func create() -> Theme:
 	theme.set_stylebox("panel", "PanelContainer", panel_style())
 	theme.set_stylebox("panel", "PopupPanel", panel_style("paper"))
 	theme.set_stylebox("panel", "AcceptDialog", panel_style("paper"))
+	theme.set_font("normal_font", "RichTextLabel", body_font())
+	theme.set_font("bold_font", "RichTextLabel", data_font())
 	theme.set_color("font_color", "RichTextLabel", BONE)
 	theme.set_color("default_color", "RichTextLabel", BONE)
 	theme.set_constant("line_separation", "RichTextLabel", 4)
@@ -183,6 +191,21 @@ static func slate_header() -> StyleBoxFlat:
 ## Section containers keep layout margins without painting another card.
 static func section_style() -> StyleBoxFlat:
 	return _box(Color.TRANSPARENT, Color.TRANSPARENT, 0, 0)
+
+
+## A single dark reading surface above detailed scenery.
+static func reading_surface() -> StyleBoxFlat:
+	var surface := slate_panel(COPPER_DULL, Color("101619f5"))
+	surface.border_width_top = 2
+	return surface
+
+
+static func reward_art() -> Texture2D:
+	return load(ArtSets.UI_LOOT_V01 + "/rewards.png") as Texture2D
+
+
+static func ranger_studio() -> Texture2D:
+	return load(ArtSets.UI_LOOT_V01 + "/ranger.png") as Texture2D
 
 
 static func primary_button_style(tint: Color = Color.WHITE) -> StyleBoxTexture:

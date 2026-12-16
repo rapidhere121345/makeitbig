@@ -15,10 +15,21 @@ func _initialize() -> void:
 
 func _run() -> void:
 	var theme := Shell.create()
-	_expect(theme.default_font == Shell.data_font(), "packaged Chinese face")
+	_expect(theme.default_font == Shell.body_font(), "reading text uses the medium weight")
+	_expect(theme.get_font("font", "DisplayLabel") == Shell.ui_font(), "display role uses Cinzel")
+	_expect(Shell.body_font() != Shell.data_font(), "body and data weights remain distinct")
 	_expect(theme.get_font("font", "Button") == Shell.data_font()
-		and theme.get_font("font", "DataLabel") == Shell.data_font(), "controls and values use the bundled medium sans face")
+		and theme.get_font("font", "DataLabel") == Shell.data_font(), "controls and values use the bundled semibold face")
 	_check_font_coverage()
+	# Canvas text and route layout both fetch fonts during a draw pass.
+	# Emitting changed here would schedule another pass without end.
+	var invalidations := []
+	var record := func(): invalidations.append(true)
+	for font: Font in [Shell.ui_font(), Shell.body_font(), Shell.data_font()]:
+		font.changed.connect(record)
+	for font: Font in [Shell.ui_font(), Shell.body_font(), Shell.data_font()]:
+		font.changed.disconnect(record)
+	_expect(invalidations.is_empty(), "font lookup invalidated the current layout")
 	_expect(theme.default_font_size == 22 and Shell.MIN_FONT_SIZE == 18, "22/18 reading contract")
 	_expect(Shell.WARNING == Color("d95149") and Shell.PROXY == Color("41b7ae")
 		and Shell.ANOMALY == Color("7450a6"), "semantic colours retained")
@@ -122,12 +133,14 @@ func _check_font_coverage() -> void:
 	_collect_cjk("res://content", characters)
 	for character: String in "0123456789%+−×→←◆◇·: , .!?()''":
 		characters[character] = true
-	for font: FontFile in [Shell.ui_font(), Shell.data_font()]:
-		_expect(font != null and not font.allow_system_fallback, "bundled font does not rely on system fallback")
+	for file: FontFile in [Shell.DISPLAY_FACE, Shell.body_font(), Shell.data_font(), Shell.CJK_SERIF, Shell.CJK_SANS]:
+		_expect(file != null and not file.allow_system_fallback, "bundled font does not rely on system fallback")
+	for font: Font in [Shell.ui_font(), Shell.body_font(), Shell.data_font()]:
+		_expect(font.fallbacks == [Shell.CJK_SERIF if font == Shell.ui_font() else Shell.CJK_SANS], "matching Chinese fallback")
 		if font == null: continue
 		for character: String in characters:
 			_expect(font.has_char(character.unicode_at(0)), "%s missing %s" % [font.get_font_name(), character])
-	print("FONT_COVERAGE checked ", characters.size(), " project characters in both bundled faces")
+	print("FONT_COVERAGE checked ", characters.size(), " project characters across three font roles")
 
 
 func _collect_cjk(path: String, characters: Dictionary) -> void:

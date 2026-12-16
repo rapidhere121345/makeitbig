@@ -39,18 +39,16 @@ static func columns(workspace: Vector2, weights: Array) -> Array[Rect2]:
 		offset += extent + ROW_GAP
 	return result
 
-## Concept 10/03: four slots top-left, ranger top-right; locked grid below
-## left, current/candidate comparison below right. The 192px hero is never shrunk.
+## Keep the portrait and skills in a single rail. The comparison can start
+## immediately below the slot tabs even when the portrait needs its full 192px.
 static func loadout_regions(workspace: Vector2) -> Dictionary:
-	# The first-screen top lane holds the four equipped slots and the ranger.
-	# Skills begin the lower-left lane, above the locally scrollable locked slots,
-	# so their four actions remain discoverable without displacing Equip.
-	var top := 192.0
-	var lower_y := top + ROW_GAP
-	var lock_width := floorf(workspace.x * 0.30)
+	var rail := minf(372.0, floorf(workspace.x * 0.30))
+	var right := rail + ROW_GAP
+	var width := workspace.x - right
+	var tabs := 96.0 if width >= 800 else 136.0
 	return {
-		"slots": Rect2(0,0,workspace.x-260,top),
-		"hero": Rect2(workspace.x-248,0,248,top),
-		"locked": Rect2(0,lower_y,lock_width,maxf(210,workspace.y-lower_y)),
-		"compare": Rect2(lock_width+ROW_GAP,lower_y,workspace.x-lock_width-ROW_GAP,maxf(210,workspace.y-lower_y)),
+		"hero": Rect2(0, 0, rail, 192),
+		"locked": Rect2(0, 192 + ROW_GAP, rail, workspace.y - 192 - ROW_GAP),
+		"slots": Rect2(right, 0, width, tabs),
+		"compare": Rect2(right, tabs + ROW_GAP, width, workspace.y - tabs - ROW_GAP),
 	}

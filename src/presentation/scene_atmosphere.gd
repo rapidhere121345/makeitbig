@@ -33,6 +33,21 @@ const EDGE_SIZE := 96
 static var _soft_light_texture: ImageTexture
 static var _edge_texture: ImageTexture
 
+## Small flakes on two depth planes. The clock is visual only. Quantizing
+## positions keeps them on the same grid as the enlarged world pixels.
+static func draw_winter_air(canvas: CanvasItem, size: Vector2, seconds: float, in_town: bool) -> void:
+	if size.x < 1 or size.y < 1:
+		return
+	canvas.draw_texture_rect(_edge_falloff(), Rect2(Vector2.ZERO, size), false, Color(0.025, 0.06, 0.125, 0.48))
+	for i in (84 if in_town else 60):
+		var speed := 18.0 + float(i * 17 % 31)
+		var y := fposmod((i * 179 % 809) / 809.0 * size.y + seconds * speed, size.y)
+		var x := fposmod((i * 271 % 631) / 631.0 * size.x + seconds * speed * 0.35 + sin(i + seconds * 0.7) * 9.0, size.x)
+		var opacity := 0.25 + 0.28 * absf(sin(seconds + i))
+		var extent := Vector2(3, 3) if i % 7 == 0 else Vector2(2, 2)
+		canvas.draw_rect(Rect2(Vector2(x, y).round(), extent), Color(0.85, 0.94, 1.0, opacity))
+
+
 static func preset_is_valid(preset: String) -> bool:
 	return AMBIENT.has(preset)
 

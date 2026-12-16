@@ -175,7 +175,8 @@ func player_position() -> Vector2:
 
 ## Arbitrates the collected commands for this tick against the equipped skills.
 func route_commands(commands: Array[Dictionary]) -> Dictionary:
-	return CombatCommandProtocolScript.arbitrate(commands, sim_tick, player_combat_state.equipped_ability_ids(), true)
+	var blocked := player_combat_state.unavailable_mobility() if commands.size() > 1 else {}
+	return CombatCommandProtocolScript.arbitrate(commands, sim_tick, player_combat_state.equipped_ability_ids(), true, blocked)
 
 
 ## Read-only copies of the live enemies the player rules aim and mark against.

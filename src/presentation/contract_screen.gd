@@ -905,6 +905,7 @@ func _create_start_transition_overlay() -> Control:
 	content.add_child(eyebrow)
 	var title := Label.new()
 	title.text = "Confirm Expedition"
+	title.theme_type_variation = "DisplayLabel"
 	title.add_theme_font_size_override("font_size", 30)
 	title.add_theme_color_override("font_color", ShellThemeScript.BONE)
 	content.add_child(title)

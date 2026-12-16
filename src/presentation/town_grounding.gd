@@ -12,6 +12,8 @@ class ActorContacts extends Node2D:
 	var actors: Array[Dictionary] = []
 	func _draw() -> void:
 		for actor: Dictionary in actors:
+			if actor.id == "town/ranger":
+				ContactEffects.draw_pool(self, actor.feet, 30, Color("ffd586"), 0.26)
 			ContactEffects.draw_contact(self, actor.feet, Vector2(21, 9), 0.60)
 
 func configure(sort_root: Node2D) -> void:
@@ -32,7 +34,7 @@ func configure(sort_root: Node2D) -> void:
 		var family := String(sprite.get_meta("environment_asset_id")).get_file()
 		var row := {"id": String(sprite.get_meta("binding_id", sprite.name)), "node": weakref(sprite),
 			"feet": sprite.position, "texture": sprite.texture, "anchor": -rect.position, "family": family}
-		Effects.base_stamp(sprite.texture, Rect2(Vector2.ZERO, sprite.texture.get_size()), row.anchor)
+		row["surface"] = "earth" if family in ["lamp", "woodpile", "cart", "fence_long", "fence_short", "training_dummy", "hearth", "board", "pine"] else ""
 		_pieces.append(row)
 		var radius := 0.0
 		var strength := 0.20
@@ -47,7 +49,9 @@ func configure(sort_root: Node2D) -> void:
 	# RGB self modulation does not touch modulate.a or the paired-reveal shader.
 	for row: Dictionary in _pieces:
 		var sprite: Sprite2D = row.node.get_ref()
-		sprite.self_modulate = Effects.illumination(row.feet, _lights)
+		# Leave the light sources warm against the blue ambient light of the lane.
+		var ambient := Color("eeeef8") if row.family in ["lamp", "forge_west", "hearth", "proxy"] else Color("b6c6df")
+		sprite.self_modulate = ambient * Effects.illumination(row.feet, _lights)
 	queue_redraw()
 
 func sync_actors(rows: Array[Dictionary]) -> void:
@@ -63,9 +67,10 @@ func illumination_at(feet: Vector2) -> Color:
 
 func _draw() -> void:
 	for light: Dictionary in _lights:
-		Effects.draw_pool(self, light.position, light.radius, light.color, light.strength)
+		Effects.draw_pool(self, light.position, light.radius * 1.34, light.color, light.strength)
+		Effects.draw_pool(self, light.position, light.radius * 0.72, light.color, 0.26)
 	for row: Dictionary in _pieces:
-		Effects.draw_base(self, row.texture, Rect2(Vector2.ZERO, row.texture.get_size()), row.anchor, row.feet)
+		Effects.draw_base(self, row.texture, Rect2(Vector2.ZERO, row.texture.get_size()), row.anchor, row.feet, 1.0, row.surface)
 	# Godot retains these static draw commands while only the child contact
 	# layer redraws for moving actors. Camera transforms move both together.
 

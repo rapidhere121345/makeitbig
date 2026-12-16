@@ -32,32 +32,21 @@ restrictions.
 
 | Action | Input |
 | --- | --- |
-| Move | WASD / arrow keys |
-| Shoot | Space for assisted aim; left-click to target an enemy |
+| Move | A / D or Left / Right |
+| Shoot | Hold Space for assisted aim or click an enemy to target it |
 | Dodge | Shift / Ctrl / right mouse button |
-| Skills | Q: Hunter's Mark; E: Dash (requires unlock) |
-| Hearthside | E / Space near a facility or the Expedition Gate to enter; E near a resident to talk; C: character; J: journal |
-| Reading and menus | E / Enter: advance; Esc: back; F1: settings; Tab in combat: report |
+| Equipped skills | Q for Hunter's Mark and E for Dash |
+| Collect | Approach a crystal and press F. Enter continues without any remaining drops. |
+| Hearthside | Click to walk, Tab to select a stop, Enter to approach and E to interact. C opens character and J opens the journal. |
+| Menus | Esc to go back or pause, F1 for settings and Tab for the combat report |
 
-Choose Manual or Auto when departing; the mode stays fixed for that contract. Loot enters the backpack before you compare and equip it. Forge previews are free; only confirming the forge spends Law Tokens.
+The game opens in a side view. Walk, dodge and land a shot in the opening drill, then enter Hearthside. Talk to the five residents or visit the Contract Board, Loadout, Tempering Anvil, Training and Auto stations. Choose Manual or Auto when departing. The mode stays fixed for that contract.
 
-After the tutorial, combat tasks span two or three stages across five terrain battlefields: Snowbound Road, River Crossing, Ruined Village, Slate Quarry, and Colossus Approach. Riverbanks, quarry ledges, and ruined structures define movement and cover; campaign battles have no circular arena boundary. Repeatable tasks visit three different battlefields. After clearing a stage and collecting loot, choose **Next Stage** to advance or **Finish Task** after the final battle.
+The five battlefields share one horizontal lane. Watch the striped floor warnings and move clear or time a dodge as the bar fills. A barrier protects some elites periodically. The Threshold Colossus changes its attack pattern when it reaches 60% health.
 
-Hearthside's river is crossed at its two bridges; water, mountain edges and
-scenery bases block movement. The Expedition Gate opens Contracts. In combat,
-high ruins stop arrows while low stones and water block movement only. The task
-action advances after stage clearance; leaving during combat abandons the task.
+After each stage you advance automatically when no drops remain. **Next Stage** and **Finish Task** let you leave equipment behind. Auto collects available drops. Collected equipment goes to the backpack at settlement. Forge previews are free and confirming the forge spends Law Tokens.
 
-Hearthside’s Forge and Loadout face their roads, bridge landings are kept clear,
-and the eastern wall replaces the crowded pine boundary. See the
-[town performance and layout acceptance](docs/playtest/TOWN_PERFORMANCE_LAYOUT_20261026.md)
-for measured CPU improvements and validation limits.
-
-Live characters have a one-pixel silhouette outline, a light rim, and raised
-brightness: warm gold for the Ranger, teal for residents, and coral for enemies.
-Contact shadows anchor actors and scenery to the ground and bridge decks.
-Lamps and hearths cast local pools of light, with restrained illumination on
-nearby sprites and combat warnings drawn above the ground effects.
+The original overhead mode remains available with `godot --path . -- --classic`. Both modes use the existing profile and progression system.
 
 F1 opens settings. Choose **English** or **Simplified Chinese**, change menu scale
 (100%, 115%, 125%), or select windowed/fullscreen display settings. Language changes
@@ -94,9 +83,8 @@ and replay checks.
 
 ## GitHub Releases
 
-Download Windows, Linux, and Universal macOS builds from
-[GitHub Releases](https://github.com/rapidhere121345/makeitbig/releases); each
-release includes platform archives, `SHA256SUMS`, and source/build metadata.
+The [download page](https://rapidhere121345.github.io/makeitbig/) offers Windows, Linux and Universal macOS builds.
+[GitHub Releases](https://github.com/rapidhere121345/makeitbig/releases) lists the platform archives, `SHA256SUMS` and source metadata for each version.
 Pushing a new `vX.Y.Z` tag publishes after the CI gates pass; see the
 [release workflow](docs/RELEASE_WORKFLOW.md).
 

@@ -108,6 +108,7 @@ func _build() -> void:
 	heading.add_child(title_block)
 	_title_label = _label("Journey Journal · Act I: Lingering Warmth", TITLE_FONT_SIZE, ShellTheme.BONE)
 	_title_label.name = "StoryTitle"
+	_title_label.theme_type_variation = "DisplayLabel"
 	title_block.add_child(_title_label)
 	_objective_label = _label("", BODY_FONT_SIZE, ShellTheme.NEUTRAL)
 	_objective_label.name = "CurrentObjective"

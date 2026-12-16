@@ -17,6 +17,7 @@ extends SceneTree
 
 const PixelStageScript = preload("res://src/presentation/pixel_stage.gd")
 const ResultScreenScript = preload("res://src/presentation/result_screen.gd")
+const SideGear := preload("res://src/presentation/side_gear.gd")
 const Assert := preload("res://tests/helpers/assert.gd")
 
 const RESOLUTIONS: Array[Vector2] = [Vector2(1280.0, 720.0), Vector2(1600.0, 900.0), Vector2(1920.0, 1080.0), Vector2(1024.0, 576.0)]
@@ -80,8 +81,9 @@ func _test_mixed_rewards() -> void:
 	var protocol: Label = screen.find_child("ProxyComponentProtocol",true,false) as Label
 	_expect(protocol != null and not protocol.is_visible_in_tree(), "mixed proxy protocol expanded by default")
 	var next_step: Label = screen.find_child("NextStepLabel",true,false) as Label
-	_expect(next_step != null and next_step.visible and next_step.text.contains("Compare new equipment"),
-		"mixed settlement lost its pinned next-step decision")
+	_expect(next_step != null and next_step.visible and next_step.text.contains("Proxy component stored")
+		and review.text == "Compare at Loadout",
+		"mixed settlement lost its distinct equipment and proxy next steps")
 	_expect((screen.find_child("ResultSubtitle",true,false) as Label).text.contains("Early journey complete"), "first-clear guidance not visible")
 	_close(host, screen)
 
@@ -274,9 +276,12 @@ func _test_card_icon_roles() -> void:
 		_expect(subjects == 1, "icons: a card drew %d 64px subject images instead of one" % subjects)
 		_expect(badges == 1, "icons: a card drew %d slot badges instead of one" % badges)
 	if not cards.is_empty():
-		var subject := cards[0].find_child("EquipmentBaseIcon", true, false)
+		var subject := cards[0].find_child("EquipmentBaseIcon", true, false) as TextureRect
 		var badge := cards[0].find_child("EquipmentSlotBadge", true, false)
-		_expect(subject != null and String(subject.get_meta("canonical_id", "")) == "equipment.ashwood_longbow",
+		var gear := SideGear.icon("equipment.ashwood_longbow") as AtlasTexture
+		var actual := subject.texture as AtlasTexture if subject != null else null
+		_expect(actual != null and gear != null and actual.atlas == gear.atlas and actual.region == gear.region
+			and String(subject.get_meta("canonical_id", "")) == "equipment.ashwood_longbow",
 			"icons: the subject image of the card is not the dropped base item")
 		_expect(badge != null and String(badge.get_meta("canonical_id", "")) == "equipment_slot.main_hand",
 			"icons: the badge of the card is not the dropped slot")

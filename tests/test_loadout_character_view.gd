@@ -14,12 +14,12 @@ func _run() -> void:
 	root.add_child(preview)
 	preview.refresh()
 	var report := preview.frame_report()
-	_expect(report.drawing and report.clip == "ranger.east.idle" and report.frame == 0,
+	_expect(report.drawing and report.clip == "ranger.east.idle" and report.frame == 69,
 		"preview lost the published static Ranger pose", failures)
-	_expect(report.cell == [48, 48] and report.anchor == [24, 44]
-		and report.display_scale == 4 and report.display_pixels == [192, 192]
-		and String(report.render_texture_path).ends_with("actors_v02/ranger.png"),
-		"crafted decoration changed the native actor cell, scale, art, or foot anchor", failures)
+	_expect(report.cell == [224, 160] and report.anchor == [112, 152]
+		and report.display_pixels == [192, 192]
+		and String(report.render_texture_path).ends_with("side_cast_v01/cast.png"),
+		"crafted decoration changed the side-view actor cell, art, or foot anchor", failures)
 	_expect(preview.custom_minimum_size == Vector2(192, 192)
 		and preview.texture_filter == CanvasItem.TEXTURE_FILTER_NEAREST,
 		"crafted decoration changed preview sizing or pixel filtering", failures)

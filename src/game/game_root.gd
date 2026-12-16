@@ -28,6 +28,11 @@ const TitleScreenScript = preload("res://src/presentation/title_screen.gd")
 const TutorialScreenScript = preload("res://src/presentation/tutorial_screen.gd")
 const StoryScreenScript = preload("res://src/presentation/story_screen.gd")
 const CharacterScreenScript = preload("res://src/presentation/character_screen.gd")
+const SideTownScript := preload("res://src/presentation/side_town.gd")
+const SideRoomScript := preload("res://src/game/side_room.gd")
+## The shipped scene selects horizontal play. Bare script fixtures can still
+## mount the original room contract for native geometry and replay checks.
+@export var side_view := false
 const BaseHubScreenScript = preload("res://src/presentation/base_hub_screen.gd")
 const FacilityScreenScript = preload("res://src/presentation/facility_screen.gd")
 const ContractScreenScript = preload("res://src/presentation/contract_screen.gd")
@@ -249,6 +254,10 @@ func initialize(arguments: PackedStringArray = OS.get_cmdline_user_args()) -> vo
 	capture.request = request
 	capture_path = String(request.get("capture_path", ""))
 	auto_smoke.session = arguments.has("--auto-smoke")
+	if arguments.has("--side-view"):
+		side_view = true
+	elif arguments.has("--classic") or arguments.has("--replay-geometry-profile=historical_circle_v1"):
+		side_view = false
 	_test_session = auto_smoke.session or arguments.has("--smoke") or arguments.has("--game-flow-smoke") or not capture_path.is_empty()
 	if playtest_logging_enabled and DiagnosticsPolicy.playtest_logging_enabled(arguments, _test_session) and not prototype_debug.no_persist:
 		playtest_recorder.start_session()
@@ -496,13 +505,20 @@ func _render_route(route: String, payload: Dictionary = {}) -> void:
 			_mount_screen(screen)
 			present_title(status_message)
 		SceneRouterScript.ROUTE_TUTORIAL:
+			if side_view:
+				var drill := SideRoomScript.new()
+				drill.drill_completed.connect(complete_tutorial)
+				_current_screen = drill
+				_mount_screen(drill)
+				drill.start_drill(application_state.resolved_build_snapshot())
+				return
 			var screen = TutorialScreenScript.new()
 			screen.completed.connect(complete_tutorial)
 			_current_screen = screen
 			_mount_screen(screen)
 			screen.present(String(application_state.profile.get("initial_class", "ranger")))
 		SceneRouterScript.ROUTE_BASE:
-			var screen = BaseHubScreenScript.new()
+			var screen = SideTownScript.new() if side_view else BaseHubScreenScript.new()
 			screen.contract_requested.connect(open_contract)
 			screen.title_requested.connect(return_to_title)
 			screen.feature_requested.connect(open_facility)
@@ -589,6 +605,8 @@ func make_arena_screen() -> Node:
 		var candidate: Variant = room_runtime_factory.call()
 		return candidate as Node if candidate is Node else null
 	var controller: Node = ContractRunControllerScript.new()
+	if side_view:
+		controller.room_runtime_factory = func(): return SideRoomScript.new()
 	if application_state != null:
 		var commit_port := MainContractRoomCommitPort.new()
 		var bound: Dictionary = commit_port.bind(application_state)
@@ -641,7 +659,7 @@ func present_title(message: String) -> void:
 
 ## Presents the base hub with the given message when it is the current screen.
 func present_base(message: String) -> void:
-	if _current_screen is BaseHubScreenScript:
+	if _current_screen is BaseHubScreenScript or _current_screen is SideTownScript:
 		_current_screen.present(application_state.profile, application_state.last_result, message, route_snapshots.campaign_contract_snapshot())
 
 		_current_screen.present_adventure(application_state.character_snapshot(), application_state.story_snapshot())
@@ -683,7 +701,7 @@ func _retire_current_screen() -> void:
 	if _current_screen == null or not is_instance_valid(_current_screen):
 		_current_screen = null
 		return
-	if _current_screen is BaseHubScreenScript:
+	if _current_screen is BaseHubScreenScript or _current_screen is SideTownScript:
 		_town_travel = _current_screen.travel_snapshot()
 	if _current_screen is CanvasItem:
 		(_current_screen as CanvasItem).visible = false

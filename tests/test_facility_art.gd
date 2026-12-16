@@ -15,6 +15,7 @@ extends SceneTree
 
 const FacilityScreenScript = preload("res://src/presentation/facility_screen.gd")
 const FacilityArtScript = preload("res://src/presentation/facility_art.gd")
+const SideGear := preload("res://src/presentation/side_gear.gd")
 const TextureLoader := preload("res://src/content/art/texture_loader.gd")
 const Assert := preload("res://tests/helpers/assert.gd")
 
@@ -390,11 +391,11 @@ func _test_screen_glyphs(failures: Array[String]) -> void:
 		var open_cell: Control = screen.find_child(_icon_node_name("LoadoutSlotCell", slot), true, false)
 		_expect(open_cell != null and _lock_marks(open_cell) == 0,
 			"facility screen: the open slot %s drew a lock mark" % slot, failures)
-	_expect(_region_of(screen, "SlotIcon_main_hand") == _expected_region("equipment.ashwood_longbow"),
+	_expect(_uses_gear_icon(screen, "SlotIcon_main_hand", "equipment.ashwood_longbow"),
 		"facility screen: the equipped main hand does not draw its real base icon", failures)
 	_expect(_region_of(screen, "SlotIcon_off_hand") == _expected_region("equipment_slot.off_hand"),
 		"facility screen: the empty off hand does not draw its own published slot cell", failures)
-	_expect(_region_of(screen, "CandidateBackpackIcon_loot_bow_2") == _expected_region("equipment.swift_recurve_bow"),
+	_expect(_uses_gear_icon(screen, "CandidateBackpackIcon_loot_bow_2", "equipment.swift_recurve_bow"),
 		"facility screen: an inventory candidate does not draw its real base icon", failures)
 	# Active modifiers moved into the complete build reference in R11 so the
 	# working area stays on screen. Published cells are still verified by the
@@ -416,9 +417,9 @@ func _test_screen_glyphs(failures: Array[String]) -> void:
 	# The equip preview and the locked/unlocked actions are state, not art.
 	var forge: Dictionary = _forge_snapshot(true)
 	screen.present("forge", {}, {}, "", forge)
-	_expect(_region_of(screen, "ForgeTargetIcon_equipment_ashwood_longbow") == _expected_region("equipment.ashwood_longbow"),
+	_expect(_uses_gear_icon(screen, "ForgeTargetIcon_equipment_ashwood_longbow", "equipment.ashwood_longbow"),
 		"facility screen: the forge target does not draw its real base icon", failures)
-	_expect(_region_of(screen, "ForgeBackpackIcon_loot_bow_2") == _expected_region("equipment.swift_recurve_bow"),
+	_expect(_uses_gear_icon(screen, "ForgeBackpackIcon_loot_bow_2", "equipment.swift_recurve_bow"),
 		"facility screen: a forge inventory item does not draw its real base icon", failures)
 	_focus_backpack(screen, "loot:bow/2")
 	var other_button: Button = screen.get_action_button("SelectForgeItem_loot_bow_2")
@@ -494,14 +495,18 @@ func _assert_body_icon(screen: Node, node_name: String, failures: Array[String])
 		_expect(false, "facility screen: %s is missing" % node_name, failures)
 		return
 	_expect(icon.custom_minimum_size == ICON_DISPLAY_SIZE and icon.size == ICON_DISPLAY_SIZE,
-		"facility screen: %s is not displayed at 64x64 from a 32x32 cell" % node_name, failures)
+		"facility screen: %s is not displayed at 64x64" % node_name, failures)
 	_expect(icon.texture_filter == CanvasItem.TEXTURE_FILTER_NEAREST,
 		"facility screen: %s is not nearest-neighbour" % node_name, failures)
 	_expect(icon.expand_mode == TextureRect.EXPAND_IGNORE_SIZE and icon.stretch_mode == TextureRect.STRETCH_KEEP_ASPECT_CENTERED,
-		"facility screen: %s must preserve its aspect at the integer 2x cell size" % node_name, failures)
-	var atlas := icon.texture as AtlasTexture
-	_expect(atlas != null and atlas.region.size == Vector2(ICON_NATIVE_SIZE),
-		"facility screen: %s is not one 32x32 published cell" % node_name, failures)
+		"facility screen: %s must preserve its aspect" % node_name, failures)
+
+
+func _uses_gear_icon(screen: Node, node_name: String, canonical_id: String) -> bool:
+	var icon := _icon_of(screen, node_name)
+	var actual := icon.texture as AtlasTexture if icon != null else null
+	var expected := SideGear.icon(canonical_id) as AtlasTexture
+	return actual != null and expected != null and actual.atlas == expected.atlas and actual.region == expected.region
 
 
 func _focus_backpack(screen: Node, instance_id: String) -> void:

@@ -14,6 +14,7 @@ const PIERCING_ARROW_ACTION_TICKS := PIERCING_ARROW_WINDUP_TICKS + PIERCING_ARRO
 ## Combat event stream source id of the Ranger's released arrows.
 const PIERCING_ARROW_SOURCE_ID := "ranger/piercing_arrow"
 const ACTION_INPUT_BUFFER_TICKS := 4
+const MOBILITY_INPUT_BUFFER_TICKS := 3
 
 const DODGE_SPEED := 650.0
 const DODGE_DURATION_TICKS := 5

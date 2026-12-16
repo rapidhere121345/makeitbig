@@ -154,8 +154,9 @@ func _check_equipment_comparison_state() -> void:
 			var tail := screen.find_child("InterfaceLost", true, false) as Label
 			_expect(tail != null and tail.text.contains("Lost: Breedable Child Arrows, Branch Target History")
 				and detail.get_global_rect().encloses(tail.get_global_rect())
-				and tail.get_global_rect().end.y <= local_scroll.get_global_rect().position.y,
-				"detail state: interface losses must remain visible above the scrolling numbers")
+				and tail.get_global_rect().position.y >= local_scroll.get_global_rect().end.y\
+				and tail.get_global_rect().end.y <= equip.get_global_rect().position.y,
+				"detail state: interface losses must remain visible between the comparison and its actions")
 			_expect(equip != null and full != null and fixtures._inside_first_screen(equip, size) and fixtures._inside_first_screen(full, size),
 				"detail state: reading the last change moved the primary actions")
 		var backpack := screen.find_child("EquipmentBackpack", true, false)
@@ -167,7 +168,7 @@ func _check_equipment_comparison_state() -> void:
 			var text := screen.find_child("ItemDetailText", true, false) as Label
 			_expect(text != null and text.text.contains("Piercing Arrow Continuation Chance: 61% → 54%")
 				and text.text.contains("Turn Time (Lower Is Better): 0.16 s → 0.12 s")
-				and text.text.contains("Interfaces Gained: Unknown Interface (quick_draw)")
+				and text.text.contains("Interfaces Gained: Quick Draw")
 				and text.text.contains("Interfaces Lost: Breedable Child Arrows, Branch Target History"),
 				"detail state: complete equipment details lost numeric or interface gains/losses")
 			await _close_build_reference(screen)

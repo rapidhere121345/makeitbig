@@ -11,9 +11,8 @@ const SharedPalette := preload("res://src/presentation/palette.gd")
 
 static func create() -> Theme:
 	var theme := Theme.new()
-	var ui_font: FontFile = ShellThemeScript.ui_font()
-	if ui_font != null:
-		theme.default_font = ui_font
+	theme.default_font = ShellThemeScript.body_font()
+	theme.set_font("font", "Button", ShellThemeScript.data_font())
 	theme.set_color("font_color", "Label", PaletteScript.BONE)
 	theme.set_color("font_shadow_color", "Label", PaletteScript.INK)
 	theme.set_constant("shadow_offset_x", "Label", 1)

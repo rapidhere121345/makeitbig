@@ -15,11 +15,25 @@ static var _origin := Vector2.ZERO
 
 ## Retreat needs a clear local step, not a route to a possibly blocked goal.
 ## Stable angular order chooses a side without introducing per-tick randomness.
-static func retreat_direction(start: Vector2, away: Vector2, geometry: Dictionary, blockers: Array, stable_sign: int) -> Vector2:
+static func retreat_direction(start: Vector2, away: Vector2, geometry: Dictionary, blockers: Array, stable_sign: int, threats: Array = []) -> Vector2:
+	var best := Vector2.ZERO
+	var best_clearance := -1.0
 	for candidate: Vector2 in ArenaGeometry.candidate_directions(away, stable_sign):
-		if _clear_segment(start, start + candidate * STEP, geometry, blockers):
+		var end := start + candidate * STEP
+		if not _clear_segment(start, end, geometry, blockers):
+			continue
+		if threats.size() <= 1:
 			return candidate
-	return Vector2.ZERO
+		# Maximize distance to the closest visible threat. The ordering
+		# above breaks ties in favor of moving directly away from the target.
+		var clearance := INF
+		for enemy: Dictionary in threats:
+			if enemy.health > 0 and enemy.targetable:
+				clearance = minf(clearance, end.distance_squared_to(enemy.position))
+		if clearance > best_clearance + 0.001:
+			best_clearance = clearance
+			best = candidate
+	return best
 
 
 static func direction(start: Vector2, goal: Vector2, geometry: Dictionary, blockers: Array) -> Vector2:

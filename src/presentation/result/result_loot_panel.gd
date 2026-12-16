@@ -7,12 +7,13 @@ extends RefCounted
 ## and the equipment model through the untyped screen reference.
 
 const ShellThemeScript = preload("res://src/presentation/shell_theme.gd")
+const SideGear := preload("res://src/presentation/side_gear.gd")
 const UiKit := preload("res://src/presentation/ui_kit.gd")
 const ResultTextScript = preload("res://src/presentation/result/result_text.gd")
 const ResultWidgetsScript = preload("res://src/presentation/result/result_widgets.gd")
 
-const DROP_HEADING := "New Items and Rewards"
-const REVIEW_DROP_TEXT := "Comparison (Not Equipped)"
+const DROP_HEADING := "Rewards"
+const REVIEW_DROP_TEXT := "Compare at Loadout"
 const EQUIPMENT_DETAIL_TEXT := "Details"
 const EQUIPMENT_DETAIL_CLOSE_TEXT := "Close Details"
 const PREVIOUS_PAGE_TEXT := "Previous Page"
@@ -36,10 +37,10 @@ const CARD_AUDIT_META := "audit_text"
 var equipment_drop_entries: Array = []
 var proxy_component_count := 0
 var reward_label: Label
+var _reward_summary_parts: Array[String] = []
 
 var _screen
 var _equipment_page := 0
-var _equipment_page_size := 2
 var _loot_scroll: ScrollContainer
 var _reward_detail_button: Button
 var _reward_detail_label: Label
@@ -124,16 +125,20 @@ func build_detail_overlay() -> void:
 func build(parent: Control) -> void:
 	var panel := PanelContainer.new()
 	panel.name = "DropPanel"
-	panel.add_theme_stylebox_override("panel", ShellThemeScript.section_style())
+	panel.add_theme_stylebox_override("panel", ResultWidgetsScript.surface(
+		ResultWidgetsScript.LOOT_SURFACE, ResultWidgetsScript.PANEL_EDGE, ResultWidgetsScript.LANE_PADDING))
+	panel.size_flags_stretch_ratio = 1.55
 	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	parent.add_child(panel)
 	var column := VBoxContainer.new()
 	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	column.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	column.add_theme_constant_override("separation", 4)
+	column.add_theme_constant_override("separation", 14)
 	panel.add_child(column)
-	column.add_child(ResultWidgetsScript.heading(DROP_HEADING))
+	var heading := ResultWidgetsScript.heading(DROP_HEADING)
+	heading.add_theme_color_override("font_color", ResultWidgetsScript.GOLD)
+	column.add_child(heading)
 	_loot_scroll = ScrollContainer.new()
 	_loot_scroll.name = "ResultLootScroll"
 	_loot_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -144,7 +149,7 @@ func build(parent: Control) -> void:
 	var loot := VBoxContainer.new()
 	loot.name = "LootContent"
 	loot.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	loot.add_theme_constant_override("separation", 10)
+	loot.add_theme_constant_override("separation", 14)
 	_loot_scroll.add_child(loot)
 	var summary_row := HBoxContainer.new()
 	summary_row.name = "RewardSummaryRow"
@@ -154,7 +159,8 @@ func build(parent: Control) -> void:
 	reward_label.name = "RewardSummary"
 	reward_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	reward_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	reward_label.add_theme_color_override("font_color", ShellThemeScript.BONE)
+	reward_label.add_theme_font_size_override("font_size", ResultWidgetsScript.SECONDARY_FONT_SIZE)
+	reward_label.add_theme_color_override("font_color", ShellThemeScript.NEUTRAL)
 	summary_row.add_child(reward_label)
 	_reward_detail_button = Button.new()
 	_reward_detail_button.name = "RewardDetailButton"
@@ -173,8 +179,8 @@ func build(parent: Control) -> void:
 	_equipment_box = VBoxContainer.new()
 	_equipment_box.name = "EquipmentCards"
 	_equipment_box.add_theme_constant_override("separation", 8)
-	_equipment_box.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	loot.add_child(_equipment_box)
+	loot.move_child(_equipment_box, 0)
 	_core_rewards = GridContainer.new()
 	_core_rewards.name = "FirstKillCoreRewards"
 	_core_rewards.columns = 2
@@ -213,7 +219,6 @@ func build(parent: Control) -> void:
 	_next_page_button = Button.new()
 	_next_page_button.name = "EquipmentNextPage"
 	_next_page_button.text = NEXT_PAGE_TEXT
-	_previous_page_button.text = PREVIOUS_PAGE_TEXT
 	_next_page_button.pressed.connect(_on_next_equipment_page)
 	_equipment_pagination.add_child(_next_page_button)
 
@@ -256,23 +261,13 @@ func _ensure_reward_detail_visible() -> void:
 			_loot_scroll.scroll_vertical += ceili(detail_rect.end.y - (viewport_rect.end.y - REVEAL_MARGIN))
 
 
-func sync_page_size() -> void:
-	var page_size := 1
-	if page_size == _equipment_page_size:
-		return
-	_equipment_page_size = page_size
-	_equipment_page = 0
-	if _screen.built:
-		_render_equipment_cards()
-
-
 func _apply_first_skill_cue() -> void:
 	if _skill_cue_label == null:
 		return
 	var lines: Array[String] = []
 	for cue in ResultTextScript.first_skill_cues(_screen.result):
 		if _skill_ready_in_build(String(cue.skill_id), int(cue.slot_index)):
-			lines.append("First-clear skill unlock: %s (%s · %s) · %s" % [cue.name, cue.key, cue.slot, cue.hint])
+			lines.append("%s · %s" % [cue.name, cue.hint])
 		else:
 			## The tag alone is not equip state: if the granted slot is occupied
 			## or absent in the resolved build, promise only the unlock.
@@ -333,19 +328,17 @@ func _render_core_rewards(rewards: Dictionary) -> void:
 		row.add_child(label)
 
 
-## The current fixed page. Every entry remains reachable through pagination and
-## every evidence accessor still reports payload order.
+## The pager keeps long equipment descriptions inside one bounded reading area.
 func _render_equipment_cards() -> void:
 	_clear_equipment_cards()
-	var first := _equipment_page * _equipment_page_size
-	var last := mini(first + _equipment_page_size, equipment_drop_entries.size())
-	for index in range(first, last):
-		_equipment_box.add_child(_equipment_card(equipment_drop_entries[index], index))
+	if not equipment_drop_entries.is_empty():
+		_equipment_box.add_child(_equipment_card(equipment_drop_entries[_equipment_page], _equipment_page))
+	_equipment_box.visible = not equipment_drop_entries.is_empty()
 	_sync_equipment_pagination()
 
 
 func _equipment_page_count() -> int:
-	return maxi(1, ceili(float(equipment_drop_entries.size()) / float(_equipment_page_size)))
+	return maxi(1, equipment_drop_entries.size())
 
 
 func _sync_equipment_pagination() -> void:
@@ -425,88 +418,81 @@ func _on_proxy_detail_pressed() -> void:
 	_proxy_detail_button.text = PROXY_DETAIL_SHOW_TEXT if expanded else PROXY_DETAIL_HIDE_TEXT
 
 
-## One drop: the published subject icon, the Chinese name of the base item, its
-## slot badge and the named affixes on the card face, with the complete field line
-## kept on the card for get_equipment_card_texts. The face carries no instance id.
-func _equipment_card(entry: Dictionary, entry_index: int = 0) -> PanelContainer:
+## The featured item shows its published icon, name and use in the current build.
+func _equipment_card(entry: Dictionary, entry_index: int) -> PanelContainer:
 	var card := PanelContainer.new()
 	card.name = CARD_NODE_NAME
-	card.add_theme_stylebox_override("panel", ResultWidgetsScript.frame(ShellThemeScript.INK, ShellThemeScript.COPPER_DULL, 1))
+	card.add_theme_stylebox_override("panel", ResultWidgetsScript.surface(
+		ResultWidgetsScript.ITEM_SURFACE, ResultWidgetsScript.ITEM_EDGE, Vector4(16, 16, 16, 16)))
 	card.set_meta(CARD_AUDIT_META, equipment_field_text(entry))
+
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 12)
+	row.add_theme_constant_override("separation", 16)
 	card.add_child(row)
-	## The card has one subject: the item the run actually produced, at the batch's
-	## single allowed display step. A drop the batch does not publish keeps its text
-	## alone -- no stand-in image is drawn in its place.
-	var base_item_id := String(entry.get("base_item_id", "")).strip_edges()
-	var subject_texture: Texture2D = null
-	if not base_item_id.is_empty():
-		subject_texture = _screen.art.icon("equipment.%s" % base_item_id)
+	var canonical_id: String = _screen.art.canonical_id("equipment_base", String(entry.get("base_item_id", "")))
+	var subject_texture := SideGear.icon(canonical_id)
+	if subject_texture == null and not canonical_id.is_empty():
+		subject_texture = _screen.art.icon(canonical_id)
 	if subject_texture != null:
+		var icon_well := PanelContainer.new()
+		icon_well.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+		icon_well.add_theme_stylebox_override("panel", ResultWidgetsScript.surface(
+			Color("12110f"), ResultWidgetsScript.PANEL_EDGE, Vector4(16, 16, 16, 16)))
+		row.add_child(icon_well)
 		var subject := ResultWidgetsScript.icon_node(subject_texture)
 		subject.name = BASE_ICON_NODE_NAME
-		subject.set_meta("canonical_id", "equipment.%s" % base_item_id)
-		row.add_child(subject)
+		subject.set_meta("canonical_id", canonical_id)
+		icon_well.add_child(subject)
+
 	var body := VBoxContainer.new()
-	body.add_theme_constant_override("separation", 4)
+	body.add_theme_constant_override("separation", 8)
 	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	body.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(body)
 	var title_row := HBoxContainer.new()
 	title_row.add_theme_constant_override("separation", 8)
 	body.add_child(title_row)
+	var name_label := ResultWidgetsScript.heading(_item_display_name(entry))
+	name_label.name = CARD_NAME_NODE_NAME
+	name_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	name_label.add_theme_font_override("font", ShellThemeScript.ui_font())
+	name_label.add_theme_font_size_override("font_size", 30)
+	title_row.add_child(name_label)
 	var slot := String(entry.get("slot", "")).strip_edges()
-	var slot_texture: Texture2D = null
-	if not slot.is_empty():
-		slot_texture = _screen.art.icon("equipment_slot.%s" % slot)
+	var slot_texture: Texture2D = _screen.art.icon("equipment_slot.%s" % slot) if not slot.is_empty() else null
 	if slot_texture != null:
-		## The slot is an identity badge at its native 32px cell, so it never reads
-		## as a second image of the same size competing with the dropped item.
 		var badge := ResultWidgetsScript.icon_node(slot_texture, false)
 		badge.name = SLOT_BADGE_NODE_NAME
 		badge.set_meta("canonical_id", "equipment_slot.%s" % slot)
 		title_row.add_child(badge)
-	var name_label := Label.new()
-	name_label.name = CARD_NAME_NODE_NAME
-	name_label.text = _item_display_name(entry)
-	name_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	name_label.add_theme_font_size_override("font_size", ShellThemeScript.BODY_FONT_SIZE)
-	name_label.add_theme_color_override("font_color", ShellThemeScript.BONE)
-	title_row.add_child(name_label)
+
+	var actions := HBoxContainer.new()
+	actions.name = "EquipmentActions"
+	actions.add_theme_constant_override("separation", 10)
+	body.add_child(actions)
+	var instance_id := String(entry.get("instance_id", "")).strip_edges()
+	if not instance_id.is_empty() and not slot.is_empty():
+		var review_button := Button.new()
+		review_button.name = "ReviewDrop_%s" % UiKit.stable_node_token(instance_id)
+		var equipment_state := _equipment_state(entry)
+		review_button.text = String({
+			"equipped": "Inspect (Equipped)",
+			"missing": "No Longer in Backpack",
+		}.get(equipment_state, REVIEW_DROP_TEXT))
+		review_button.disabled = equipment_state == "missing"
+		if not review_button.disabled:
+			ResultWidgetsScript.style_compare(review_button)
+			review_button.pressed.connect(_screen.on_review_drop_pressed.bind(instance_id, slot))
+		actions.add_child(review_button)
+
 	var detail_button := Button.new()
 	detail_button.name = "EquipmentDetailButton"
 	detail_button.text = EQUIPMENT_DETAIL_TEXT
 	detail_button.tooltip_text = "Show this item's full stats"
 	detail_button.pressed.connect(_on_equipment_detail_pressed.bind(entry_index))
-	title_row.add_child(detail_button)
-	var instance_id := String(entry.get("instance_id", "")).strip_edges()
-	if not instance_id.is_empty() and not slot.is_empty():
-		# Keep the decision in the card's first screen. Equipment descriptions can be
-		# long and scroll independently; hiding the only comparison entry below them
-		# would make the settlement look informational rather than actionable.
-		var review_button := Button.new()
-		review_button.name = "ReviewDrop_%s" % UiKit.stable_node_token(instance_id)
-		var equipment_state := _equipment_state(entry)
-		review_button.text = String({
-			"equipped": "Inspect (Equipped)", "owned": REVIEW_DROP_TEXT,
-			"missing": "No Longer in Backpack", "unknown": "Compare at Loadout",
-		}.get(equipment_state, "Compare at Loadout"))
-		review_button.disabled = equipment_state == "missing"
-		review_button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		review_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		review_button.custom_minimum_size = Vector2(188.0, 0.0)
-		ResultWidgetsScript.set_button_primary(review_button, true)
-		review_button.tooltip_text = "%s; open Loadout to inspect this %s item" % [_equipment_status_text(entry), _screen.player_readable.slot_label(slot)]
-		review_button.pressed.connect(_screen.on_review_drop_pressed.bind(instance_id, slot))
-		body.add_child(review_button)
-	var summary := Label.new()
+	actions.add_child(detail_button)
+	var summary := ResultWidgetsScript.report_note(_equipment_summary_text(entry))
 	summary.name = CARD_TEXT_NODE_NAME
-	summary.text = _equipment_summary_text(entry)
-	summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	summary.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	summary.add_theme_font_size_override("font_size", ResultWidgetsScript.SUBTITLE_FONT_SIZE)
 	summary.add_theme_color_override("font_color", ShellThemeScript.NEUTRAL)
 	body.add_child(summary)
 	return card
@@ -630,7 +616,8 @@ func _on_previous_equipment_page() -> void:
 func focus_equipment(instance_id: String) -> void:
 	for index in equipment_drop_entries.size():
 		if String(equipment_drop_entries[index].get("instance_id", "")) == instance_id:
-			_set_equipment_page(index / _equipment_page_size)
+			_set_equipment_page(index)
+			_focus_current_equipment.call_deferred()
 			return
 
 
@@ -644,6 +631,18 @@ func _set_equipment_page(page: int, focus_after_render: Control = null) -> void:
 	close_equipment_detail()
 	_loot_scroll.scroll_vertical = 0
 	_render_equipment_cards()
+	if focus_after_render is Button and focus_after_render.disabled:
+		_focus_current_equipment()
+
+
+func _focus_current_equipment() -> void:
+	var review := _equipment_box.find_child("ReviewDrop_*", true, false) as Button
+	if review != null and not review.disabled:
+		review.grab_focus()
+		return
+	var detail := _equipment_box.find_child("EquipmentDetailButton", true, false) as Button
+	if detail != null:
+		detail.grab_focus()
 
 
 ## The player-facing name of one dropped item: an explicit name field on the drop
@@ -727,10 +726,19 @@ func apply(result: Dictionary, rewards: Dictionary) -> void:
 	_reward_detail_label.text = full_reward_text
 	_reward_detail_label.visible = false
 	_reward_detail_button.text = REWARD_DETAIL_SHOW_TEXT
+	_loot_scroll.follow_focus = true
 	_apply_first_skill_cue()
-	reward_label.text = ResultTextScript.compact_reward_text(result, rewards, equipment_drop_entries, proxy_component_entries)
-	_reward_detail_button.visible = reward_label.text != full_reward_text
+	_reward_summary_parts = ResultTextScript.compact_reward_parts(result, rewards, equipment_drop_entries, proxy_component_entries)
+	apply_locale()
+	_reward_detail_button.visible = " · ".join(_reward_summary_parts) != full_reward_text
 	_render_core_rewards(rewards)
+
+
+func apply_locale() -> void:
+	var localized_parts: Array[String] = []
+	for part in _reward_summary_parts:
+		localized_parts.append(String(TranslationServer.translate(part)))
+	reward_label.text = " · ".join(localized_parts)
 
 
 func is_detail_open() -> bool:

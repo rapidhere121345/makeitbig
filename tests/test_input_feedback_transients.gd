@@ -45,8 +45,11 @@ func _run() -> void:
 
 func _test_blank_click_feedback_after_release(arena: Node) -> void:
 	_configure_enemies(arena)
-	var blank: Vector2 = arena.session.player_position() + Vector2(0.0, 90.0)
+	var blank: Vector2 = arena.session.player_position() + Vector2(-120.0, -60.0)
 	var blank_screen: Vector2 = _gameplay_to_screen(arena, blank)
+	var dock := arena.presentation.hud.find_child("ActionBar", true, false) as Control
+	_expect(arena.presentation.is_pointer_over_interface(dock.get_global_rect().get_center()), "centered skill dock leaked pointer input")
+	_expect(not arena.presentation.is_pointer_over_interface(blank_screen), "blank click fixture must hit the arena")
 	arena.input_adapter.capture_attack_event(_mouse_attack_event(blank_screen, true), false, arena.gameplay_snapshot())
 	_expect(_piercing_cast(arena.input_adapter.collect_commands(arena.gameplay_snapshot())).is_empty(),
 		"blank click: the press already queued a piercing cast")

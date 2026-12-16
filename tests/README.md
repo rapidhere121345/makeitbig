@@ -3,6 +3,10 @@
 Headless regression suites for the Godot project. `scripts/test.sh` is the only
 gate; this page explains how it finds tests and where new ones belong.
 
+## Horizontal chapter
+
+`test_side_town.gd` covers street navigation and interactions. `test_side_chapter.gd` drives the default game scene through the drill, the campaign, the boss, Auto certification and a save reload. To capture its rendered frames on an authenticated display, create `build/current/side-review/` and append `-- --side-shots` to the single-test invocation. The historical replay exercises the original geometry separately.
+
 ## Discovery and pass criterion
 
 - `scripts/test.sh` runs every `tests/**/test_*.gd` whose `extends` chain ends
@@ -76,8 +80,8 @@ timeout 600 ./scripts/with_env.sh godot --headless --path . --script res://tests
 ## Replay golden hash
 
 The gate runs the deterministic `--auto-smoke` replay at 30, 60, and 144 Hz and
-with presentation off, and every run must produce the golden hash
-`EXPECTED_HASH` in `scripts/test.sh` (currently `c7353c04...`). Test-only
+with presentation off for both modes. The original geometry uses `EXPECTED_HASH`
+(`9def393b...`) and the side view uses `SIDE_HASH` (`cbbf2ac1...`) in `scripts/test.sh`. Test-only
 changes must never change it. Update it only in a commit that intentionally
 changes simulation behavior, and say so in the message; never to make a failing
 gate pass.
