@@ -189,7 +189,13 @@ func _apply_presentation() -> void:
 	_continue_button.disabled = not _can_continue
 	_status_label.text = PlayerFacingStatusScript.message(_status_message)
 	_status_label.visible = not _status_message.is_empty()
-	_new_game_button.grab_focus()
+	# Continuing a save is the primary action for a returning player.
+	var primary := _continue_button if _can_continue else _new_game_button
+	var secondary := _new_game_button if _can_continue else _continue_button
+	for state in ["normal", "hover", "pressed", "disabled"]:
+		secondary.remove_theme_stylebox_override(state)
+	ShellThemeScript.apply_primary_button(primary)
+	primary.grab_focus()
 
 
 func _on_new_game_pressed() -> void:

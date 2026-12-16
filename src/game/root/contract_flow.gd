@@ -118,6 +118,7 @@ func launch_contract(config: Dictionary) -> Dictionary:
 	var progression_value: Variant = profile.get("progression", {})
 	var progression: Dictionary = progression_value if progression_value is Dictionary else {}
 	planned_config["framework_context"] = {
+		"ranger_level": CharacterProgression.snapshot(profile.get("character", {})).level,
 		"contract_wins": maxi(0, int(progression.get("contract_wins", 0))),
 		"active_build": active_build.duplicate(true),
 		"resolved_build": resolved_build.duplicate(true),

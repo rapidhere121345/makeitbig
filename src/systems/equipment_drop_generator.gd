@@ -27,6 +27,29 @@ const FAMILY_TAGS := {
 	"critical": "critical_chance",
 	"survival": "maximum_health",
 }
+## `quality_1`..`quality_3` raise the tier floor and the chance of extra affixes.
+## Quality 0 (no tag) keeps the original stream identity.
+const QUALITY_PREFIX := "quality_"
+const MAX_QUALITY := 3
+const TIER_FLOOR := [1, 1, 2, 2]
+## Percent chance of a second and of a third affix, per quality. Quality 0
+## stays single-affix, so untagged drops match earlier versions exactly.
+const SECOND_AFFIX := [0, 50, 70, 85]
+const THIRD_AFFIX := [0, 10, 25, 45]
+## Extra affixes lean towards a partner that strengthens the same plan, so a
+## drop reads as a direction (longer chains, safer range, raw power) rather
+## than a pile of unrelated numbers.
+const SYNERGY := {
+	"piercing_continuation": ["projectile_lifetime", "seeking_distance", "turn_response"],
+	"projectile_lifetime": ["piercing_continuation", "projectile_speed"],
+	"projectile_speed": ["projectile_lifetime", "turn_response"],
+	"seeking_distance": ["piercing_continuation", "projectile_speed"],
+	"turn_response": ["projectile_speed", "piercing_continuation"],
+	"carrier_power": ["critical_chance", "projectile_speed"],
+	"critical_chance": ["carrier_power", "seeking_distance"],
+	"maximum_health": ["carrier_power", "turn_response"],
+}
+const SYNERGY_PERCENT := 65
 
 var _registry: Variant
 
@@ -49,6 +72,7 @@ func generate_drops(root_seed: int, source_id: String, first_drop_index: int, dr
 	var normalized_source := source_id.strip_edges()
 	var normalized_tags := _recognized_tags(drop_tags)
 	var normalized_guarantee := guarantee_family.strip_edges()
+	var quality := quality_from_tags(drop_tags)
 	if not _registry_is_ready() or normalized_source.is_empty() or first_drop_index < 0 or drop_count <= 0:
 		return results
 	if normalized_tags.is_empty():
@@ -58,15 +82,31 @@ func generate_drops(root_seed: int, source_id: String, first_drop_index: int, dr
 
 	for offset in range(drop_count):
 		var guaranteed_family := normalized_guarantee if offset == 0 else ""
-		var item := _materialize(root_seed, normalized_source, first_drop_index + offset, normalized_tags, guaranteed_family)
+		var item := _materialize(root_seed, normalized_source, first_drop_index + offset, normalized_tags, guaranteed_family, quality)
 		if item.is_empty():
 			return []
 		results.append(item)
 	return results
 
 
-func _materialize(root_seed: int, source_id: String, drop_index: int, tags: Array[String], guarantee_family: String) -> Dictionary:
+static func quality_from_tags(drop_tags: Array) -> int:
+	var quality := 0
+	for value in drop_tags:
+		if value is String and String(value).begins_with(QUALITY_PREFIX):
+			var digits := String(value).trim_prefix(QUALITY_PREFIX)
+			if digits.is_valid_int():
+				quality = maxi(quality, clampi(int(digits), 0, MAX_QUALITY))
+	return quality
+
+
+static func quality_tag(quality: int) -> String:
+	return "%s%d" % [QUALITY_PREFIX, clampi(quality, 0, MAX_QUALITY)]
+
+
+func _materialize(root_seed: int, source_id: String, drop_index: int, tags: Array[String], guarantee_family: String, quality: int = 0) -> Dictionary:
 	var stream_key := _stream_key(source_id, drop_index, tags, guarantee_family)
+	if quality > 0:
+		stream_key += "\u001fq%d" % quality
 	var rng: RefCounted = DeterministicRngScript.new(root_seed, stream_key)
 	var explicit_slots := _slots_from_tags(tags)
 	var requested_families := _families_from_tags(tags)
@@ -94,17 +134,51 @@ func _materialize(root_seed: int, source_id: String, drop_index: int, tags: Arra
 	var tier_entry: Dictionary = tiers[rng.next_int(tiers.size())]
 	var law_seed: int = rng.next_u32()
 	var identity := "%d\u001f%s" % [root_seed, stream_key]
+	# Draw extras after every original draw so slot, base, family and law seed
+	# stay where earlier versions put them.
+	var affixes: Array = [{"family_id": family_id, "tier": maxi(int(tier_entry.tier), TIER_FLOOR[quality])}]
+	var extra := 0
+	if rng.next_int(100) < SECOND_AFFIX[quality]:
+		extra = 2 if rng.next_int(100) < THIRD_AFFIX[quality] else 1
+	for _index in extra:
+		var partner := _partner_family(rng, slot, affixes)
+		if partner.is_empty():
+			break
+		var partner_tiers: Array = (_registry.affix_families[partner] as Dictionary).get("tiers", [])
+		var top := mini(partner_tiers.size(), 1 + quality)
+		affixes.append({"family_id": partner, "tier": int((partner_tiers[rng.next_int(top)] as Dictionary).tier)})
 
 	return {
 		"instance_id": "drop_%s" % identity.sha256_text(),
 		"base_item_id": base_item_id,
 		"slot": slot,
-		"affixes": [{"family_id": family_id, "tier": int(tier_entry.tier)}],
+		"affixes": affixes,
 		"rune_id": "",
 		"law_id": "",
 		"source": {"type": SOURCE_TYPE, "id": source_id},
 		"law_seed": law_seed,
 	}
+
+
+func _partner_family(rng: RefCounted, slot: String, affixes: Array) -> String:
+	var used := {}
+	for affix in affixes:
+		used[String(affix.family_id)] = true
+	var open: Array[String] = []
+	for family_id in _registry.affix_families.keys():
+		var compatible: Array = (_registry.affix_families[family_id] as Dictionary).get("compatible_slots", [])
+		if not used.has(String(family_id)) and slot in compatible:
+			open.append(String(family_id))
+	if open.is_empty():
+		return ""
+	open.sort()
+	var partners: Array[String] = []
+	for family_id in SYNERGY.get(String(affixes[0].family_id), []):
+		if family_id in open:
+			partners.append(family_id)
+	var roll: int = rng.next_int(100)
+	var pool: Array[String] = partners if not partners.is_empty() and roll < SYNERGY_PERCENT else open
+	return pool[rng.next_int(pool.size())]
 
 
 func _recognized_tags(drop_tags: Array) -> Array[String]:

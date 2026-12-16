@@ -30,6 +30,13 @@ static func draw_drop(canvas: CanvasItem, drop: Dictionary, feet: Vector2, tick:
 		return
 	var index := ITEMS.find(id)
 	var glow := Color(LIGHTS[index])
+	var affix_count := (drop.item.get("affixes", []) as Array).size()
+	if affix_count >= 2:
+		glow = Color("ffbc52") if affix_count >= 3 else Color("71e1ff")
+		for i in affix_count:
+			var pip := feet + Vector2((2*i-affix_count+1)*6,-64)
+			canvas.draw_rect(Rect2(pip-Vector2(4,4),Vector2(8,8)),Color("131629"))
+			canvas.draw_rect(Rect2(pip-Vector2(2,2),Vector2(4,4)),glow)
 	var age := tick - int(drop.spawned_tick)
 	var t := clampf(age / 10.0, 0.0, 1.0)
 	var rise := roundf(84.0 * t * (1.0-t))

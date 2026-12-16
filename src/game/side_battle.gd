@@ -60,7 +60,8 @@ var arrows: Array[Dictionary] = []
 var effects: Array[Dictionary] = []
 var sounds: Array[Dictionary] = []
 var drops: Array = []
-var counters := {"attack":0, "dodge":0, "dash":0, "mark":0}
+var ranger_level := 1
+var counters := {"volley":0, "frost":0, "attack":0, "dodge":0, "dash":0, "mark":0}
 var pending := {}
 var mobility := ""
 var motion_left := 0
@@ -92,6 +93,7 @@ func start(data: Dictionary) -> Dictionary:
 	room = config.get("room", {})
 	hunt_rank = int(config.get("room_plan", {}).get("hunt_rank", 0))
 	var context: Dictionary = config.get("framework_context", {})
+	ranger_level = int(context.get("ranger_level", 1))
 	build = context.get("resolved_build", {})
 	if not Build.is_valid_resolved_build(build) or config.get("mode") not in ["Manual", "Auto"]:
 		return {"ok":false, "error":"invalid_side_session"}
@@ -126,7 +128,12 @@ func start(data: Dictionary) -> Dictionary:
 	if config.has("room_plan") and expedition == null:
 		expedition = Journey.new()
 		right_edge = 1000000.0
-	if room.has("loot_slots"):
+	# Arm equipment caches once. Ranked hunts always use their authored slots.
+	if expedition != null and hunt_rank == 0:
+		var armed := loot.arm_caches(room, seed_value, clampi(1 + ranger_level / 4, 1, 3))
+		if not armed.ok:
+			return armed
+	if room.has("loot_slots") and not loot.enabled():
 		var items := Items.new()
 		if not items.load_all().is_empty():
 			return {"ok":false, "error":"loot_item_registry_unavailable"}
@@ -192,6 +199,13 @@ func by_id(id: int) -> Dictionary:
 		if foe.id == id and foe.hp > 0:
 			return foe
 	return {}
+
+func nearest_distance() -> float:
+	var distance := INF
+	for foe in foes:
+		distance = minf(distance, absf(foe.x - x))
+	return distance
+
 
 func target() -> Dictionary:
 	var best := {}
@@ -367,6 +381,11 @@ func _player(action: Dictionary) -> void:
 	if outcome != "":
 		return
 	var t := target()
+	for key in Skills.TECHNIQUES:
+		if action.get(key, false) or auto:
+			if _technique(key, t):
+				t = target()
+				break
 	if action.get("mark", false) and "hunter_mark" in skills and counters.mark == 0 and not t.is_empty() and absf(t.x - x) <= stats.d * Skills.HUNTER_MARK_RANGE_MULTIPLIER:
 		marked = t.id
 		mark_end = tick + roundi(Skills.HUNTER_MARK_DURATION_TICKS * (1.0 + float(talents.get("hunter_mark_duration_multiplier", 0))))
@@ -392,6 +411,54 @@ func _player(action: Dictionary) -> void:
 		rhythm = 1
 		release_tick = tick + delay
 		counters.attack = Skills.PIERCING_ARROW_COOLDOWN_TICKS
+
+func _technique(key: String, aim: Dictionary) -> bool:
+	var rule: Dictionary = Skills.TECHNIQUES[key]
+	if ranger_level < rule.level or counters[key] > 0 or aim.is_empty():
+		return false
+	var frost := key == "frost"
+	if not frost and absf(aim.x - x) > stats.d:
+		return false
+	var center: float = x if frost else aim.x
+	var targets := foes.filter(func(f): return absf(f.x - center) <= rule.radius)
+	if targets.is_empty():
+		return false
+	if auto and targets.size() < 2:
+		# Save the ring for a close threat, and the volley for packs or a boss.
+		if (frost and absf(targets[0].x - x) > 80.0) or (not frost and not aim.boss):
+			return false
+	counters[key] = rule.cooldown_ticks
+	shots += 1
+	_effect(center, key, rule.life, "", rule.radius)
+	_sound("projectile_spawned")
+	var power: float = rule.power * stats.damage
+	if expedition != null and expedition.charges > 0:
+		power *= Journey.MIGHT
+	for foe in targets:
+		if shielded(foe):
+			_effect(foe.x, "block", 12)
+			continue
+		if frost and not foe.boss and not foe.elite:
+			attacks = attacks.filter(func(a): return a.source != foe.id)
+			foe.charge_end = 0
+			foe.until = 0
+			foe.next = maxi(foe.next, tick + Skills.FREEZE_TICKS)
+			foe.frozen_until = tick + Skills.FREEZE_TICKS
+		_damage_target(foe, power, 1, false)
+	return true
+
+
+func _damage_target(foe: Dictionary, power: float, count: int, critical: bool) -> void:
+	var multiplier := Skills.HUNTER_MARK_DAMAGE_MULTIPLIER if foe.id == marked else 1.0
+	var amount := power * multiplier * count
+	foe.hp = maxf(0, foe.hp - amount)
+	foe.flash = tick + 3
+	hits += count
+	_effect(foe.x, "critical" if critical else "hit", 18, str(roundi(amount)))
+	_sound("damage_applied")
+	if foe.hp == 0:
+		_kill(foe)
+
 
 func _release(foe: Dictionary) -> void:
 	last_shot_tick = tick
@@ -435,15 +502,7 @@ func _flight() -> void:
 			_effect(foe.x, "block", 12)
 			_sound("attack_resolved", "", "blocked")
 			continue
-		var multiplier := Skills.HUNTER_MARK_DAMAGE_MULTIPLIER if foe.id == marked else 1.0
-		var amount: float = arrow.damage * multiplier * arrow.count
-		foe.hp = maxf(0,foe.hp-amount)
-		foe.flash = tick+3
-		hits += arrow.count
-		_effect(foe.x, "critical" if arrow.crit else "hit", 18, str(roundi(amount)))
-		_sound("damage_applied")
-		if foe.hp == 0:
-			_kill(foe)
+		_damage_target(foe, arrow.damage, arrow.count, arrow.crit)
 		# Equal-position descendants share a flight. Count successful branches
 		# separately, so high growth never allocates an exponential sprite tree.
 		var count := 0
@@ -486,6 +545,10 @@ func _kill(foe: Dictionary) -> void:
 	_sound("death_applied")
 	if loot.enabled() and (expedition == null or expedition.finale()):
 		loot.spawn_for_source(tick, "enemy_death", foe.id, Vector2(foe.x,0))
+		_refresh_drops()
+	elif expedition != null and expedition.rare and foe.elite and loot.spawn_cache(tick, foe.id, Vector2(foe.x,0)):
+		# A rare pack leader leaves a bonus equipment cache; the drop's own
+		# glow and rise announce it.
 		_refresh_drops()
 
 func _enemies() -> void:
@@ -644,16 +707,27 @@ func _sound(kind: String, target_id: String = "", result: String = "") -> void:
 	sounds.append({"event_id":event_id,"type":kind,"target_id":target_id,"outcome":result})
 
 func _refresh_drops() -> void:
-	drops = loot.snapshot().entities.filter(func(e): return e.state == "available")
+	# Authored room drops come first; caches walked well past stay left.
+	drops = loot.visible_drops(x)
+
+# Keep authored rewards first when several drops are within reach.
+func pickup_in_reach() -> Dictionary:
+	for item in drops:
+		if absf(item.position.x - x) <= item.pickup_radius:
+			return item
+	return {}
 
 func _pickup(requested: bool) -> void:
 	if drops.is_empty():
 		return
+	if expedition != null:
+		_refresh_drops()
+		if drops.is_empty():
+			return
 	if requested or auto:
-		for item in drops:
-			if absf(item.position.x-x) <= item.pickup_radius:
-				loot_queued = loot.request_pickup(tick,true,outcome!="",outcome=="victory",item.loot_entity_id).ok
-				break
+		var item := pickup_in_reach()
+		if not item.is_empty():
+			loot_queued = loot.request_pickup(tick,true,outcome!="",outcome=="victory",item.loot_entity_id).ok
 
 func _end(result: String) -> void:
 	outcome = result

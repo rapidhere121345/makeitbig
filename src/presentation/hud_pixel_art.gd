@@ -8,6 +8,24 @@ const PALETTE := {
 	"r": Color("e44544"), "m": Color("91203b"), "l": Color("b9cada"),
 }
 const PIXELS := {
+	"volley": [
+		".......r....m..", "....m..yg...r..", ".r..g..wy..gy..",
+		".gy..g.yw..yg..", "..wg.g.wy.gw...", "..yw..gwy.yg.m.",
+		"...wg..wy.wg.r.", ".r.yg.ywy.g.y..", "..g.g.gwy..yg..",
+		"..yg..ywy..gg..", ".yyg.gwwwg.gy..", "...g..ywy.gyyg.",
+		"......gyg..g...", ".......y.......", "..............."],
+	"frost": [
+		".......t.......","......awa......",".....atwta.....",
+		"...a..awa..a...",".taat..t..taat.",".atttatwtattta.",
+		"...a.twwwt.a...", "sataatwwwtaatas","...a.twwwt.a...",
+		".atttatwtattta.",".taat..t..taat.", "...a..awa..a...",
+		".....atwta.....","......awa......",".......t......."],
+	"gate": [
+		"y.y.y.....y.y.y","gtgtg.....gtgtg","bbgbyyyyyyybgbb",
+		"yygwwwwwwwwwgyy","ggbygggggggybgg","bgggb.....bgggb",
+		"ggbg...y...gbgg","bygg....y..ggyb","gbgg.yyyyy.ggbg",
+		"ggbg....y..gbgg","bygg...y...ggyb","ggbg.......gbgg",
+		"yyyg.......gyyy","gbgg.......ggbg","bbgb.......bgbb"],
 	"cache": [
 		"..gyyyyyyyyyg..",
 		".gybbgrrrgbbyg.",

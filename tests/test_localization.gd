@@ -27,6 +27,9 @@ func _run() -> void:
 		String(catalog.source_messages["Room %d/%d · %s · %s"]) % [2, 3, catalog.render("Corridor"), catalog.render("Clear foes")], "formatted room label translates names and preserves numbers")
 	_expect(Locale.text("Sound 23%") == String(catalog.source_messages["Sound %d%%"]) % 23, "literal percent retained")
 	_expect(Locale.text("Lv.4 · Ranger") == String(catalog.source_messages["Lv.%d · %s"]) % [4, catalog.render("Ranger")], "level and class translate together")
+	var skills := Locale.text("Ranger   ·   Lv.5   ·   R   Volley   ·   X   Frost Ring")
+	for title in ["Volley", "Frost Ring"]:
+		_expect(skills.contains(catalog.source_messages[title]), "changing languages translates the open contract board skill " + title)
 	_expect(Locale.text("Not a game message / custom_123") == "Not a game message / custom_123", "unknown copy stays intact")
 	_expect(Locale.text("12,345 / 99,999") == "12,345 / 99,999", "numbers are not reformatted")
 	_expect(Locale.text("Ranger\nThreshold Colossus") == catalog.render("Ranger") + "\n" + catalog.render("Threshold Colossus"), "composite rows translate independently: " + Locale.text("Ranger\nThreshold Colossus"))

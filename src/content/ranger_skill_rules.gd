@@ -30,6 +30,17 @@ const DASH_DURATION_TICKS := 6
 const DASH_COOLDOWN_TICKS := 90
 const DASH_TOTAL_DISTANCE := 180.0
 
+# These techniques unlock with XP in side-view combat and never consume a build slot.
+const TECHNIQUES := {
+	"volley": {"level":3, "key":"R", "title":"Volley", "radius":110.0,
+		"cooldown_ticks":180, "power":1.8, "life":18,
+		"tip":"Rain arrows on the target and nearby enemies."},
+	"frost": {"level":5, "key":"X", "title":"Frost Ring", "radius":190.0,
+		"cooldown_ticks":270, "power":0.8, "life":22,
+		"tip":"Hit nearby foes and freeze ordinary enemies for 1.5 s."},
+}
+const FREEZE_TICKS := 45
+
 const CONTENT_FACTS := {
 	"piercing_arrow": {
 		"cooldown_ticks": PIERCING_ARROW_COOLDOWN_TICKS,

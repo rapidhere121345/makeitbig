@@ -8,7 +8,7 @@ const Audio := preload("res://src/presentation/combat_feedback_audio.gd")
 const Shell := preload("res://src/presentation/shell_theme.gd")
 const Locale := preload("res://src/localization/game_locale.gd")
 const Plan := preload("res://src/game/contract_plan.gd")
-const CONTROLS := {"attack":"attack","dodge":"dodge","skill_2":"mark","skill_3":"dash","loot_pickup":"pickup"}
+const CONTROLS := {"attack":"attack","dodge":"dodge","skill_2":"mark","skill_3":"dash","volley":"volley","frost":"frost","loot_pickup":"pickup"}
 class HeldAttack extends RefCounted:
 	pass
 
@@ -86,6 +86,7 @@ func start_session(data: Dictionary) -> Dictionary:
 		hud.skill_one_requested.connect(_queue.bind("attack"))
 		hud.skill_two_requested.connect(_queue.bind("mark"))
 		hud.skill_three_requested.connect(_queue.bind("dash"))
+		hud.technique_requested.connect(_queue)
 		hud.dodge_requested.connect(_queue.bind("dodge"))
 		hud.return_requested.connect(_leave)
 		audio = Audio.new()
@@ -201,7 +202,7 @@ func step_tick(action: Dictionary = {}, repaint := true) -> void:
 	if not drill and battle.outcome != "":
 		var through := battle.drops.is_empty()
 		if not through and not battle.auto and not battle.loot_queued:
-			through = battle.x - battle.drops[0].position.x > 365.0
+			through = battle.drops.all(func(drop): return battle.x - drop.position.x > Battle.Loot.CACHE_LEFT_BEHIND)
 		if battle.outcome == "defeat":
 			_refresh()
 			_finish()
@@ -260,7 +261,7 @@ func _refresh() -> void:
 	var near := false
 	if not battle.auto and not battle.drops.is_empty():
 		var drop: Dictionary = battle.drops[0]
-		near = absf(battle.x - drop.position.x) <= drop.pickup_radius
+		near = not battle.pickup_in_reach().is_empty()
 		if near:
 			hint = "F  ·  Collect equipment"
 		elif battle.x > drop.position.x:
@@ -276,7 +277,7 @@ func _refresh() -> void:
 	if road != null:
 		var scenery: String = road.destination if road.blend >= 0.5 else road.layout
 		destination = "Slate Quarry" if scenery == "quarry_pass" else scenery.capitalize()
-		if road.near_shrine(battle.x) and not battle.auto:
+		if road.near_shrine(battle.x) and not battle.auto and not near:
 			hint = "Treasure  ·  Healing and power" if road.treasure else "F  ·  Heal 40%     /     Pass for +40% power"
 		elif road.traveling and hint.is_empty() and not battle.auto and not battle.moving:
 			hint = "D  ·  Continue east"
@@ -287,6 +288,8 @@ func _refresh() -> void:
 		destination = Locale.text(region) + "  ·  " + "I".repeat(battle.hunt_rank)
 	var won := battle.outcome == "victory" and finished_route
 	var snapshot := {
+		"ranger_level":battle.ranger_level, "volley_ticks":battle.counters.volley, "frost_ticks":battle.counters.frost,
+		"nearest_distance":battle.nearest_distance(),
 		"selected_mode":battle.config.mode, "battle_over":won or battle.outcome == "defeat", "battle_victory":won,
 		"player_health":battle.hp,"player_health_max":battle.maximum,"has_boss":battle.boss_room and (road == null or not road.traveling),
 		"room_display_name":"Training" if drill else destination, "objective_label":objective,

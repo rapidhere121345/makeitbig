@@ -28,6 +28,13 @@ func _init(surface: Kind, padding := Vector4.ZERO) -> void:
 		crest = Shell.crafted_texture("crest")
 
 
+# Keep the shell's normal panel padding and input behaviour across screens.
+static func folio(warm := false) -> PanelContainer:
+	var panel := new(Kind.REWARDS if warm else Kind.REPORT, Vector4(16,12,16,12))
+	panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	return panel
+
+
 func _draw() -> void:
 	if size.x < 1 or size.y < 1:
 		return

@@ -9,6 +9,7 @@ signal talent_refund_requested(talent_id: String)
 signal reset_requested
 signal stance_requested(stance: String)
 
+const Frame := preload("res://src/presentation/result/result_engraving.gd")
 const ShellThemeScript = preload("res://src/presentation/shell_theme.gd")
 const TalentBoardScript = preload("res://src/presentation/ranger_talent_board.gd")
 const ProgressionIconsScript = preload("res://src/presentation/progression_icons.gd")
@@ -28,6 +29,7 @@ var _status_message := ""
 var _selected_talent_id := ""
 var _action_pending := false
 
+var _techniques: Label
 var _level_label: Label
 var _experience_label: Label
 var _experience_progress: ProgressBar
@@ -97,7 +99,8 @@ func _build_heading(page: VBoxContainer) -> void:
 	title.name = "CharacterTitle"
 	title.theme_type_variation = "DisplayLabel"
 	title_column.add_child(title)
-	var subtitle := UiKit.colored_label("Hunting · Three Paths on Cold Stone", BODY_FONT_SIZE, ShellThemeScript.NEUTRAL)
+	var subtitle := UiKit.colored_label("", 18, ShellThemeScript.NEUTRAL)
+	_techniques = subtitle
 	subtitle.name = "CharacterSubtitle"
 	title_column.add_child(subtitle)
 	var class_tabs := HBoxContainer.new()
@@ -163,11 +166,10 @@ func _build_workspace(page: VBoxContainer) -> void:
 	workspace.add_theme_constant_override("separation", GAP)
 	workspace.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	page.add_child(workspace)
-	var tree_panel := PanelContainer.new()
+	var tree_panel := Frame.folio()
 	tree_panel.name = "TalentTreePanel"
 	tree_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tree_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	tree_panel.add_theme_stylebox_override("panel", ShellThemeScript.panel_style("panel"))
 	workspace.add_child(tree_panel)
 	var tree_margin := MarginContainer.new()
 	tree_margin.name = "TreeContent"
@@ -196,11 +198,10 @@ func _build_workspace(page: VBoxContainer) -> void:
 	_talent_icons.load_icons()
 	_talent_board.set_progression_icons(_talent_icons)
 	tree_column.add_child(_talent_board)
-	var detail_panel := PanelContainer.new()
+	var detail_panel := Frame.folio(true)
 	detail_panel.name = "TalentDetailPanel"
 	detail_panel.custom_minimum_size = Vector2(DETAIL_WIDTH, 0)
 	detail_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	detail_panel.add_theme_stylebox_override("panel", ShellThemeScript.panel_style("paper"))
 	workspace.add_child(detail_panel)
 	var detail := VBoxContainer.new()
 	detail.name = "DetailContent"
@@ -275,13 +276,23 @@ func _apply_presentation() -> void:
 	var level_experience := int(_snapshot.get("level_experience", 0))
 	var next_level_experience := int(_snapshot.get("next_level_experience", 1))
 	_level_label.text = "Lv.%d / %d" % [level, max_level]
+	var milestones := PackedStringArray()
+	var tips := PackedStringArray()
+	for rule: Dictionary in RangerSkillRules.TECHNIQUES.values():
+		var binding := String(rule.key) if level >= rule.level else "Lv.%d" % rule.level
+		milestones.append("%s   %s" % [binding, rule.title])
+		tips.append(tr(rule.title) + "  ·  " + tr(rule.tip))
+	_techniques.text = "    /    ".join(milestones)
+	_techniques.tooltip_text = "\n".join(tips)
 	_experience_label.text = "This level %d / %d · Total %d" % [level_experience, next_level_experience, experience]
+	if level >= max_level:
+		_experience_label.text = tr("Maximum level  ·  %d XP") % experience
 	var available_points := int(_snapshot.get("points_available", 0))
 	_points_label.text = "%d %s" % [available_points, "point" if available_points == 1 else "points"]
 	if _experience_progress != null:
 		_experience_progress.max_value = max(1, next_level_experience)
-		_experience_progress.value = clamp(level_experience, 0, next_level_experience)
-		_experience_progress.tooltip_text = "Level XP: %d / %d; Total XP: %d" % [level_experience, next_level_experience, experience]
+		_experience_progress.value = clamp(level_experience, 0, next_level_experience) if level < max_level else _experience_progress.max_value
+		_experience_progress.tooltip_text = _experience_label.text
 	_render_tree()
 	_render_detail()
 	_render_stance()

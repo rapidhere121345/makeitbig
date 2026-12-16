@@ -5,6 +5,7 @@ extends Control
 signal finished(entry_id: String)
 signal dismissed
 
+const Frame := preload("res://src/presentation/result/result_engraving.gd")
 const ShellTheme = preload("res://src/presentation/shell_theme.gd")
 const UiKit := preload("res://src/presentation/ui_kit.gd")
 const ArtSets := preload("res://src/presentation/art/art_sets.gd")
@@ -37,7 +38,7 @@ func _ready() -> void:
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(shade)
-	_panel = PanelContainer.new()
+	_panel = Frame.folio(true)
 	_panel.name = "DialoguePanel"
 	_panel.anchor_left = 0.12
 	_panel.anchor_right = 0.88
@@ -45,7 +46,6 @@ func _ready() -> void:
 	_panel.anchor_bottom = 1.0
 	_panel.offset_top = -414
 	_panel.offset_bottom = -102
-	_panel.add_theme_stylebox_override("panel", ShellTheme.panel_style("paper"))
 	add_child(_panel)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 22)
@@ -90,6 +90,7 @@ func _ready() -> void:
 	heading.add_child(_close)
 	_speech = UiKit.colored_label("", 22, ShellTheme.BONE)
 	_speech.name = "DialogueSpeech"
+	_speech.add_theme_constant_override("line_spacing", 7)
 	_speech.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_speech.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_speech.custom_minimum_size.y = 74

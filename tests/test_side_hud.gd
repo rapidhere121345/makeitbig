@@ -58,6 +58,25 @@ func _run() -> void:
 	await process_frame
 	_expect(mark.visible and dash.visible and cue.visible and cue.text == "Out of Range", "loadout and range cue")
 	_expect(status.visible and hud.combat_layout_report().hero_health_warning, "critical health warning")
+	var volley := hud.find_child("volley", true, false) as Button
+	var frost := hud.find_child("frost", true, false) as Button
+	_expect(not volley.visible and not frost.visible, "techniques appeared before unlock")
+	scene.merge({"ranger_level":3, "attack_target_in_range":true, "nearest_distance":60.0},true)
+	hud.present(scene)
+	_expect(volley.visible and not volley.disabled and not frost.visible, "level 3 technique")
+	var requests: Array[String] = []
+	hud.technique_requested.connect(func(key: String): requests.append(key))
+	volley.pressed.emit()
+	scene.merge({"ranger_level":5,"volley_ticks":90}, true)
+	hud.present(scene)
+	await process_frame
+	_expect(frost.visible and not frost.disabled and volley.disabled, "level 5 technique")
+	_expect(is_equal_approx(hud.skill_cooldown_progress("volley"), 0.5), "technique cooldown")
+	frost.pressed.emit()
+	_expect(requests == ["volley","frost"], "technique signals")
+	_expect(primary.get_global_rect().get_center().x + frost.get_global_rect().get_center().x == 1280, "expanded dock alignment")
+	_expect("Evade damage" in dodge.tooltip_text and "still take damage" in dash.tooltip_text, "mobility descriptions")
+	_expect(hud.is_pointer_over_interface(frost.get_global_rect().get_center()), "technique click leaked to playfield")
 	scene.merge({"has_boss": true, "boss_ratio_known": true, "boss_ratio": 0.6, "boss_cue": "Slam"}, true)
 	hud.present(scene)
 	_expect(not journey.visible and bar.visible and bar.value == 60 and cue.visible and cue.text == "Slam", "boss cue and life bar")

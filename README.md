@@ -35,22 +35,27 @@ restrictions.
 | Move | A / D or Left / Right |
 | Shoot | Hold Space for assisted aim or click an enemy to target it |
 | Dodge | Shift / Ctrl / right mouse button |
-| Equipped skills | Q for Hunter's Mark and E for Dash |
+| Equipped skills | Q for Hunter's Mark and E for a long Dash. Only Dodge protects you during movement. |
+| Ranger techniques | R for Volley at level 3. X for Frost Ring at level 5. |
 | Collect | Approach a crystal and press F. Enter continues without any remaining drops. |
 | Hearthside | Click to walk, Tab to select a stop, Enter to approach and E to interact. C opens character and J opens the journal. |
 | Menus | Esc to go back or pause, F1 for settings and Tab for the combat report |
 
-The game opens in a side view. Walk, dodge and land a shot in the opening drill, then enter Hearthside. Talk to the five residents or visit the Contract Board, Loadout, Tempering Anvil, Training and Auto stations. Choose Manual or Auto when departing. The mode stays fixed for that contract.
+The game opens in a side view. Walk, dodge and land a shot in the opening drill, then enter Hearthside. Talk to the five residents or visit the Contract Board, Loadout, Tempering Anvil, Training and Auto stations. Use the gate icon to walk to the East Gate and press E to leave town. The Contract Board offers the same hunt selection. Choose Manual or Auto when departing. The mode stays fixed for that contract.
 
 Hover over a town icon or select it with Tab to see its name. A gold dot marks unread journal entries or available talent points. The bell opens Town News, including your level, objectives and recent results.
 
 In Manual combat, the circular icons show equipped actions and their keys. The rings dim during cooldowns. Auto hides the action row. Open the bar chart or press Tab to see enemy health, range and combat details.
 
-Each side-view contract is one continuous journey, designed for about 5–10 minutes. The line beneath the location name tracks your progress. Move east or keep holding Space between fights. Health and cooldowns carry over as the scenery changes.
+Each side-view contract is one continuous journey, designed for about 2–3 minutes. The line beneath the location name tracks your progress. Move east or keep holding Space between fights. Health and cooldowns carry over as the scenery changes.
 
 At a shrine, press F to recover up to 40% of maximum health, or pass it for 40% extra damage over the next three encounters. Treasure chests grant both effects. Auto makes the choice for you.
 
 The five battlefields share one horizontal lane. Watch the striped floor warnings and move clear or time a dodge as the bar fills. A barrier protects some elites periodically. The Threshold Colossus changes its attack pattern when it reaches 60% health.
+
+Volley hits a group around your target every six seconds. Frost Ring hits nearby enemies and freezes ordinary foes for 1.5 seconds on a nine-second cooldown. Both unlock automatically from earned XP, including on existing saves. Auto chooses when to use them. The character page shows your next unlock and talent points up to level 50.
+
+Rare pack leaders can drop bonus equipment on regular equipment routes. Two or three lights above a drop show its affix count. Later rewards favor higher tiers and combinations such as damage with critical chance. Stonechannel retains its three targeted reward rolls.
 
 For equipment drops, release Space and follow the loot arrow. Press F within reach to pick up the item. Going far enough east or pressing Enter leaves it behind. Auto collects available drops. Collected equipment goes to the backpack at settlement. Forge previews are free and confirming the forge spends Law Tokens.
 

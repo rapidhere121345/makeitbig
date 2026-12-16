@@ -14,11 +14,11 @@ const ShellTheme := preload("res://src/presentation/shell_theme.gd")
 const UiKit := preload("res://src/presentation/ui_kit.gd")
 const GOLD := Color("e6bd86")
 const COPPER_EDGE := Color("785c41")
-const PANEL_FILL := Color("14191cee")
+const Frame := preload("res://src/presentation/result/result_engraving.gd")
 const QUIET_FILL := Color("13171be6")
 const DESIGN_WIDTH := 1280.0
 const Glyph := preload("res://src/presentation/hud_glyph.gd")
-const SIGN_Y := {"contract": 285, "loadout": 275, "forge": 247, "training": 309, "proxy": 265}
+const SIGN_Y := {"gate": 264, "contract": 285, "loadout": 275, "forge": 247, "training": 309, "proxy": 265}
 const EDGE_INSET := 24.0
 
 var stops: Dictionary = {}
@@ -69,8 +69,8 @@ func _build_header(canvas: Control) -> void:
 	objective.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	objective.mouse_filter = Control.MOUSE_FILTER_PASS
 	identity.add_child(objective)
-	for spec in [["talents", "Talents C", "OpenCharacter"], ["journal", "Journal J", "OpenStory"], ["news", "News", "TownNews"], ["settings", "Settings F1", "StreetSettings"]]:
-		var button := Glyph.new(spec[0], spec[2])
+	for spec in [["depart", "Walk to the East Gate", "WalkToGate"], ["talents", "Talents C", "OpenCharacter"], ["journal", "Journal J", "OpenStory"], ["news", "News", "TownNews"], ["settings", "Settings F1", "StreetSettings"]]:
+		var button := Glyph.new("gate" if spec[0] == "depart" else spec[0], spec[2])
 		button.describe(spec[1])
 		button.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 		header_buttons[spec[0]] = button
@@ -169,10 +169,9 @@ func _build_news(canvas: Control) -> void:
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	news.add_child(shade)
 
-	var panel := PanelContainer.new()
-	panel.position = Vector2(24, 98)
+	var panel := Frame.folio()
+	panel.position = Vector2(32, 98)
 	panel.size = Vector2(672, 508)
-	panel.add_theme_stylebox_override("panel", _surface(PANEL_FILL, COPPER_EDGE, Vector4(18, 14, 18, 14)))
 	news.add_child(panel)
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 12)

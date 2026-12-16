@@ -284,8 +284,9 @@ else
 fi
 
 # The shipped side view has a separate simulation and settlement reference.
-# Continuous expeditions take 13362 ticks on the boss route and 12778 in Auto certification.
-SIDE_HASH="95f945cb823e7c16329d23216ff28466efbbb2c954c223a481cf448da7437047"
+# Shorter, denser expeditions and level-based techniques change the boss
+# route from 13362 to 3888 ticks and Auto certification from 12778 to 3128.
+SIDE_HASH="42a6f0f6d509cc9aec68917261b1005b5493243200f61a86870b244943e76b24"
 for render_rate in 30 60 144; do
   replay_check "side view ${render_rate}Hz" "$STATE_DIR/side-${render_rate}hz.sha256" "$SIDE_HASH" \
     --side-view --fixed-fps "$render_rate"

@@ -24,6 +24,8 @@ class MaterialBackdrop extends Control:
 		var motif := String(get_meta("motif", ""))
 		if motif in ["contract_screen", "result_screen"]:
 			scenery = ShellTheme.illustration_texture("contract_road" if motif == "contract_screen" else "settlement_table")
+		elif motif == "sanctuary":
+			scenery = ShellTheme.illustration_texture("settlement_table")
 		elif motif == "facility_screen":
 			workshop = true
 			scenery = ShellTheme.crafted_texture("workshop")
@@ -130,7 +132,12 @@ static func create() -> Theme:
 	theme.set_stylebox("normal", "Button", panel_style("button"))
 	theme.set_stylebox("hover", "Button", panel_style("hover"))
 	theme.set_stylebox("pressed", "Button", panel_style("selected"))
-	theme.set_stylebox("focus", "Button", _box(Color(0, 0, 0, 0), BONE, 2, 0))
+	var focus := _box(Color.TRANSPARENT, AMBER, 1, 2)
+	focus.border_width_left = 3
+	theme.set_stylebox("focus", "Button", focus)
+	theme.set_stylebox("panel", "TooltipPanel", _box(Color("09151cfa"), COPPER_DULL, 1, 3))
+	theme.set_color("font_color", "TooltipLabel", BONE)
+	theme.set_font_size("font_size", "TooltipLabel", 18)
 	theme.set_stylebox("disabled", "Button", panel_style("disabled"))
 
 	# Smoked charcoal reading wells and bronze focus match the workshop materials.

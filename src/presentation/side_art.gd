@@ -4,6 +4,7 @@ extends RefCounted
 const Actors := preload("res://src/presentation/side_actors.gd")
 const Ground := preload("res://src/presentation/grounding_effects.gd")
 const DIR := "res://art/production/p1/side_world_v01/"
+const Street := preload("res://src/presentation/side_town/street_lights.gd")
 const STALLS := preload(DIR+"stalls.png")
 const STOPS := ["contract","loadout","forge","training","proxy","lamp"]
 const HEIGHTS := [174,194,216,156,194,230]
@@ -49,8 +50,9 @@ static func backdrop(c: CanvasItem, layout: String, scroll: float, time: float) 
 	var cut: int = plate[1]
 	var horizon: float = plate[2]
 	var tint := Color("d6dce9") if layout == "town" else Color("e4e7ed")
-	var far_offset := roundf(scroll * 0.19)
-	c.draw_texture_rect_region(art, Rect2(-far_offset,0,1480,horizon), Rect2(0,0,art.get_width(),cut),tint)
+	var far_offset := roundf(scroll * (0.36 if layout == "town" else 0.19))
+	var span := 1750 if layout == "town" else 1480
+	c.draw_texture_rect_region(art, Rect2(-far_offset,0,span,horizon), Rect2(0,0,art.get_width(),cut),tint)
 	# Reverse alternating copies instead of exposing a seam on long walks.
 	var width := 1440.0
 	for i in 2:
@@ -165,11 +167,13 @@ static func stand(c: CanvasItem, index: int, x: float, floor_y: float, height: f
 static func draw_town(canvas: CanvasItem, size: Vector2, camera_left: float, hero_x: float, facing: int, walking: bool, stops: Array, time: float) -> void:
 	canvas.draw_set_transform(Vector2.ZERO,0,size/Vector2(1280,720))
 	backdrop(canvas,"town",camera_left,time)
-	for pos in [98,2108]:
-		stand(canvas,5,pos-camera_left,503,242)
+	Street.draw(canvas, camera_left, time, stops.back().x, PLATES.snowbound_road[0])
+	stand(canvas,5,98-camera_left,503,242)
 	for stop in stops:
 		var x := roundf(stop.x-camera_left)
 		if x < -150 or x>1430:
+			continue
+		if stop.id == "gate":
 			continue
 		var index := STOPS.find(stop.id)
 		if index >= 0:

@@ -75,6 +75,7 @@ func _test_save_state_and_focus(screen, failures: Array[String]) -> void:
 	_click(continue_button)
 	_expect(events.is_empty(), "title: a disabled continue action still emitted continue_requested", failures)
 	screen.present(true, "Recovered profile generation 3.")
+	_expect(continue_button.has_focus(), "title: returning player should default to Continue", failures)
 	_expect(not continue_button.disabled, "title: an available profile did not enable continue", failures)
 	_expect(status.visible and status.text == "Recovered profile generation 3.", "title: the status line did not carry the shell message", failures)
 	_click(continue_button)

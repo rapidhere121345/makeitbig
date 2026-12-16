@@ -5,7 +5,7 @@ gate; this page explains how it finds tests and where new ones belong.
 
 ## Horizontal chapter
 
-`test_side_town.gd` covers street navigation, interaction prompts and marker states. `test_side_hud.gd` checks combat controls, cooldowns, warnings and pointer routing through the report. `test_side_chapter.gd` drives the default game scene through the drill, the campaign, the boss, Auto certification, a save reload and both repeatable contracts. It checks that the same runtime, clock and world position carry across the journey, the scripted chapter contracts take 5–10 minutes at 30 ticks per second and the final report counts each encounter once. It then plays three Stonechannel ranks on each route, checks warning patterns and guaranteed affixes, reloads the save and abandons a capped replay after a knockback. To capture its rendered frames on an authenticated display, create `build/current/side-review/` and append `-- --side-shots` to the single-test invocation. The historical replay exercises the original geometry separately.
+`test_side_town.gd` covers street navigation, interaction prompts and marker states. `test_side_hud.gd` checks combat controls, cooldowns, warnings and pointer routing through the report. `test_side_chapter.gd` drives the default game scene through the drill, the campaign, the boss, Auto certification, a save reload and both repeatable contracts. It checks that the same runtime, clock and world position carry across the journey, the scripted chapter contracts take about 2–3 minutes at 30 ticks per second (as little as 90 seconds with techniques) and the final report counts each encounter once. It then plays three Stonechannel ranks on each route, checks warning patterns and guaranteed affixes, reloads the save and abandons a capped replay after a knockback. To capture its rendered frames on an authenticated display, create `build/current/side-review/` and append `-- --side-shots` to the single-test invocation. The historical replay exercises the original geometry separately.
 
 ## Discovery and pass criterion
 
@@ -81,7 +81,7 @@ timeout 600 ./scripts/with_env.sh godot --headless --path . --script res://tests
 
 The gate runs the deterministic `--auto-smoke` replay at 30, 60, and 144 Hz and
 with presentation off for both modes. The original geometry uses `EXPECTED_HASH`
-(`9def393b...`) and the side view uses `SIDE_HASH` (`95f945cb...`) in `scripts/test.sh`. Test-only
+(`9def393b...`) and the side view uses `SIDE_HASH` (`42a6f0f6...`) in `scripts/test.sh`. Test-only
 changes must never change it. Update it only in a commit that intentionally
 changes simulation behavior, and say so in the message; never to make a failing
 gate pass.

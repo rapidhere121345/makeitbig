@@ -17,6 +17,9 @@ const PITY_TARGET_GROWTH := "piercing_continuation"
 const PITY_TARGET_RANGE := "seeking_distance"
 const PITY_TARGET_LIFETIME := "projectile_lifetime"
 const PITY_TARGET_POWER := "carrier_power"
+## Completed campaign nodes per quality step, so chapter one drops grow from
+## single-affix finds into tier II-III pairs before the Colossus.
+const NODES_PER_QUALITY := 3
 
 
 static func settle_room_equipment_drops(profile: Dictionary, active_session: Dictionary, result: Dictionary) -> void:
@@ -86,6 +89,7 @@ static func _generate_new_room_equipment(profile: Dictionary, active_session: Di
 		if existing is Dictionary:
 			owned_ids[String((existing as Dictionary).get("instance_id", ""))] = true
 	var seed := int(active_session.get("seed", 0))
+	var base_quality := room_quality(profile, plan_value as Dictionary)
 	var pity_pending := not pity_family.is_empty()
 	var added: Array = []
 	for room_index in range(room_limit):
@@ -109,6 +113,10 @@ static func _generate_new_room_equipment(profile: Dictionary, active_session: Di
 		var guarantee_value: Variant = room.get("guarantee_family", "")
 		if ProfileRules.is_text(guarantee_value):
 			guarantee = String(guarantee_value)
+		# The last room of a contract is its climax and rolls one step better.
+		var quality := mini(EquipmentDropGeneratorScript.MAX_QUALITY, base_quality + int(room_index == rooms.size() - 1))
+		if quality > 0 and _has_recognized_equipment_tag(tags):
+			tags.append(EquipmentDropGeneratorScript.quality_tag(quality))
 		if pity_pending:
 			if not _has_recognized_equipment_tag(tags):
 				tags.append(EquipmentDropGeneratorScript.GENERAL_TAGS[0])
@@ -143,13 +151,25 @@ static func _collect_room_loot_items(result: Dictionary, room_indices: Dictionar
 		var settlement_value: Variant = (room_value as Dictionary).get("room_loot_settlement", {})
 		if not settlement_value is Dictionary or (settlement_value as Dictionary).is_empty():
 			continue
-		room_indices[room_index] = true
+		# Expedition bonus caches are extra pickups; they never replace the
+		# room's own settlement roll. Older receipts carry no flag.
+		if not bool((settlement_value as Dictionary).get("bonus_only", false)):
+			room_indices[room_index] = true
 		var items_value: Variant = (settlement_value as Dictionary).get("items", [])
 		if items_value is Array:
 			for item_value: Variant in items_value:
 				if item_value is Dictionary:
 					collected.append((item_value as Dictionary).duplicate(true))
 	return collected
+
+
+## Quality from campaign progress plus Stonechannel pressure; 0..MAX_QUALITY.
+static func room_quality(profile: Dictionary, plan: Dictionary) -> int:
+	var progression_value: Variant = profile.get("progression", {})
+	var completed_value: Variant = (progression_value as Dictionary).get("completed_node_ids", []) if progression_value is Dictionary else []
+	var completed := (completed_value as Array).size() if completed_value is Array else 0
+	var rank := maxi(0, int(plan.get("hunt_rank", 0)) - 1)
+	return clampi(completed / NODES_PER_QUALITY + rank, 0, EquipmentDropGeneratorScript.MAX_QUALITY)
 
 
 static func _has_recognized_equipment_tag(tags: Array) -> bool:

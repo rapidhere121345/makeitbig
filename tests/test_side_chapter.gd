@@ -18,6 +18,7 @@ var failures: Array[String] = []
 var frames := {}
 var captures := false
 var picked := false
+var chapter_caches := 0
 var phase_two := false
 var saved_dir := "user://side-chapter-%d" % Time.get_ticks_usec()
 
@@ -71,6 +72,7 @@ func _play() -> void:
 		Locale.select("zh_CN")
 		await _shot("drill-zh")
 		Locale.select("en")
+	_check_techniques(drill.battle.config)
 	_check_battle(drill.battle.config)
 	# Feed the real input map and let the room consume each fixed step.
 	for i in 45:
@@ -124,6 +126,7 @@ func _play() -> void:
 		var previous_index := 0
 		var previous_x: float = sim.x
 		var previous_tick := 0
+		var caches := {}
 		for i in 30000:
 			if sim.boss_room and not sim.foes.is_empty() and sim.foes[0].phase==2 and sim.attacks.any(func(a): return a.source>0):
 				phase_two = true
@@ -134,6 +137,9 @@ func _play() -> void:
 			if captures and not sim.drops.is_empty():
 				await _shot("pickup")
 			room.step_tick({} if sim.auto else _manual(sim), captures and i % 6 == 0)
+			for drop in sim.drops:
+				if String(drop.slot_id).begins_with("cache_"):
+					caches["%d/%s" % [sim.config.room_index, drop.loot_entity_id]] = true
 			if sim.config.room_index != previous_index:
 				_expect(not room.finished and game.current_screen.get("_current_runtime") == room, "scene changed in transit")
 				_expect(absf(sim.x - previous_x) < 32.0 and sim.tick == previous_tick + 1, "journey reset at checkpoint")
@@ -143,11 +149,13 @@ func _play() -> void:
 			previous_tick = sim.tick
 			if room.finished:
 				break
-		print("SIDE ",sim.room.room_id," ",sim.outcome," ticks=",sim.tick," hp=",sim.hp," shots=",sim.shots," hits=",sim.hits)
+		chapter_caches += caches.size()
+		print("SIDE ",sim.room.room_id," ",sim.outcome," ticks=",sim.tick," hp=",sim.hp," shots=",sim.shots," hits=",sim.hits," caches=",caches.size(),
+			" drops=",game.application_state.last_result.get("rewards",{}).get("equipment_drop_count",0) if room.finished else 0)
 		if not _expect(room.finished and sim.outcome=="victory","room stalled or lost "+sim.room.room_id):
 			return
-		_expect(sim.tick >= 9000 and sim.tick <= 18000, "scripted expedition outside 5-10 minutes: "+id)
-		_expect(sim.expedition.cleared == sim.expedition.total and sim.x > 20000, "journey ended short")
+		_expect(sim.tick >= (2700 if sim.ranger_level >= 3 else 3300) and sim.tick <= 5400, "scripted expedition outside about 2-3 minutes (90 s floor with techniques): "+id)
+		_expect(sim.expedition.cleared == sim.expedition.total and sim.x > 6000, "journey ended short")
 		if sim.loot.enabled() and not sim.loot.settlement_snapshot().get("items",[]).is_empty():
 			picked = true
 		if not _expect(game.current_route=="result","settled "+id):
@@ -161,6 +169,7 @@ func _play() -> void:
 			game.leave_result()
 	_expect(phase_two,"boss enters phase two")
 	_expect(picked,"real pickup settled")
+	_expect(chapter_caches > 0, "launched chapter sessions arm and open rare-pack caches")
 	if not _save_and_reload("chapter completion"):
 		return
 	await _shot("stonechannel-town")
@@ -234,11 +243,17 @@ func _play_stonechannel_ranks(id: String) -> bool:
 		_expect(int(summary.get("hunt_rank", 0)) == rank, rank_label + " selected automatically")
 		_expect(_repeatable_completions(id) == rank, rank_label + " records one victory")
 		var matches := 0
-		for drop in summary.get("rewards", {}).get("equipment_drops", []):
+		var drops: Array = summary.get("rewards", {}).get("equipment_drops", [])
+		var affix_counts := []
+		for drop in drops:
+			affix_counts.append(drop.get("affixes", []).size())
 			for affix in drop.get("affixes", []):
 				if affix.get("family_id", "") == hunt.family:
 					matches += 1
 					break
+		print("LOOT ", rank_label, " drops=", drops.size(), " affixes=", affix_counts, " caches=", summary.get("hunt_caches", -1))
+		_expect(drops.size() == 3, "%s keeps exactly its three settlement items, got %d" % [rank_label, drops.size()])
+		_expect(int(summary.get("hunt_caches", -1)) == 0, rank_label + " opens no bonus caches")
 		_expect(matches >= rank, "%s needs %d targeted equipment drops, got %d" % [rank_label, rank, matches])
 	return true
 
@@ -276,6 +291,7 @@ func _play_repeatable(id: String, mode: String, seed_value: int) -> Dictionary:
 	_expect(sim.auto == (mode == "Auto"), "repeatable combat mode " + id)
 	room.set_process(false)
 	var warnings := 0
+	var hunt_caches := 0
 	for i in 30000:
 		if rank > 0 and i == 25:
 			var kind := "ironfall" if id == "stonechannel_ironfall" else "prism"
@@ -287,6 +303,9 @@ func _play_repeatable(id: String, mode: String, seed_value: int) -> Dictionary:
 				await _shot(id)
 				continue
 		room.step_tick({} if sim.auto else _manual(sim), false)
+		for drop in sim.drops:
+			if String(drop.slot_id).begins_with("cache_"):
+				hunt_caches += 1
 		if room.finished:
 			break
 	if rank > 0:
@@ -296,7 +315,8 @@ func _play_repeatable(id: String, mode: String, seed_value: int) -> Dictionary:
 	print("SIDE ", id, " ", sim.outcome, " ticks=", sim.tick, " hp=", sim.hp)
 	if not _expect(game.current_route == "result" and sim.outcome == "victory", "repeatable route " + id):
 		return {}
-	var summary: Dictionary = game.application_state.last_result
+	var summary: Dictionary = game.application_state.last_result.duplicate(true)
+	summary["hunt_caches"] = hunt_caches
 	_expect(summary.get("expedition", false) and summary.casts == sim.shots and summary.defeated == sim.defeated,
 		"repeatable expedition counters " + id)
 	game.leave_result()
@@ -310,6 +330,50 @@ func _key(code: Key, down: bool) -> void:
 	event.pressed = down
 	Input.parse_input_event(event)
 	Input.flush_buffered_events()
+
+func _check_techniques(config: Dictionary) -> void:
+	var runtime := Room.new()
+	var setup := config.duplicate(true)
+	setup.framework_context.ranger_level = 2
+	setup.presentation_enabled = false
+	if not _expect(runtime.start_session(setup).ok, "technique setup"):
+		runtime.free()
+		return
+	var sim := runtime.battle
+	var victim: Dictionary = sim.foes[0]
+	victim.next = 999
+	victim.x = sim.x + 80
+	victim.hp = 5000.0
+	var second := victim.duplicate(true)
+	second.id = 2
+	second.x = sim.x + 150
+	sim.foes.append(second)
+	sim.step({"volley":true,"frost":true})
+	_expect(sim.shots == 0 and sim.counters.volley == 0, "locked skill spent")
+	sim.ranger_level = 3
+	var key := InputEventKey.new()
+	key.physical_keycode = KEY_R
+	key.pressed = true
+	runtime._input(key)
+	runtime._process(1.0/30)
+	_expect(sim.shots == 1 and sim.hits == 2 and victim.hp == second.hp, "R must hit the whole group")
+	sim.step({"volley":true, "frost":true})
+	_expect(sim.shots == 1, "cooldown or unlock bypass")
+	sim.ranger_level = 5
+	victim.charge_end = sim.tick + 15
+	second.elite = true
+	key.physical_keycode = KEY_X
+	runtime._input(key)
+	runtime._process(1.0/30)
+	_expect(sim.shots == 2 and sim.hits == 4 and sim.counters.frost == 270, "X must hit nearby foes")
+	_expect(victim.charge_end == 0 and victim.get("frozen_until",0) == sim.tick+45 and not second.has("frozen_until"), "freeze must stop charges and spare elite movement")
+	sim.counters.volley = 0
+	victim.x = sim.x + 500
+	second.x = sim.x + 550
+	sim.step({"volley":true})
+	_expect(sim.shots == 2 and sim.counters.volley == 0, "invalid cast spent cooldown")
+	runtime.free()
+
 
 func _check_battle(config: Dictionary) -> void:
 	var sim := Room.Battle.new()

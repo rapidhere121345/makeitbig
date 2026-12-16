@@ -6,7 +6,7 @@ const MELEE := "melee_pursuer"
 const RAIDER := "charging_raider"
 const ARCHER := "fan_ranged"
 const ROUTES := ["snowbound_road", "river_crossing", "ruined_village", "quarry_pass"]
-const PACKS := 44
+const PACKS := 18
 const SHRINE_REACH := 86.0
 const CHARGE_COUNT := 3
 const MIGHT := 1.4
@@ -38,7 +38,7 @@ func begin_leg(sim) -> void:
 	var rooms: Array = sim.config.room_plan.rooms
 	if index == 0:
 		rng.seed = int(sim.config.seed) ^ String(sim.config.contract_id).hash()
-		total = PACKS + (4 if rooms.back().is_boss else 0)
+		total = PACKS + (2 if rooms.back().is_boss else 0)
 		_detours = ROUTES.duplicate()
 		for region in rooms:
 			_detours.erase(region.layout_id)
@@ -80,13 +80,13 @@ func _depart(sim) -> void:
 	traveling = true
 	_crossing_start = sim.x
 	_frontier = maxf(_frontier, sim.x)
-	next_x = _frontier + rng.randi_range(720, 1020)
+	next_x = _frontier + rng.randi_range(360, 500)
 	_frontier = next_x
 	var part := mini(_leg_layouts.size()-1, leg_cleared * _leg_layouts.size() / leg_size)
 	destination = _leg_layouts[part]
 	blend = 0.0
-	treasure = rare or rng.randf() < 0.09
-	shrine_x = sim.x + 224.0 if treasure or cleared % 4 == 0 or sim.boss_room else INF
+	treasure = rare or rng.randf() < 0.16
+	shrine_x = sim.x + 168.0 if treasure or cleared % 3 == 0 or sim.boss_room else INF
 
 
 func prepare_encounter(sim) -> void:
@@ -94,20 +94,24 @@ func prepare_encounter(sim) -> void:
 	layout = destination
 	blend = 0.0
 	encounter_tick = sim.tick
-	rare = not finale() and leg_cleared > 0 and (cleared % 7 == 5 or rng.randf() < 0.07)
+	rare = not finale() and leg_cleared > 0 and (cleared % 5 == 3 or rng.randf() < 0.10)
 	if finale():
 		return
 	var roster: Array = sim.room.enemy_ids
 	var kinds: Array = []
-	var count := rng.randi_range(1, 2) if cleared < 4 else rng.randi_range(2, 3)
+	# Fewer, denser packs: two foes to open, then three or four with a mixed
+	# front line. A rare pack trades a body for its elite leader.
+	var count := 2
+	if cleared >= 2:
+		count = 3 if cleared % 3 == 0 else rng.randi_range(3, 4)
 	if rare:
-		count = 2
+		count = 3
 	for i in count:
 		var kind: String = roster[rng.randi_range(0, roster.size()-1)]
 		if i > 0 and kind != MELEE and kind in kinds:
 			kind = MELEE
 		kinds.append(kind)
-	if cleared > 6 and cleared % 5 == 2:
+	if cleared > 2 and cleared % 3 == 1:
 		kinds[0] = RAIDER if rng.randi_range(0, 1) else ARCHER
 	sim.waves.append({"kinds": kinds, "delay": 0})
 
@@ -128,7 +132,7 @@ func cleared_pack(sim) -> bool:
 	leg_cleared += 1
 	charges = maxi(0, charges - 1)
 	if cleared < total:
-		sim.hp = minf(sim.maximum, sim.hp + ceilf(sim.maximum * 0.09))
+		sim.hp = minf(sim.maximum, sim.hp + ceilf(sim.maximum * 0.12))
 	if not boundary:
 		_depart(sim)
 	return boundary
@@ -136,7 +140,7 @@ func cleared_pack(sim) -> bool:
 
 func advance(sim, action: Dictionary) -> void:
 	if is_finite(shrine_x):
-		var take := bool(action.get("pickup", false))
+		var take: bool = bool(action.get("pickup", false)) and sim.pickup_in_reach().is_empty()
 		if near_shrine(sim.x) and (take or sim.auto or sim.smoke_driver):
 			var heal: bool = take if not (sim.auto or sim.smoke_driver) else sim.hp < sim.maximum * 0.76
 			_claim(sim, heal)

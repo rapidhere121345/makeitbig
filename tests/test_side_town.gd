@@ -123,13 +123,20 @@ func _run() -> void:
 	_tap(KEY_ESCAPE)
 	_expect(not town.information_details_expanded() and root.gui_get_focus_owner() == news, "Escape did not close News and restore focus")
 
+	var gate := town.find_child("WalkToGate", true, false) as Button
+	gate.pressed.emit()
+	_expect(town.wayfinding_report().id == "gate" and _destinations.back() == "training", "departure must walk first")
+	town._process(10.0)
+	_expect(town.get_nearby_feature_id() == "gate" and prompt.visible, "gate does not offer a departure")
+	_tap(KEY_E)
+	_expect(_destinations.back() == "contract", "gate did not open hunt selection")
 	town.set_hero_position(Vector2(Town.STREET_WIDTH, Town.FLOOR_Y))
 	_expect(is_equal_approx(float(town.wayfinding_report().camera_left), Town.STREET_WIDTH - Town.DESIGN_SIZE.x),
 		"the camera reveals beyond the street")
 	host.size = Vector2(1600, 900)
 	await process_frame
 	var bounds := Rect2(Vector2.ZERO, host.size)
-	for id in ["contract", "loadout", "forge", "training", "proxy"]:
+	for id in ["contract", "loadout", "forge", "training", "proxy", "gate"]:
 		var landmark := town.get_landmark(id)
 		_expect(not landmark.visible or bounds.encloses(landmark.get_global_rect()), "resized sign escaped the town canvas: " + id)
 	var previous := town.find_child("TownPreviousStop", true, false) as Button

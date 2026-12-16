@@ -7,6 +7,8 @@ const Ground := preload("res://src/presentation/grounding_effects.gd")
 const Shell := preload("res://src/presentation/shell_theme.gd")
 const Gear := preload("res://src/presentation/side_gear.gd")
 const Locale := preload("res://src/localization/game_locale.gd")
+const Fx := preload("res://src/presentation/side_combat_fx.gd")
+const Rules := preload("res://src/content/ranger_skill_rules.gd")
 const FLOOR_Y := 515
 const AMBER := Color("ffd58c")
 const RED := Color("ff7056")
@@ -92,10 +94,16 @@ func _draw() -> void:
 	elif battle.mobility!="":
 		pose = "dodge"
 		clock = 0.0 if battle.motion_left >= 3 else 0.08
+		# E Dash: long amber, unprotected streak. Shift Dodge: short teal shell.
+		var dashing: bool = battle.mobility == "dash"
+		var total := float(Rules.DASH_DURATION_TICKS if dashing else Rules.DODGE_DURATION_TICKS)
+		var progress := clampf(1.0-float(battle.motion_left)/maxf(total,float(battle.motion_left)),0.0,1.0)
+		if dashing:
+			Fx.dash(self,feet,battle.facing,progress)
 		# The trailing pose stays on the lane and never participates in targeting.
-		for i in [2,1]:
-			var tail := feet-Vector2(battle.facing*i*21,0)
-			Actors.draw(self,"ranger",tail,114,battle.facing,pose,clock,0.05,0.28/i)
+		for i in ([3,2,1] if dashing else [1]):
+			var tail := feet-Vector2(battle.facing*i*(30 if dashing else 16),0)
+			Actors.draw(self,"ranger",tail,114,battle.facing,pose,clock,0.05,0.24/i)
 	elif battle.draw_id!=0 or battle.tick-battle.last_shot_tick < 5:
 		pose = "quick" if close else "shoot"
 		var impact: int = battle.release_tick if battle.draw_id!=0 else battle.last_shot_tick
@@ -104,18 +112,33 @@ func _draw() -> void:
 		pose = "hurt"
 	Ground.draw_contact(self,feet-Vector2(0,4),Vector2(82,14),0.58)
 	Actors.draw(self,"ranger",feet,114,battle.facing,pose,clock,0.65 if battle.tick-battle.last_damage<3 else 0)
+	if battle.mobility == "dodge":
+		var spent := clampf(1.0-float(battle.motion_left)/Rules.DODGE_DURATION_TICKS,0.0,1.0)
+		Fx.dodge(self,feet,battle.facing,spent)
 	for drop in battle.drops:
 		Gear.draw_drop(self,drop,Vector2(screen_x(drop.position.x),FLOOR_Y),battle.tick)
 	for arrow in battle.arrows:
 		if arrow.start <= battle.tick:
 			var target: Dictionary = battle.by_id(arrow.target)
+			var age: int = battle.tick-arrow.start
 			var elevation := 63.0
 			if target.get("boss",false):
-				elevation += 110.0*smoothstep(0.0,6.0,float(battle.tick-arrow.start))
-			shaft(Vector2(screen_x(arrow.x),FLOOR_Y-roundf(elevation)),arrow.dir,arrow.count>1)
+				elevation += 110.0*smoothstep(0.0,6.0,float(age))
+			# Visual arc only: the shaft lands on the simulated impact height.
+			var slope := 0.0
+			if not target.is_empty():
+				var remaining := absf(screen_x(target.x)-screen_x(arrow.x))
+				var rise := smoothstep(0.0,4.0,float(age))
+				elevation += Fx.arc_lift(remaining)*rise
+				slope = (Fx.arc_lift(remaining+8)-Fx.arc_lift(remaining))/8.0*rise
+			Fx.arrow(self,Vector2(screen_x(arrow.x),FLOOR_Y-roundf(elevation)),arrow.dir,slope,arrow.get("crit",false),int(arrow.count),age)
+	# Particles first, then every label, so numbers are never painted over.
 	for fx in battle.effects:
 		if fx.kind != "death":
 			_effect(fx)
+	for fx in battle.effects:
+		if fx.kind != "death":
+			_effect_label(fx)
 
 # Read the same width, centre and warning clock as the ground stripes.
 # The hanging press and split crystal remain above the actor silhouettes.
@@ -206,6 +229,8 @@ func _fallen(fx: Dictionary) -> void:
 	var height := 285.0 if fx.boss else (139.0 if fx.elite else 101.0)
 	Ground.draw_contact(self,feet-Vector2(0,3),Vector2(height,height*0.1),0.5*opacity)
 	Actors.draw(self,fx.actor,feet,height,fx.facing,"dead",age/30.0,0.0,opacity)
+	if fx.boss:
+		Fx.boss_embers(self,feet,float(age)/fx.life,int(fx.start))
 
 func _enemy(foe: Dictionary, selected: bool, time: float) -> void:
 	var feet := Vector2(screen_x(foe.x),FLOOR_Y)
@@ -228,6 +253,7 @@ func _enemy(foe: Dictionary, selected: bool, time: float) -> void:
 		pose = "hurt"
 	var kind: String = "threshold_colossus_awakened" if foe.phase==2 else foe.kind
 	Ground.draw_contact(self,feet-Vector2(0,4),Vector2(h*0.83,h*0.14),0.58)
+	var frozen_until: int = int(foe.get("frozen_until",0))
 	Actors.draw(self,kind,feet,h,foe.dir,pose,clock,0.14 if foe.boss and foe.flash>battle.tick else (0.48 if foe.flash>battle.tick else 0))
 	# Reserve the full rearing height throughout the charge so the bar stays put.
 	var top := h*1.25 if foe.kind=="charging_raider" else h
@@ -236,6 +262,11 @@ func _enemy(foe: Dictionary, selected: bool, time: float) -> void:
 		var width := 110 if foe.elite else 80
 		draw_rect(Rect2(bar.x-width*0.5-2,bar.y-2,width+4,11),Color("111421"))
 		draw_rect(Rect2(bar.x-width*0.5,bar.y,width*foe.hp/foe.max,7),AMBER if foe.elite else RED)
+	if not foe.boss and frozen_until > battle.tick:
+		Fx.frozen(self,feet,h,clampf(float(frozen_until-battle.tick)/Rules.FREEZE_TICKS,0.0,1.0),int(foe.id))
+	if battle.marked == foe.id:
+		var mark_total := float(Rules.HUNTER_MARK_DURATION_TICKS)
+		Fx.mark(self,feet,h,clampf(float(battle.mark_end-battle.tick)/mark_total,0.0,1.0),time)
 	if selected and not foe.boss:
 		_pointer(bar-Vector2(0,14),MINT if battle.marked==foe.id else AMBER)
 	if battle.shielded(foe):
@@ -253,56 +284,57 @@ func _text(value: String, p: Vector2, color: Color) -> void:
 	draw_string_outline(font,start,value,HORIZONTAL_ALIGNMENT_CENTER,180,23,6,Color("181525"))
 	draw_string(font,start,value,HORIZONTAL_ALIGNMENT_CENTER,180,23,color)
 
-func _effect(fx: Dictionary) -> void:
-	var t: float = float(battle.tick-fx.start)/fx.life
+func _effect_point(fx: Dictionary) -> Vector2:
 	var p := Vector2(screen_x(fx.x),FLOOR_Y)
 	if battle.boss_room and fx.kind in ["hit","critical","phase"]:
 		p.y -= 151
-	if fx.kind in ["prism", "ironfall"]:
-		var prism: bool = fx.kind == "prism"
-		var tint := MINT if prism else AMBER
-		var height := 340.0 if prism else 90.0
-		draw_rect(Rect2(p.x-2*fx.radius,p.y-height,4*fx.radius,height), Color(tint,0.42*(1-t)))
-		for i in 7:
-			var center := p + Vector2((i-3)*fx.radius*0.6,0)
-			draw_line(center,center-Vector2(0,height*(1-t)),Color(tint,1-t),4)
-		return
-	if fx.kind=="strike":
-		draw_rect(Rect2(p.x-2*fx.radius,p.y-55*t,4*fx.radius,54*t+6),Color(RED,0.65*(1-t)))
-		for i in 7:
-			var base := p + Vector2((i-3)*fx.radius*0.58,4)
-			draw_line(base,base+Vector2(9,-105*t),Color(AMBER,1-t),5)
-		return
-	var tint := RED if fx.kind=="hurt" else (AMBER if fx.kind=="critical" else Color.WHITE)
-	var label: String = fx.label
-	if fx.kind in ["heal", "boost"]:
-		var boost: bool = fx.kind == "boost"
-		var location := p - Vector2(0, (186 if boost else 142) + 36 * t)
-		_text(label, location, Color(AMBER if boost else MINT, 1.0-t*t))
-		return
-	if fx.kind == "phase":
-		_text(Locale.text("Phase 2"),Vector2(clampf(p.x,95,1185),123),Color(AMBER,1.0-t*t))
-		return
-	if fx.kind == "block":
-		label = Locale.text("Blocked")
-	if label!="":
-		_text(label,Vector2(clampf(p.x,58,1222),p.y-(170 if battle.boss_room else 207)-42*t),Color(tint,1.0-t*t))
-	for i in 8:
-		var ray := Vector2.from_angle(i*TAU/8+fx.start)
-		var center: Vector2 = p-Vector2(0,63)+ray*(t*58)
-		draw_line(center,center+ray*(14-10*t),Color(tint,1.0-t),3)
+	return p
 
-func shaft(tip: Vector2, dir: int, split: bool) -> void:
-	# Keep the shaft behind the simulated tip. One set of fletching per flight.
-	var back := Vector2(-dir,0)
-	var tail := tip+back*42
-	var edge := MINT if split else AMBER
-	draw_line(tail,tip+back*4,Color("241729"),4)
-	draw_line(tail,tip+back*4,AMBER,2)
-	for side in [-1,1]:
-		var offset := Vector2(0,side*3)
-		draw_line(tail+back*3+offset,tail-back*7+offset,edge,2)
-		draw_line(tip+back*7+offset,tip+back*3,edge,2)
-	draw_line(tip+back*6,tip,Color("fffcdb"),2)
-	if split:
-		draw_line(tail+back*24,tail+back*4,Color(MINT,0.52),2)
+func _effect(fx: Dictionary) -> void:
+	var t: float = float(battle.tick-fx.start)/fx.life
+	var p := _effect_point(fx)
+	var seed := int(fx.start)*31+int(fx.x)
+	match fx.kind:
+		"prism", "ironfall":
+			Fx.hunt_impact(self,fx.kind,p,2*fx.radius,t,seed)
+		"strike":
+			draw_rect(Rect2(p.x-2*fx.radius,p.y-55*t,4*fx.radius,54*t+6),Color(RED,0.65*(1-t)))
+			for i in 7:
+				var base := p + Vector2((i-3)*fx.radius*0.58,4)
+				draw_line(base,base+Vector2(9,-105*t),Color(AMBER,1-t),5)
+		"phase":
+			Fx.phase(self,p,t)
+		"volley":
+			Fx.volley(self,Vector2(p.x,FLOOR_Y),2*fx.radius,t,seed)
+		"frost":
+			Fx.frost(self,Vector2(p.x,FLOOR_Y),2*fx.radius,t,seed)
+		"heal", "boost":
+			pass
+		_:
+			Fx.impact(self,fx.kind,p-Vector2(0,63),t,seed)
+
+func _effect_label(fx: Dictionary) -> void:
+	var t: float = float(battle.tick-fx.start)/fx.life
+	var p := _effect_point(fx)
+	var label: String = fx.get("label","")
+	match fx.kind:
+		"prism", "ironfall", "strike":
+			return
+		"heal", "boost":
+			var boost: bool = fx.kind == "boost"
+			var location := p - Vector2(0, (186 if boost else 142) + 36 * t)
+			_text(label, location, Color(AMBER if boost else MINT, 1.0-t*t))
+			return
+		"phase":
+			_text(Locale.text("Phase 2"),Vector2(clampf(p.x,95,1185),123),Color(AMBER,1.0-t*t))
+			return
+		"block":
+			label = Locale.text("Blocked")
+	if label == "":
+		return
+	if fx.kind == "hurt":
+		# Incoming and outgoing numbers need separate lanes at melee range.
+		_text(label,Vector2(clampf(p.x,58,1222),FLOOR_Y-147-31*t),Color(RED,1.0-t*t))
+		return
+	var tint := AMBER if fx.kind=="critical" else Color.WHITE
+	_text(label,Vector2(clampf(p.x,58,1222),p.y-(170 if battle.boss_room else 207)-42*t),Color(tint,1.0-t*t))

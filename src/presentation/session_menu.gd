@@ -13,6 +13,7 @@ signal language_requested(locale_code: String)
 signal menu_scale_requested(value: float)
 signal render_quality_requested(value: String)
 
+const Frame := preload("res://src/presentation/result/result_engraving.gd")
 const Locale = preload("res://src/localization/game_locale.gd")
 const RENDER_QUALITIES: Array[String] = ["balanced", "native", "fast"]
 const MENU_SCALES: Array[float] = [1.0, 1.15, 1.25]
@@ -68,7 +69,7 @@ func _ready() -> void:
 	_shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_shade.visible = false
 	_root.add_child(_shade)
-	_panel = PanelContainer.new()
+	_panel = Frame.folio()
 	_panel.name = "SessionMenuPanel"
 	_panel.visible = false
 	_root.add_child(_panel)

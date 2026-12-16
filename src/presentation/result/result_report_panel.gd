@@ -294,6 +294,9 @@ func apply_locale(result: Dictionary, contract: Dictionary) -> void:
 	var level_after := int(growth.get("level_after", 1))
 	var level := "Lv.%d → %d" % [level_before, level_after] if level_before < level_after else "Lv.%d" % level_after
 	_growth_label.text = String(TranslationServer.translate("XP +%d   %s" % [earned_xp, level]))
+	for rule: Dictionary in RangerSkillRules.TECHNIQUES.values():
+		if level_before < rule.level and level_after >= rule.level:
+			_growth_label.text += "   ✦ %s  [%s]" % [tr(rule.title), rule.key]
 	var talent_points := int(growth.get("talent_points_delta", 0))
 	if talent_points > 0:
 		_growth_label.text += String(TranslationServer.translate("   Talent Points +%d" % talent_points))

@@ -5,6 +5,7 @@ const RoomLootPlacementPortScript := preload("res://src/runtime/world/room_loot_
 const CoreResult := preload("res://src/core/result.gd")
 
 const LOOT_SOURCES := ["enemy_death", "wave_clear"]
+const CACHE_SLOT_PREFIX := "cache_"
 const ACTIVE_STATE := "available"
 const PICKED_STATE := "picked"
 const LEFT_STATE := "left_in_room"
@@ -258,6 +259,10 @@ func _select_slot(source: String, requested_slot: String) -> Dictionary:
 		if String(slot.get("source", "")) != source:
 			continue
 		if not requested_slot.is_empty() and String(slot.get("slot_id", "")) != requested_slot:
+			continue
+		# A bonus cache only spawns when asked for by name, so authored drops
+		# keep their own slot.
+		if requested_slot.is_empty() and String(slot.get("slot_id", "")).begins_with(CACHE_SLOT_PREFIX):
 			continue
 		if _spawned_slots.has(String(slot.get("slot_id", ""))):
 			continue

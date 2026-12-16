@@ -13,11 +13,95 @@ const GeneratorScript := preload("res://src/systems/equipment_drop_generator.gd"
 const PlacementPortScript := preload("res://src/runtime/world/room_loot_placement_port.gd")
 const CoreResult := preload("res://src/core/result.gd")
 
+## Rare expedition packs may leave this many bonus caches per room.
+const CACHE_PREFIX := "cache_"
+const CACHE_SLOTS := ["cache_rare_1", "cache_rare_2"]
+const CACHE_RADIUS := 24.0
+## Matches the side room's walk-past distance for an ignored drop.
+const CACHE_LEFT_BEHIND := 365.0
+
 var _authority: TargetCombatRoomLoot = null
+var _bonus_only := false
+var _left_caches := {}
+
+
+class CachePlacement extends PlacementPortScript:
+	func is_position_clear(position: Vector2, radius: float) -> bool:
+		return position.is_finite() and position.y == 0 and position.x >= radius
 
 
 func reset() -> void:
 	_authority = null
+	_bonus_only = false
+	_left_caches.clear()
+
+
+## Adds bonus cache slots for a side-view expedition room. Authored slots are
+## kept as they are; equipment tags come from the room and `quality` comes
+## from the run. Rooms without equipment tags (tutorial, tallies, boss) stay
+## unchanged. Call before anything has spawned.
+func arm_caches(room: Dictionary, root_seed: int, quality: int) -> Dictionary:
+	if _authority != null and not (_authority.snapshot().get("entities", []) as Array).is_empty():
+		return CoreResult.failure("loot_caches_after_spawn")
+	var tags: Array = []
+	for value in room.get("drop_tags", []):
+		if value is String and (String(value) in GeneratorScript.GENERAL_TAGS or GeneratorScript.SLOT_TAGS.has(value) or GeneratorScript.FAMILY_TAGS.has(value)):
+			tags.append(String(value))
+	if tags.is_empty() or String(room.get("boss_id", "")) != "":
+		return {"ok": true, "error": "", "enabled": enabled()}
+	tags.append(GeneratorScript.quality_tag(quality))
+	var authored: Array = (room.get("loot_slots", []) as Array).duplicate(true) if room.get("loot_slots", []) is Array else []
+	var slots := authored.duplicate(true)
+	for slot_id in CACHE_SLOTS:
+		slots.append({"slot_id": slot_id, "source": "enemy_death", "tags": tags.duplicate(), "pickup_radius": CACHE_RADIUS, "guaranteed": false})
+	var armed := room.duplicate(true)
+	armed["loot_slots"] = slots
+	var items := preload("res://src/content/early_item_registry.gd").new()
+	if not items.load_all().is_empty():
+		return CoreResult.failure("loot_item_registry_unavailable")
+	var previous := _authority
+	var configured := configure(armed, String(room.get("room_id", "")), root_seed, items, CachePlacement.new())
+	if not bool(configured.get("ok", false)):
+		_authority = previous
+		return configured
+	_bonus_only = authored.is_empty()
+	return configured
+
+
+## Available drops, authored before bonus caches, then by id. A cache the
+## Ranger has walked more than CACHE_LEFT_BEHIND past stays left for the rest
+## of the room, including after a later spawn or the room's end.
+func visible_drops(player_x: float) -> Array:
+	if _authority == null:
+		return []
+	var authored := []
+	var caches := []
+	for entity in _authority.snapshot().get("entities", []):
+		if not entity is Dictionary or String(entity.get("state", "")) != "available":
+			continue
+		var entity_id := String(entity.get("loot_entity_id", ""))
+		if not String(entity.get("slot_id", "")).begins_with(CACHE_PREFIX):
+			authored.append(entity)
+		elif _left_caches.has(entity_id):
+			continue
+		elif player_x - float((entity.get("position", Vector2.ZERO) as Vector2).x) > CACHE_LEFT_BEHIND:
+			_left_caches[entity_id] = true
+		else:
+			caches.append(entity)
+	return authored + caches
+
+
+## Spawns the next free bonus cache at a rare kill; false when none remain.
+func spawn_cache(tick: int, source_entity_id: int, position: Vector2) -> bool:
+	if _authority == null:
+		return false
+	var spawned := _authority.snapshot().get("spawned_slots", {}) as Dictionary
+	for slot_id in CACHE_SLOTS:
+		if spawned.has(slot_id):
+			continue
+		var result := spawn_for_source(tick, "enemy_death", source_entity_id, position, slot_id)
+		return bool(result.get("ok", false))
+	return false
 
 
 func configure(
@@ -61,7 +145,7 @@ func has_unsettled_entities() -> bool:
 	return not (_authority.snapshot().get("entities", []) as Array).is_empty()
 
 
-func spawn_for_source(tick: int, source: String, source_entity_id: int, position: Vector2) -> Dictionary:
+func spawn_for_source(tick: int, source: String, source_entity_id: int, position: Vector2, slot_id: String = "") -> Dictionary:
 	if _authority == null or not position.is_finite():
 		return CoreResult.failure("room_loot_disabled")
 	if source not in ["enemy_death", "wave_clear"]:
@@ -73,6 +157,7 @@ func spawn_for_source(tick: int, source: String, source_entity_id: int, position
 		"source": source,
 		"source_entity_key": source_key,
 		"position": position,
+		"slot_id": slot_id,
 	})
 	return result
 
@@ -105,7 +190,10 @@ func settle(outcome: String) -> Dictionary:
 	var settled: Dictionary = _authority.settle(outcome)
 	if not bool(settled.get("ok", false)):
 		return CoreResult.failure("loot_settlement_failed:%s" % String(settled.get("error", "invalid_receipt")))
-	return {"ok": true, "error": "", "enabled": true, "settlement": settled.duplicate(true)}
+	var receipt := settled.duplicate(true)
+	if _bonus_only:
+		receipt["bonus_only"] = true
+	return {"ok": true, "error": "", "enabled": true, "settlement": receipt}
 
 
 func settlement_snapshot() -> Dictionary:

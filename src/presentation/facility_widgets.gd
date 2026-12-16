@@ -37,7 +37,13 @@ static func make_row(node_name: String = "") -> HBoxContainer:
 static func heading_label(text: String) -> Label:
 	var label := body_label(text)
 	label.add_theme_font_size_override("font_size", 22)
-	label.add_theme_color_override("font_color", Color("dcc494"))
+	label.add_theme_color_override("font_color", Color("ffdc9e"))
+	# A single illuminated rule divides the workshop without boxing in each row.
+	label.draw.connect(func():
+		var y := label.size.y + 2
+		label.draw_line(Vector2(0,y),Vector2(label.size.x,y),Color("b5844c66"),1)
+		label.draw_line(Vector2(0,y),Vector2(minf(70,label.size.x),y),Color("efb968"),2)
+	)
 	return label
 
 

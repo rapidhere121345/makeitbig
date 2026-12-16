@@ -18,7 +18,7 @@ const TownInterface := preload("res://src/presentation/side_town/town_interface.
 const SideArt := preload("res://src/presentation/side_art.gd")
 
 const DESIGN_SIZE := Vector2(1280.0, 720.0)
-const STREET_WIDTH := 2250.0
+const STREET_WIDTH := 2560.0
 const FLOOR_Y := 535.0
 const WALK_SPEED := 310.0
 const START_X := 386.0
@@ -39,6 +39,7 @@ const STOPS := [
 	{"id": "training", "x": 1570.0},
 	{"id": "npc:iven", "x": 1755.0},
 	{"id": "proxy", "x": 1940.0},
+	{"id": "gate", "x": 2340.0},
 ]
 
 var _profile: Dictionary = {}
@@ -79,6 +80,7 @@ func _ready() -> void:
 	_ui.build(_canvas, STOPS)
 	_ui.stop_pressed.connect(_on_stop_pressed)
 	_ui.walk_pressed.connect(_walk_to_stop)
+	_ui.header_buttons.depart.pressed.connect(_on_stop_pressed.bind("gate"))
 	_ui.prompt_pressed.connect(_activate_prompt)
 	_ui.character_requested.connect(func(): character_requested.emit())
 	_ui.story_requested.connect(func(): story_requested.emit())
@@ -334,11 +336,14 @@ func _activate_stop(id: String) -> bool:
 	_destination_id = id
 	_focus_stop(id)
 	if id.begins_with("npc:"):
-		return _dialogue.open_conversation(_conversations[id])
+		var opened := _dialogue.open_conversation(_conversations[id])
+		if opened:
+			_ui.prompt.hide()
+		return opened
 	if _unlock_reasons.has(id):
 		_refresh_street()
 		return false
-	if id == "contract":
+	if id in ["contract","gate"]:
 		contract_requested.emit()
 	else:
 		feature_requested.emit(id)
@@ -391,6 +396,7 @@ func _set_news_open(open: bool) -> void:
 	if open:
 		_click_target = INF
 		_walking = false
+		_ui.prompt.hide()
 		_ui.news_close.grab_focus()
 	else:
 		_focus_stop("news")
@@ -478,12 +484,17 @@ func _refresh_street() -> void:
 
 
 func _refresh_prompt() -> void:
+	if _interactions_blocked():
+		_ui.prompt.hide()
+		return
 	if _can_select(_focus_id) and _focus_id != _nearby_id:
 		_ui.set_prompt(tr("Enter · Walk to %s") % tr(_stop_title(_focus_id)), true)
 	elif _nearby_id.is_empty():
 		_ui.set_prompt("", false)
 	elif _unlock_reasons.has(_nearby_id):
 		_ui.set_prompt("%s · %s" % [tr("Locked"), tr(String(_unlock_reasons[_nearby_id]))], false)
+	elif _nearby_id == "gate":
+		_ui.set_prompt(tr("E · Leave Hearthside"), true)
 	elif _nearby_id.begins_with("npc:"):
 		_ui.set_prompt(tr("E · Talk to %s") % tr(_stop_title(_nearby_id)), true)
 	else:
@@ -499,7 +510,11 @@ func _update_sign(id: String) -> void:
 	if id.is_empty():
 		return
 	var title := _stop_title(id)
-	var note := _objectives._nav_status_text(id) if _is_facility(id) else String(_conversations.get(id, {}).get("title", ""))
+	var note := String(_conversations.get(id, {}).get("title", ""))
+	if id == "gate":
+		note = "Leave town and choose a hunt"
+	elif _is_facility(id):
+		note = _objectives._nav_status_text(id)
 	_ui.set_sign(id, title, tr(title) + "\n" + tr(note) if not note.is_empty() else title, _can_select(id), id == _nearby_id or id == _focus_id, _unlock_reasons.has(id))
 
 
@@ -509,7 +524,7 @@ func _cycle_focus(backward: bool) -> void:
 		var id := String(stop.id)
 		if _can_select(id):
 			ordered.append(id)
-	ordered.append_array(["talents", "journal", "news", "settings"])
+	ordered.append_array(["depart", "talents", "journal", "news", "settings"])
 	var index := ordered.find(_focus_id)
 	if index < 0:
 		for i in ordered.size():
@@ -570,6 +585,8 @@ func _stop_near(x: float) -> String:
 			continue
 		var gap := absf(float(stop.x) - x)
 		var reach := FACILITY_REACH if _is_facility(id) else TALK_REACH
+		if id == "gate" and x > stop.x:
+			reach = STREET_WIDTH - stop.x
 		if gap <= reach and gap < distance:
 			closest = id
 			distance = gap
@@ -577,6 +594,8 @@ func _stop_near(x: float) -> String:
 
 
 func _stop_title(id: String) -> String:
+	if id == "gate":
+		return "East Gate"
 	if id.begins_with("npc:"):
 		return String(TownDialogue.NPC_NAMES.get(id.trim_prefix("npc:"), ""))
 	return _objectives._nav_title(id)

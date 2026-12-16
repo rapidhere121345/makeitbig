@@ -5,6 +5,7 @@ extends Control
 signal skill_one_requested
 signal skill_two_requested
 signal skill_three_requested
+signal technique_requested(key: String)
 signal dodge_requested
 signal return_requested
 
@@ -35,6 +36,7 @@ var ui_font: FontFile
 var _style: StyleScript = StyleScript.new(self)
 var _cells = SkillCellsScript.new(self, _style)
 var _interface = InterfaceScript.new(self, _style)
+var _hero_level: Label
 var _hero_health_label: Label
 var _hero_health_bar: ProgressBar
 var _hero_status_label: Label
@@ -117,6 +119,10 @@ func _init(side_view := false, drill := false) -> void:
 		for frame in [_hero_frame, _boss_frame, _utility_frame]:
 			frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_elite_mechanic_frame.add_theme_stylebox_override("panel", StyleScript.transparent_panel_style())
+		_hero_level = _style.named_label("RangerLevel")
+		_hero_level.add_theme_color_override("font_color", Color("f3cd90"))
+		_hero_level.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		StyleScript.place(_hero_health_label.get_parent(), _hero_level, Rect2(210, 3, 84, 26))
 		_hero_health_label.position = Vector2(80, 3)
 		_hero_health_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		_hero_health_bar.position = Vector2(80, 34)
@@ -197,6 +203,10 @@ func _present_hero(snapshot: Dictionary) -> float:
 	var player_health := clampf(float(snapshot.get("player_health", 0.0)), 0.0, float(snapshot.get("player_health_max", 100.0)))
 	var player_health_max := maxf(1.0, float(snapshot.get("player_health_max", 100.0)))
 	_hero_health_label.text = ("%s / %s" if compact else "HP  %s / %s") % [TextScript.plain_number(player_health), TextScript.plain_number(player_health_max)]
+	if compact:
+		_hero_level.visible = snapshot.has("ranger_level") and not practice
+		if _hero_level.visible:
+			_hero_level.text = tr("Lv.%d") % int(snapshot.ranger_level)
 	_hero_health_bar.max_value = player_health_max
 	_hero_health_bar.value = player_health
 	var key_status := String(snapshot.get("key_status", "Stable"))

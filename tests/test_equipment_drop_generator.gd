@@ -24,6 +24,7 @@ func _initialize() -> void:
 	_test_guaranteed_family(failures)
 	_test_unknown_and_empty_inputs(failures)
 	_test_instance_id_uniqueness(failures)
+	_test_quality_variety(failures)
 	_finish(failures)
 
 
@@ -91,6 +92,44 @@ func _test_instance_id_uniqueness(failures: Array[String]) -> void:
 			_expect(not ids.has(instance_id), "instance_id collision: %s" % instance_id, failures)
 			ids[instance_id] = true
 	_expect(ids.size() == 256, "seed/index matrix must produce 256 unique instance_ids", failures)
+
+
+func _test_quality_variety(failures: Array[String]) -> void:
+	_expect(GeneratorScript.quality_from_tags(["equipment_general"]) == 0 and GeneratorScript.quality_from_tags(["quality_2", "quality_9"]) == 3,
+		"quality tags must parse and clamp", failures)
+	var resolver: RefCounted = BuildResolverScript.new(registry)
+	var stats := {}
+	for quality in range(GeneratorScript.MAX_QUALITY + 1):
+		var tags := ["equipment_general"]
+		if quality > 0:
+			tags.append(GeneratorScript.quality_tag(quality))
+		var multi := 0
+		var tier_sum := 0
+		var bases := {}
+		for index in 120:
+			var item: Dictionary = generator.generate_drop(4242, "quality_room", index, tags)
+			_expect(registry.validate_item_instance(item).is_empty(), "quality %d drop must stay a legal ItemInstance" % quality, failures)
+			var affixes: Array = item.get("affixes", [])
+			_expect(affixes.size() >= 1 and affixes.size() <= 3, "drops keep one to three affixes so the forge can still inscribe", failures)
+			_expect(int(affixes[0].tier) >= GeneratorScript.TIER_FLOOR[quality], "quality %d must respect its primary tier floor" % quality, failures)
+			if affixes.size() > 1:
+				multi += 1
+			tier_sum += int(affixes[0].tier)
+			bases[String(item.base_item_id)] = true
+			if index < 8:
+				_expect(bool(resolver.resolve(_base_parameters(), {String(item.slot): item}, "piercing_arrow").get("ok", false)),
+					"multi-affix drops must resolve", failures)
+		stats[quality] = {"multi": multi, "tiers": tier_sum}
+		_expect(bases.size() == 8, "every base item must be reachable at quality %d" % quality, failures)
+	_expect(stats[0].multi == 0, "untagged quality 0 drops stay single-affix like earlier versions", failures)
+	_expect(stats[1].multi > 0 and stats[3].multi > stats[1].multi, "higher quality must roll more multi-affix drops", failures)
+	_expect(stats[3].tiers > stats[0].tiers, "higher quality must roll stronger primary tiers", failures)
+	# Quality never displaces a promised family from the primary affix.
+	var guaranteed: Dictionary = generator.generate_drop(7, "hunt_room", 0, ["equipment_general", "quality_3"], "piercing_continuation")
+	_expect(String(guaranteed.affixes[0].family_id) == "piercing_continuation", "guarantee family stays the primary affix", failures)
+	var plain: Dictionary = generator.generate_drop(7, "hunt_room", 0, ["equipment_general"])
+	var raised: Dictionary = generator.generate_drop(7, "hunt_room", 0, ["equipment_general", "quality_1"])
+	_expect(plain.instance_id != raised.instance_id, "quality must split item identity", failures)
 
 
 func _base_parameters() -> Dictionary:

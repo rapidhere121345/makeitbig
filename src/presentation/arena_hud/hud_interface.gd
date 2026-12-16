@@ -263,7 +263,7 @@ func build() -> void:
 	_hud._summary_panel.clip_contents = true
 	_hud._summary_panel.visible = false
 
-	# Four immediate actions share one low single row at the bottom center.
+	# Keep the action row centered as techniques unlock.
 	var action_card := _style.card("ActionBar", Vector2(-ACTION_BAR_WIDTH / 2, -ACTION_BAR_HEIGHT - 12), Vector2(ACTION_BAR_WIDTH / 2, -12), 0.5, 1.0, 0.5, 1.0)
 	action_card.add_theme_stylebox_override("panel", StyleScript.transparent_panel_style())
 	_hud._action_bar = action_card
@@ -279,12 +279,18 @@ func build() -> void:
 	StyleScript.place(action_layout, _hud._feedback_label, Rect2(0.0, 0.0, ACTION_BAR_CONTENT_WIDTH, 18.0))
 	var action_row := GridContainer.new()
 	action_row.name = "ActionRow"
-	action_row.columns = 4
+	action_row.columns = 6 if _hud.compact else 4
 	action_row.add_theme_constant_override("h_separation", 8)
 	action_row.add_theme_constant_override("v_separation", 0)
 	StyleScript.place(action_layout, action_row, Rect2(0.0, 0.0, ACTION_BAR_CONTENT_WIDTH, 100.0))
 	for slot in CellsScript.SKILL_SLOTS:
 		action_row.add_child(_hud._cells.build_cell(slot))
+	if _hud.compact:
+		for key in RangerSkillRules.TECHNIQUES:
+			var rule: Dictionary = RangerSkillRules.TECHNIQUES[key]
+			var button: Button = _hud._cells.build_cell({"node_name":key, "slot_id":key, "title":rule.title})
+			button.hide()
+			action_row.add_child(button)
 	## The one transient strip on the default screen: anchored bottom-left of the
 	## action dock, so an invalid-action hint is readable without ever covering
 	## the icons, the pause button, or the opening-room banner. The label sizes

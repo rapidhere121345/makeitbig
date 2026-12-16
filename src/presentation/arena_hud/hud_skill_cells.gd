@@ -1,6 +1,6 @@
 class_name ArenaHudSkillCells
 extends RefCounted
-## The four action cells of the combat HUD, extracted from ArenaHud. This
+## The action cells of the combat HUD, extracted from ArenaHud. This
 ## collaborator builds the icon/key/state/cooldown buttons, derives each cell's
 ## state, tone and tooltip from the authoritative snapshot, and re-emits presses
 ## through the HUD's own signals, so the HUD keeps its public signal contract.
@@ -12,6 +12,7 @@ const PlayerReadableBuildScript = preload("res://src/presentation/player_readabl
 const StyleScript = preload("res://src/presentation/arena_hud/hud_style.gd")
 const TextScript = preload("res://src/presentation/arena_hud/hud_text.gd")
 
+const Pixels := preload("res://src/presentation/hud_pixel_art.gd")
 const Glyph := preload("res://src/presentation/hud_glyph.gd")
 const Disc := preload("res://src/presentation/arena_hud/action_disc.gdshader")
 const ArtSets := preload("res://src/presentation/art/art_sets.gd")
@@ -117,7 +118,11 @@ func build_cell(slot: Dictionary) -> Button:
 	button.focus_mode = Control.FOCUS_NONE
 	button.custom_minimum_size = SKILL_CELL_MINIMUM
 	button.mouse_filter = Control.MOUSE_FILTER_STOP
-	button.pressed.connect(func() -> void: _request_for(node_name))
+	var technique: Dictionary = SkillRules.TECHNIQUES.get(node_name, {})
+	if technique.is_empty():
+		button.pressed.connect(func() -> void: _request_for(node_name))
+	else:
+		button.pressed.connect(func(): _hud.technique_requested.emit(node_name))
 	_cell_buttons[node_name] = button
 
 	var icon := TextureRect.new()
@@ -125,10 +130,10 @@ func build_cell(slot: Dictionary) -> Button:
 	icon.position = Vector2(19, 4)
 	icon.size = Vector2(SKILL_ICON_DISPLAY, SKILL_ICON_DISPLAY)
 	icon.custom_minimum_size = Vector2(SKILL_ICON_DISPLAY, SKILL_ICON_DISPLAY)
-	icon.texture = _illustration(SKILL_SLOTS.find(slot))
+	icon.texture = _illustration(SKILL_SLOTS.find(slot)) if technique.is_empty() else Pixels.texture(node_name)
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	icon.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	icon.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR if technique.is_empty() else CanvasItem.TEXTURE_FILTER_NEAREST
 	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	button.add_child(icon)
 	_cell_icons[node_name] = icon
@@ -152,7 +157,7 @@ func build_cell(slot: Dictionary) -> Button:
 	_cooldown_masks[node_name] = mask
 
 	var key_label := _style.named_label("PrimaryKey")
-	key_label.text = String(SLOT_PRIMARY_KEYS[node_name])
+	key_label.text = String(SLOT_PRIMARY_KEYS.get(node_name, technique.get("key", "")))
 	var key_width := 64.0 if key_label.text.length() > 1 else 32.0
 	key_label.position = Vector2(48 - key_width * 0.5, 46)
 	key_label.size = Vector2(key_width, 25)
@@ -240,6 +245,23 @@ func update(snapshot: Dictionary, is_auto: bool, battle_over: bool) -> void:
 		var count := 2 + int(mark_equipped) + int(dash_equipped)
 		_cell_buttons.Skill2Button.visible = mark_equipped
 		_cell_buttons.Skill3Button.visible = dash_equipped
+		for key in SkillRules.TECHNIQUES:
+			var rule: Dictionary = SkillRules.TECHNIQUES[key]
+			var unlocked: bool = int(snapshot.get("ranger_level", 1)) >= rule.level
+			_cell_buttons[key].visible = unlocked
+			if not unlocked:
+				continue
+			count += 1
+			var seconds := float(snapshot.get(key + "_ticks", 0)) / SkillRules.TICKS_PER_SECOND
+			var reachable := has_target and attack_target_in_range
+			if key == "frost":
+				reachable = float(snapshot.get("nearest_distance", INF)) <= float(rule.radius)
+			var tone := _tone_for(is_auto, battle_over, seconds > 0, reachable, true)
+			var title := tr(rule.title) + "  ·  " + String(rule.key)
+			var info := title + "\n" + tr(rule.tip)
+			if not reachable:
+				info += "\n" + tr("Out of Range" if has_target else "No Target")
+			_apply_cell(key, "", info, tone, tone != "ready", seconds)
 		row.size.x = count * (SKILL_CELL_MINIMUM.x + 8) - 8
 		row.position.x = (SKILL_SLOTS.size() - count) * (SKILL_CELL_MINIMUM.x + 8) / 2
 	var mark_in_range := bool(snapshot.get("mark_target_in_range", false))
@@ -336,6 +358,14 @@ func update(snapshot: Dictionary, is_auto: bool, battle_over: bool) -> void:
 
 
 func _skill_tooltip(skill_id: String, current_state: String, live_detail: String = "") -> String:
+	if _hud.compact:
+		var tip: String = {
+			"dash":"E  ·  Dash\nTravel farther. You can still take damage.",
+			"basic_dodge":"Shift  ·  Dodge\nEvade damage during a short roll.",
+			"hunter_mark":"Q  ·  Hunter's Mark\nDeal 25% more damage to the marked target.",
+			"piercing_arrow":"Space  ·  Piercing Arrow\nHold to shoot. Click a foe to focus fire.",
+		}[skill_id]
+		return tr(tip)
 	var detail := _player_readable.format_skill(_current_skill(skill_id))
 	if skill_id == "piercing_arrow":
 		detail += "\nCopper arrow on the field: current firing direction"
@@ -383,7 +413,7 @@ func _apply_cell(node_name: String, text: String, detail: String, tone: String, 
 	if _hud.compact:
 		var mask: TextureProgressBar = _cooldown_masks[node_name]
 		var disc := icon.material as ShaderMaterial
-		var rim := Color("f8cb79")
+		var rim := Color("84eaf0") if node_name in ["frost","DodgeButton"] else Color("f8cb79")
 		if tone == "active":
 			rim = Color("85fff3")
 		elif disabled or tone == "cooldown":
@@ -420,7 +450,7 @@ func _apply_cooldown_progress(node_name: String, cooldown_remaining: float, tone
 			if String(candidate["node_name"]) == node_name:
 				slot = candidate
 				break
-		var skill := _current_skill(String(slot.get("slot_id", "")))
+		var skill: Dictionary = SkillRules.TECHNIQUES[node_name] if SkillRules.TECHNIQUES.has(node_name) else _current_skill(String(slot.get("slot_id", "")))
 		var maximum := float(int(skill.get("cooldown_ticks", 0))) / float(maxi(1, _skill_registry.ticks_per_second))
 		progress.visible = seconds > 0.0 and maximum >= seconds
 		if seconds > 0.0 and maximum >= seconds:

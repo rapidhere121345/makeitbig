@@ -4,6 +4,7 @@ extends Control
 signal start_requested(config: Dictionary)
 signal cancel_requested
 
+const Frame := preload("res://src/presentation/result/result_engraving.gd")
 const ShellThemeScript = preload("res://src/presentation/shell_theme.gd")
 const EarlyCampaignRegistryScript = preload("res://src/content/early_campaign_registry.gd")
 const FacilityArtScript = preload("res://src/presentation/facility_art.gd")
@@ -172,7 +173,7 @@ func _build_ui() -> void:
 	_profile_label.add_theme_font_size_override("font_size", 18)
 	_profile_label.add_theme_color_override("font_color", ShellThemeScript.NEUTRAL)
 	title_header.add_child(_profile_label)
-	var subtitle := _field_label("Choose a road. Bring back new possibilities.")
+	var subtitle := _field_label("Choose a hunt and a combat mode before leaving town.")
 	subtitle.add_theme_font_size_override("font_size", 18)
 	subtitle.add_theme_color_override("font_color", ShellThemeScript.NEUTRAL)
 	page.add_child(subtitle)
@@ -200,11 +201,9 @@ func _build_ui() -> void:
 	board_heading.add_child(source_title)
 	_build_scroll = _workspace_scroll("ContractBuildScroll")
 	_build_scroll.size_flags_stretch_ratio = 2.0
-	var build_content := VBoxContainer.new()
+	var build_content := _workspace_card(_build_scroll, "LoadoutPanel")
 	build_content.name = "ContractBuildContent"
-	build_content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	build_content.add_theme_constant_override("separation", 4)
-	_build_scroll.add_child(build_content)
 	_contract_illustration = ShellThemeScript.illustration_panel("contract_road", 92)
 	_contract_illustration.name = "ContractRoadIllustration"
 	build_content.add_child(_contract_illustration)
@@ -371,10 +370,9 @@ func _workspace_scroll(node_name: String) -> ScrollContainer:
 
 
 func _workspace_card(scroll: ScrollContainer, node_name: String) -> VBoxContainer:
-	var panel := PanelContainer.new()
+	var panel := Frame.folio(node_name == "ContractPanel")
 	panel.name = node_name
 	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	panel.add_theme_stylebox_override("panel", ShellThemeScript.section_style())
 	scroll.add_child(panel)
 	var content := VBoxContainer.new()
 	content.add_theme_constant_override("separation", 8)
@@ -436,6 +434,9 @@ func _present_departure_build(build: Dictionary) -> void:
 		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_skill_row.add_child(cell)
 		var icon := _create_station_icon(_skill_icons.icon(skill_id))
+		if skill_id in ["dash","basic_dodge"]:
+			icon.mouse_filter = Control.MOUSE_FILTER_PASS
+			icon.tooltip_text = tr("Long dash · No protection" if skill_id == "dash" else "Short roll · Evades damage")
 		icon.custom_minimum_size = Vector2(64, 64)
 		icon.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		cell.add_child(icon)
@@ -472,6 +473,13 @@ func _create_station_icon(texture: Texture2D) -> TextureRect:
 func _apply_presentation() -> void:
 	var class_id := str(_profile.get("initial_class", "Not Created"))
 	_profile_label.text = "Current profile: %s" % ("Ranger" if class_id == "ranger" else class_id)
+	if _build_snapshot.get("expedition", false) and _profile.has("character"):
+		var level: int = CharacterProgression.snapshot(_profile.character).level
+		var available := PackedStringArray(["Ranger", "Lv.%d" % level])
+		for rule: Dictionary in RangerSkillRules.TECHNIQUES.values():
+			if level >= rule.level:
+				available.append("%s   %s" % [rule.key, rule.title])
+		_profile_label.text = "   ·   ".join(available)
 	var active_build := _active_build()
 	_present_departure_build(active_build)
 	if _details_dialog != null:
@@ -595,7 +603,7 @@ func _apply_selected_contract() -> void:
 	if requested_index >= 0:
 		_mode_picker.select(requested_index)
 	_auto_lock_label.visible = "Auto" in allowed_modes and not auto_unlocked
-	_objective_meta.text = tr("Expedition · 5–10 min") if _build_snapshot.get("expedition", false) else "%d stages" % maxi(1, int(node.get("room_count", 1)))
+	_objective_meta.text = tr("Expedition · 2–3 min") if _build_snapshot.get("expedition", false) else "%d stages" % maxi(1, int(node.get("room_count", 1)))
 	if node.has("experience_reward"):
 		_objective_meta.text += "  ·  Completion XP %d%s" % [int(node.get("experience_reward", 0)), " (including first clear)" if not bool(node.get("completed", false)) else ""]
 	_objective_label.text = _combat_objective(node).get_slice("\n", 1)
@@ -1078,6 +1086,11 @@ func _open_build_details() -> void:
 	var resolved := _resolved_build()
 	var build := _active_build()
 	_details_label.text = "%s\n\n%s\n\nGrowth Conclusion: %s\n\n%s" % [_components_summary(build, resolved), ContractBuildTextScript.parameter_line(resolved, _player_readable), _growth_conclusion(resolved), ContractBuildTextScript.core_skill_summary(build, resolved, _skill_registry, _player_readable)]
+	if _build_snapshot.get("expedition", false):
+		var lines := PackedStringArray([tr("Short roll · Evades damage"), tr("Long dash · No protection")])
+		for rule: Dictionary in RangerSkillRules.TECHNIQUES.values():
+			lines.append("%s   %s  [%s]   ·   %d s\n%s" % [tr("Lv.%d") % rule.level, tr(rule.title), rule.key, rule.cooldown_ticks / RangerSkillRules.TICKS_PER_SECOND, tr(rule.tip)])
+		_details_label.text = "\n".join(lines) + "\n\n" + _details_label.text
 	var available := get_viewport_rect().size
 	_details_dialog.popup_centered(Vector2i(minf(900, available.x - 80), minf(580, available.y - 80)))
 	_details_dialog.get_ok_button().grab_focus()

@@ -6,6 +6,7 @@ extends Control
 signal closed
 signal entry_read(entry_id: String)
 
+const Frame := preload("res://src/presentation/result/result_engraving.gd")
 const StoryProgressionScript = preload("res://src/systems/story_progression.gd")
 const ShellTheme = preload("res://src/presentation/shell_theme.gd")
 const TownDialogueScript = preload("res://src/presentation/town_dialogue.gd")
@@ -141,11 +142,10 @@ func _build() -> void:
 		tab.pressed.connect(_select_tab.bind(index))
 		_tab_row.add_child(tab)
 
-	var book_panel := PanelContainer.new()
+	var book_panel := Frame.folio(true)
 	book_panel.name = "StoryBook"
 	book_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	book_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	book_panel.add_theme_stylebox_override("panel", ShellTheme.panel_style("paper"))
 	workspace.add_child(book_panel)
 	var book_margin := MarginContainer.new()
 	for edge: String in ["left", "right", "top", "bottom"]:
@@ -207,7 +207,8 @@ func _rebuild(focus_target: String = "") -> void:
 		_body.remove_child(child)
 		child.queue_free()
 	var objective: Dictionary = _state.get("current_objective", {})
-	_objective_label.text = "Current Target: %s" % String(objective.get("text", "Complete the Starting Exercises"))
+	_objective_label.visible = _tab != 0
+	_objective_label.text = String(objective.get("text", "Complete the Starting Exercises"))
 	for index in range(TABS.size()):
 		var button := _tab_row.get_node("StoryTab_%s" % TABS[index]) as Button
 		button.set_pressed_no_signal(index == _tab)
@@ -266,18 +267,19 @@ func _render_objective() -> void:
 			_select_tab(index)
 		)
 		unread_row.add_child(unread)
-	column.add_child(_note_label("Read observations at any time; close this to return to looting."))
+
 	var campaign_node := String(objective.get("campaign_node", ""))
 	if campaign_node != "":
-		column.add_child(_reading_label("Visit the Contract Board in town and select the current main quest contract."))
+		column.add_child(_note_label("Choose a hunt at the East Gate or the Contract Board."))
 	var journals: Array = _state.get("journal_entries", [])
 	if not journals.is_empty():
 		var latest: Dictionary = journals[journals.size() - 1]
 		var pages: Array = latest.get("pages", [])
 		if not pages.is_empty():
 			column.add_child(_ink_rule())
+			column.add_child(_chapter_heading(String(latest.get("title", "Journal"))))
 			column.add_child(_reading_label(String(pages[0])))
-			column.add_child(_note_label("Review the full entry later in the Journal. Reading is not required for rewards."))
+
 
 
 func _render_conversations() -> void:
@@ -307,7 +309,7 @@ func _render_conversations() -> void:
 	for index in range(start, mini(start + LIST_PAGE_SIZE, conversations.size())):
 		var conversation: Dictionary = conversations[index]
 		var button := _entry_button("Conversation_%s" % String(conversation.id))
-		button.text = "%s · %s / %s" % ["Read" if bool(conversation.get("is_read", false)) else "Unread", String(conversation.get("npc_name", "")), String(conversation.get("title", ""))]
+		button.text = ("" if conversation.get("is_read", false) else "◆  ") + tr(String(conversation.npc_name)) + "  ·  " + tr(String(conversation.title))
 		button.tooltip_text = button.text
 		button.set_pressed_no_signal(String(conversation.id) == _conversation_id)
 		button.pressed.connect(func():
@@ -417,9 +419,9 @@ func _render_journal() -> void:
 		var entry: Dictionary = entries[index]
 		var button := _entry_button("JournalEntry_%s" % String(entry.id))
 		var read := bool(entry.get("is_read", false))
-		button.text = "%s · %s / %s" % ["Read" if read else "Unread", String(entry.get("entry_type", "Records")), String(entry.get("title", ""))]
+		button.text = ("" if read else "◆  ") + tr(String(entry.get("title", "")))
 		button.set_pressed_no_signal(String(entry.id) == _journal_id)
-		button.tooltip_text = "Read" if read else "Unread; confirm after reading the last page to record it."
+		button.tooltip_text = tr(String(entry.get("title", ""))) + "  ·  " + tr("Read" if read else "Unread")
 		button.pressed.connect(func():
 			_select_entry(entry, false)
 			_rebuild("reading")
@@ -637,6 +639,7 @@ func _note_label(text_value: String) -> Label:
 func _page_label(text_value: String, font_size: int, color: Color = ShellTheme.BONE) -> Label:
 	var label := Label.new()
 	label.text = text_value
+	label.add_theme_constant_override("line_spacing", 7 if font_size == BODY_FONT_SIZE else 4)
 	label.add_theme_font_size_override("font_size", font_size)
 	label.add_theme_color_override("font_color", color)
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART

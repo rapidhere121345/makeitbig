@@ -21,7 +21,7 @@ float pool(float x, float center, float radius) {
 void fragment() {
 	ivec2 sheet = textureSize(TEXTURE, 0);
 	bool scenery = sheet == ivec2(1672, 941);
-	bool stall = sheet == ivec2(1536, 1024);
+	bool stall = sheet == ivec2(1536, 1024) || sheet == ivec2(1254,1254);
 	bool giant = sheet == ivec2(2176,1760);
 	bool actor = giant || sheet == ivec2(1792,1440) || sheet == ivec2(256,128);
 	vec2 dx = dFdx(UV);
@@ -44,7 +44,7 @@ void fragment() {
 		float warm = 0.0;
 		float arcane = 0.0;
 		if (street_scroll >= 0.0) {
-			warm = max(max(pool(town_x,98.0,185.0),pool(town_x,2108.0,185.0)),
+			warm = max(max(pool(town_x,98.0,185.0),pool(town_x,2340.0,265.0)),
 				max(pool(town_x,1200.0,235.0),0.65*pool(town_x,450.0,160.0)));
 			arcane = pool(town_x,1940.0,155.0);
 		}
