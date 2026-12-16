@@ -1,41 +1,41 @@
-# Make It Big · Frost & Feathers
+# Make It Big · The First Breakthrough
 
-Rain arrows on a charging pack. Freeze the survivors. Bring your spoils back to the firelight of Hearthside.
+How many arrows can one shot become? Hunt for gear, test an idea and keep the road to Hearthside open.
 
-## Desktop downloads · v0.3.0
+## Desktop downloads · v0.4.0
 
 | Platform | Download | Installation |
 | --- | --- | --- |
-| Windows 64-bit | [Windows ZIP · 140.7 MB](https://github.com/rapidhere121345/makeitbig/releases/download/v0.3.0/make-it-big-windows-x86_64.zip) | Extract and run `make-it-big.exe`. |
-| macOS Universal | [Mac ZIP · 163.2 MB](https://github.com/rapidhere121345/makeitbig/releases/download/v0.3.0/make-it-big-macos-universal.zip) | Unzip and move Make It Big.app to Applications. |
-| Linux x86-64 | [Linux TAR.GZ · 131.0 MB](https://github.com/rapidhere121345/makeitbig/releases/download/v0.3.0/make-it-big-linux-x86_64.tar.gz) | Extract and run `./make-it-big.x86_64`. |
+| Windows 64-bit | [Windows ZIP · 140.7 MB](https://github.com/rapidhere121345/makeitbig/releases/download/v0.4.0/make-it-big-windows-x86_64.zip) | Extract and run `make-it-big.exe`. |
+| macOS Universal | [Mac ZIP · 163.2 MB](https://github.com/rapidhere121345/makeitbig/releases/download/v0.4.0/make-it-big-macos-universal.zip) | Unzip and move Make It Big.app to Applications. |
+| Linux x86-64 | [Linux TAR.GZ · 131.0 MB](https://github.com/rapidhere121345/makeitbig/releases/download/v0.4.0/make-it-big-linux-x86_64.tar.gz) | Extract and run `./make-it-big.x86_64`. |
 
-[Release notes](https://github.com/rapidhere121345/makeitbig/releases/download/v0.3.0/RELEASE_NOTES.md) · [SHA-256 checksums](https://github.com/rapidhere121345/makeitbig/releases/download/v0.3.0/SHA256SUMS) · [Previous stable release · v0.2.0](https://github.com/rapidhere121345/makeitbig/releases/tag/v0.2.0)
+[Release notes](https://github.com/rapidhere121345/makeitbig/releases/download/v0.4.0/RELEASE_NOTES.md) · [SHA-256 checksums](https://github.com/rapidhere121345/makeitbig/releases/download/v0.4.0/SHA256SUMS) · [Previous stable release · v0.3.0](https://github.com/rapidhere121345/makeitbig/releases/tag/v0.3.0)
 
 Press **F1** for English or Simplified Chinese. Windows and Linux builds are unsigned. The Mac app requires macOS 13+ on Apple Silicon or macOS 11+ on Intel. It uses an ad-hoc signature without Apple notarization.
 
 ## What’s new
 
-### Hearthside’s East Gate
+### Iven’s workbench
 
-Walk east and press E at the gate to choose a hunt. The Contract Board in the square still works, too.
+Run a Training Trial. Try different combinations of continuation, speed and lifetime without spending a thing.
 
-![The Ranger beneath the lanterns at Hearthside’s East Gate](ranger-gate.png)
+![Training estimates with three experimental changes selected](breakthrough-trial.png)
 
-### Shorter hunts, richer loot
+### Before you equip
 
-Fight through denser packs on runs designed for two to three minutes. Press F to claim bonus gear from rare enemies.
+Compare a drop with your current gear. A faster bow can fit more turns into the same flight.
 
-![The level 5 Ranger facing a pack on the purple road of Slate Quarry](ranger-dock.png)
+![An Ash Longbow changes the projected number of generations from 80 to 98](breakthrough-gear.png)
 
-### Volley · Level 3
+### A new record
 
-Press R to shower a target and nearby enemies with arrows. Volley recharges in six seconds.
+Groups can now grow beyond 128 arrows. Check which shots landed and where your chains stopped.
 
-![A volley of golden arrows falling on the Ironfall road](ranger-volley.png)
+![A battle report with a peak group of 24 arrows and 552 total arrow hits](breakthrough-report.png)
 
-### Frost Ring · Level 5
+### Coming home
 
-Press X to freeze ordinary foes for 1.5 seconds. Elites and bosses take damage but keep moving.
+Iven remembers the biggest group you landed. Open Town News after a hunt to read what he noticed.
 
-![Ice shards rising around the Ranger and a nearby enemy](ranger-frost.png)
+![Iven’s notes about the record in Hearthside Town News](breakthrough-news.png)
