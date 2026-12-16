@@ -46,6 +46,9 @@ func _run() -> void:
 	_boot()
 	await _play()
 	game.free()
+	if captures:
+		await process_frame
+		await process_frame
 	for reason in failures:
 		printerr("- ",reason)
 	print("PASS test_side_chapter.gd" if failures.is_empty() else "FAIL test_side_chapter.gd")
@@ -183,6 +186,10 @@ func _play() -> void:
 		return
 	_expect(best > 0 and game.application_state.last_result.get("arrow_record", 0) == best, "arrow record after reload")
 	await _shot("stonechannel-town")
+	game.open_facility("immortality")
+	_expect(not game.patrol.start("stonechannel_prism", 1, false), "no patrol before a first clear")
+	_expect(not game.confirm_everlife(), "the altar needs four proofs")
+	game.leave_facility()
 	if (await _play_repeatable("side_targeted_equipment", "Manual", 311)).is_empty():
 		return
 	if (await _play_repeatable("side_affix_and_law_tallies", "Auto", 52969)).is_empty():
@@ -213,6 +220,119 @@ func _play() -> void:
 	game.current_screen.request_abandon()
 	_expect(_repeatable_completions(hunt_id) == 3 and game.application_state.profile.inventory.equipment.size() == gear_before,
 		"abandoning a hunt must not advance it or grant gear")
+	if not _save_and_reload("before patrol"):
+		return
+	await _farther()
+
+
+func _farther() -> void:
+	game.open_facility("immortality")
+	await _shot("farther")
+	if captures:
+		Locale.select("zh_CN")
+		await _shot("farther-zh")
+		Locale.select("en")
+	if not _expect(game.patrol.start("stonechannel_prism", 3, false), "start patrol"):
+		return
+	game.leave_facility()
+	await _shot("patrol-town")
+	game.open_facility("training")
+	var initial: String = game.patrol.room.battle.build.build_fingerprint
+	_expect(game.application_state.run_training_trial().ok, "training while proxy runs")
+	_expect(game.application_state.select_ranger_build("critical").ok, "change loadout during patrol")
+	var changed: String = game.application_state.resolved_build_snapshot().build_fingerprint
+	_expect(changed != initial and game.patrol.room.battle.build.build_fingerprint == initial, "frozen build")
+	for i in 2200:
+		game.patrol.advance(0.25)
+		if game.patrol.cleared == 1 and game.patrol.active():
+			_expect(game.patrol.room.battle.build.build_fingerprint == changed, "next departure uses new build")
+		if not game.patrol.active():
+			break
+	print("PATROL ", game.patrol.snapshot())
+	_expect(game.current_route == "training" and game.patrol.cleared == 3 and game.patrol.items == 9 and not game.patrol.active(), "patrol settled three trips")
+	_expect(_repeatable_completions("stonechannel_prism") == 6, "tracked three real clears")
+	game.application_state.select_ranger_build("exponential")
+	game.leave_facility()
+	game.open_facility("immortality")
+	_expect(game.patrol.start("stonechannel_ironfall",0,false), "continuous hunt starts")
+	game.patrol.advance(0.25)
+	_expect(not game.start_proof("iron",true), "no simultaneous foreground fight")
+	game.patrol.stop()
+	_expect(_repeatable_completions("stonechannel_ironfall") == 3, "stop earns no clear")
+	if not _expect(game.start_proof("iron",false), "start manual proof"):
+		return
+	var attempt = game.current_screen
+	attempt.set_process(false)
+	for tick in 245:
+		attempt.step_tick(_manual(attempt.battle),false)
+	for tick in 1200:
+		if attempt.finished:
+			break
+		attempt.step_tick({},false)
+	_expect(attempt.battle.outcome == "defeat" and "iron1" in game.application_state.profile.immortality.proofs, "first interval banked after defeat")
+	if not _save_and_reload("partial proof"):
+		return
+	_expect("iron1" in game.application_state.profile.immortality.proofs and not game.patrol.active(), "partial record survived reboot without offline patrols")
+	game.open_facility("immortality")
+	if not _expect(game.patrol.start("stonechannel_prism",0,true), "hunt with a stop filter"):
+		return
+	game.refresh_patrol(true)
+	await _shot("patrol-active")
+	for i in 4500:
+		game.patrol.advance(0.25)
+		if not game.patrol.active():
+			break
+	_expect(not game.patrol.active() and game.patrol.reason == "Tier III+ continuation found!" and game.application_state.last_result.rewards.equipment_drops.any(game.Roads.is_find), "real high-tier continuation stops repeat")
+	if game.patrol.active():
+		game.patrol.stop()
+	for site in ["hush","blight","prism","iron"]:
+		if not _expect(game.start_proof(site, true), "start proof "+site):
+			return
+		var fight = game.current_screen
+		fight.set_process(false)
+		for tick in 8000:
+			fight.step_tick({}, captures and tick % 6 == 0)
+			if tick == 12:
+				await _shot("proof-"+site)
+			if fight.finished:
+				break
+		print("PROOF ", site, " ", fight.battle.outcome, " ",fight.battle.tick," ",fight.battle.hp," ",fight.battle.earned)
+		if not _expect(fight.finished and game.Roads.complete(game.application_state.profile.immortality.proofs,site), "real proof "+site):
+			return
+	await _shot("all-proofs")
+	var gear: Array = game.application_state.profile.inventory.equipment
+	var predicted := gear.duplicate(true)
+	_expect(not game.Roads.retire_health(predicted).is_empty(), "health rolls present before confirmation")
+	game.current_screen.find_child("ReviewEverlife", true, false).pressed.emit()
+	await _shot("altar")
+	if captures:
+		Locale.select("zh_CN")
+		await _shot("altar-zh")
+		Locale.select("en")
+	game.current_screen.find_child("ConfirmEverlife", true, false).pressed.emit()
+	if not _expect(game.application_state.profile.immortality.unlocked and not game.confirm_everlife(), "one permanent choice"):
+		return
+	_expect(game.application_state.profile.inventory.equipment == predicted, "same slot and tier after conversion")
+	await _shot("everlife")
+	if not _save_and_reload("permanent choice"):
+		return
+	game.open_facility("immortality")
+	if not _expect(game.start_proof("iron",false), "immortal proof replay"):
+		return
+	var replay = game.current_screen
+	replay.set_process(false)
+	for i in 900:
+		replay.step_tick({}, captures and i % 6 == 0)
+		if i == 160:
+			await _shot("immortal")
+	_expect(replay.battle.immortal and replay.battle.hp == replay.battle.maximum and replay.battle.last_damage > 600 and replay.battle.x != 410, "immune to death but still displaced")
+	replay.request_abandon()
+	_expect(game.patrol.start("stonechannel_ironfall", 1, false), "immortal patrol")
+	for i in 1000:
+		game.patrol.advance(0.25)
+		if not game.patrol.active():
+			break
+	_expect(game.patrol.items == 3 and game.Roads.retire_health(game.application_state.profile.inventory.equipment).is_empty(), "new health drops retired")
 
 
 func _check_stonechannel_lock() -> bool:

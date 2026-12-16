@@ -126,8 +126,10 @@ var capture: CaptureHarness = CaptureHarness.new(self)
 var auto_smoke: AutoSmokeHarness = AutoSmokeHarness.new(self)
 ## The F10 test console and the in-game session menu (src/game/root/).
 var test_console_host: TestConsoleHost = TestConsoleHost.new(self)
-## The contract lifecycle, the last contract and the deferred result route
-## (src/game/root/).
+const FartherScreen := preload("res://src/presentation/farther_screen.gd")
+const Roads := preload("res://src/systems/farther_along.gd")
+var patrol := preload("res://src/game/root/patrol.gd").new(self)
+## The contract lifecycle, the last contract and the deferred result route.
 var contract_flow: ContractFlow = ContractFlow.new(self)
 ## The facility action dispatcher and loadout telemetry (src/game/root/).
 var facility_actions: FacilityActions = FacilityActions.new(self)
@@ -216,17 +218,17 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_PREDELETE:
 		playtest_recorder.finish("object_freed")
 	elif what == NOTIFICATION_WM_WINDOW_FOCUS_OUT and not _test_session \
-			and current_route == SceneRouterScript.ROUTE_ARENA:
+			and (current_route == SceneRouterScript.ROUTE_ARENA or _current_screen is SideRoomScript):
 		test_console_host.open_session_menu()
 
 
-## Drives the deferred result screen. Nothing authoritative happens here: the
-## only work is asking the mounted screen whether its defeat clip is done and
-## enforcing this layer's own fallback bound.
+## Pause both the deferred result window and the open-client patrol clock.
 func _process(delta: float) -> void:
 	if test_console_host.is_session_menu_open():
 		return
 	contract_flow.advance_pending_route(delta)
+	if patrol.active():
+		patrol.advance(delta)
 
 
 func initialize(arguments: PackedStringArray = OS.get_cmdline_user_args()) -> void:
@@ -312,6 +314,8 @@ func complete_tutorial() -> Dictionary:
 func open_contract() -> Dictionary:
 	if current_route != SceneRouterScript.ROUTE_BASE:
 		return CoreResult.failure("wrong_route")
+	if patrol.active():
+		return open_facility("immortality")
 	status_message = ""
 	return transition(SceneRouterScript.ROUTE_CONTRACT)
 
@@ -338,6 +342,7 @@ func read_town_conversation(entry_id: String) -> Dictionary:
 	if bool(result.get("ok", false)):
 		persist("", SceneRouterScript.ROUTE_BASE)
 		_current_screen.present_adventure(application_state.character_snapshot(), application_state.story_snapshot())
+		refresh_patrol()
 	return result
 
 
@@ -491,6 +496,9 @@ func _on_route_changed(previous_route: String, route: String, payload: Dictionar
 
 
 func _render_route(route: String, payload: Dictionary = {}) -> void:
+	if route == "title":
+		patrol.stop()
+		patrol = preload("res://src/game/root/patrol.gd").new(self)
 	test_console_host.sync_route(route)
 	_retire_current_screen()
 	if route in [SceneRouterScript.ROUTE_TITLE, SceneRouterScript.ROUTE_TUTORIAL]:
@@ -547,6 +555,9 @@ func _render_route(route: String, payload: Dictionary = {}) -> void:
 			_mount_screen(screen)
 			screen.present(application_state.growth_snapshot())
 		SceneRouterScript.ROUTE_LOADOUT, SceneRouterScript.ROUTE_FORGE, SceneRouterScript.ROUTE_TRAINING, SceneRouterScript.ROUTE_PROXY, SceneRouterScript.ROUTE_IMMORTALITY, SceneRouterScript.ROUTE_RESEARCH:
+			if route == "immortality" and side_view and application_state.profile.progression.threshold_colossus_defeated:
+				_show_chapter()
+				return
 			var screen = FacilityScreenScript.new()
 			var back_destination := String(payload.get("return_route", SceneRouterScript.ROUTE_BASE))
 			_facility_return_route = back_destination
@@ -664,6 +675,7 @@ func present_base(message: String) -> void:
 		_current_screen.present(application_state.profile, application_state.last_result, message, route_snapshots.campaign_contract_snapshot())
 
 		_current_screen.present_adventure(application_state.character_snapshot(), application_state.story_snapshot())
+		refresh_patrol()
 
 
 ## Presents the contract board with the given message when it is the current screen.
@@ -795,3 +807,120 @@ class MainContractRoomCommitPort extends ContractRoomCommitPortScript:
 		if _owner == null:
 			return {"ok": false, "error": "contract_commit_owner_unavailable"}
 		return _owner.commit_room_victory_and_resolve_next_build(room_index, room_result)
+
+
+func _show_chapter(message := "") -> void:
+	_retire_current_screen()
+	test_console_host.sync_route("immortality")
+	_apply_presentation_policy("immortality")
+	var screen := FartherScreen.new()
+	_current_screen = screen
+	screen.back.connect(leave_facility)
+	screen.patrol_requested.connect(_send_patrol)
+	screen.stop_requested.connect(_stop_patrol)
+	screen.proof_requested.connect(start_proof)
+	screen.confirmed.connect(confirm_everlife)
+	_mount_screen(screen)
+	screen.present(application_state.profile, patrol.snapshot(), message)
+
+
+func refresh_patrol(settled := false) -> void:
+	if _current_screen is SideTownScript:
+		if settled:
+			present_base(status_message)
+		else:
+			_current_screen.show_patrol(patrol.snapshot())
+	elif _current_screen is FartherScreen:
+		if settled:
+			_current_screen.present(application_state.profile, patrol.snapshot(), "")
+		else:
+			_current_screen.update_status(patrol.snapshot())
+
+
+func _send_patrol(road: String, limit: int, seek: bool) -> void:
+	patrol.start(road, limit, seek)
+	refresh_patrol(true)
+
+
+func _stop_patrol() -> void:
+	patrol.stop()
+	refresh_patrol(true)
+
+
+func confirm_everlife() -> bool:
+	if not _current_screen is FartherScreen or patrol.active():
+		return false
+	var prior: Dictionary = application_state.persistent_payload("base")
+	if not application_state.accept_everlife():
+		return false
+	if persist("saved","base") != "saved":
+		application_state.restore_persistent_payload(prior)
+		_show_chapter("Save failed. Try again.")
+		return false
+	_show_chapter()
+	return true
+
+
+func start_proof(site: String, auto: bool) -> bool:
+	if not _current_screen is FartherScreen or patrol.active() or not Roads.SITES.has(site):
+		return false
+	var plan := contract_flow.plan_run({"contract_id":"threshold_colossus","mode":"Manual","seed":52969})
+	if not plan.ok:
+		return false
+	var setup: Dictionary = plan.config
+	if auto:
+		var proxy: Dictionary = application_state.resolved_proxy_build_snapshot()
+		if not application_state.is_auto_mode_unlocked() or not proxy.ok:
+			_show_chapter("Check your proxy and equipment.")
+			return false
+		setup.mode = "Auto"
+		setup.framework_context.resolved_proxy_build = proxy.resolved_proxy_build
+	var location: Array = Roads.SITES[site]
+	var room: Dictionary = setup.room_plan.rooms.back().duplicate(true)
+	setup.erase("room_plan")
+	setup.framework_context.proof_site = site
+	setup.room_count = 1
+	setup.room_index = 0
+	room.room_id = "proof_" + site
+	room.layout_id = location[2]
+	room.layout = location[2]
+	room.display_name = location[0]
+	room.hazard_ids = []
+	room.drop_tags = []
+	room.erase("loot_slots")
+	setup.room = room
+	_retire_current_screen()
+	test_console_host.sync_route("arena")
+	_apply_presentation_policy("arena")
+	var fight := SideRoomScript.new()
+	_current_screen = fight
+	_mount_screen(fight)
+	fight.proof_earned.connect(_record_proof)
+	fight.completed.connect(_proof_result.bind(site))
+	fight.abandoned.connect(_proof_result.bind(site))
+	if not fight.start_session(setup).ok:
+		_show_chapter("Check your proxy and equipment.")
+		return false
+	display_settings.apply_route_preferences()
+	return true
+
+
+func _record_proof(parts: Array) -> void:
+	if application_state.record_proof(parts):
+		status_message = persist("", "base")
+
+
+func _proof_result(result: Dictionary, site: String) -> void:
+	var note := "Progress kept. Return when you are ready."
+	if result.outcome == "victory":
+		note = "Guardian defeated. Retry the missing intervals."
+		if Roads.complete(application_state.profile.immortality.proofs,site):
+			note = {
+				"iron":"Oren  ·  The supports held. I wish I knew why the hammer keeps falling.",
+				"prism":"Taren  ·  The light still bends toward a receiver that disappeared years ago.",
+				"blight":"Mira  ·  Keep that cutting separate. We need to see what else grows with it.",
+				"hush":"Iven  ·  Show me the last step that worked. We can leave the rest blank.",
+			}[site]
+	if persist("", "base") != "":
+		note = "Save failed. Try again."
+	_show_chapter(note)

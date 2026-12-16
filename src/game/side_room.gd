@@ -1,6 +1,7 @@
 extends ArenaRunNode
 ## Composition boundary for horizontal combat and the opening drill.
 signal drill_completed
+signal proof_earned(parts: Array)
 const Battle := preload("res://src/game/side_battle.gd")
 const Field := preload("res://src/presentation/side_field.gd")
 const Hud := preload("res://src/presentation/arena_hud.gd")
@@ -191,7 +192,10 @@ func _process(delta: float) -> void:
 func step_tick(action: Dictionary = {}, repaint := true) -> void:
 	if finished:
 		return
+	var parts := battle.earned.size()
 	battle.step(action)
+	if battle.earned.size() > parts:
+		proof_earned.emit(battle.earned.duplicate())
 	if audio != null:
 		for sound in battle.sounds:
 			audio.handle_event(sound)
@@ -288,7 +292,14 @@ func _refresh() -> void:
 		var region := "Ironfall" if battle.config.contract_id == Battle.Hunts.IRON else "Prism Ford"
 		destination = Locale.text(region) + "  ·  " + "I".repeat(battle.hunt_rank)
 	var won := battle.outcome == "victory" and finished_route
+	if battle.site != "":
+		var left := maxi(0, Battle.Roads.DURATION - battle.tick)
+		var segment := mini(3, 1 + battle.tick / Battle.Roads.INTERVAL)
+		var phase := Locale.text("Beam hit") if battle.missed else Locale.text("Survive")
+		cue = Locale.text("Finish the guardian") if left == 0 else "%s  %d/3   ·   %.1f s" % [phase, segment, (1 + (left-1) % Battle.Roads.INTERVAL) / 30.0]
+		label = Battle.Roads.SITES[battle.site][1]
 	var snapshot := {
+		"immortal": battle.immortal, "guardian": label if battle.site != "" else "Threshold Colossus",
 		"ranger_level":battle.ranger_level, "volley_ticks":battle.counters.volley, "frost_ticks":battle.counters.frost,
 		"nearest_distance":battle.nearest_distance(),
 		"selected_mode":battle.config.mode, "battle_over":won or battle.outcome == "defeat", "battle_victory":won,

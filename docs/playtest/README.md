@@ -8,6 +8,7 @@ implementation. The records below are listed newest first in each section.
 
 ## Current side-view records
 
+- [Farther Along](FARTHER_ALONG_20261216.md) covers background patrols, four proof fights, Manual progression, the irreversible altar decision and bilingual review.
 - [The First Breakthrough](FIRST_BREAKTHROUGH_20261216.md) covers Training experiments, real arrow groups, saved records and bilingual screens.
 - [Ranger playability review](RANGER_PLAYABILITY_20261216.md) covers the shorter chapter pace, three-item rewards from all six Stonechannel ranks, the Ranger technique tests, the two-reviewer visual pass, the shortened English story, the shortened side-view replay reference, 242 passing checks, all three exports and the Linux checks of the Windows and macOS packages. Native Windows and macOS execution remains unverified.
 - [Stonechannel](STONECHANNEL_20261216.md) covers both Act II hunts, three ranks, save reload, the campaign digest and desktop content checks.

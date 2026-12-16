@@ -209,6 +209,8 @@ func _present_hero(snapshot: Dictionary) -> float:
 			_hero_level.text = tr("Lv.%d") % int(snapshot.ranger_level)
 	_hero_health_bar.max_value = player_health_max
 	_hero_health_bar.value = player_health
+	if snapshot.get("immortal", false):
+		_hero_health_label.text = tr("Immortal")
 	var key_status := String(snapshot.get("key_status", "Stable"))
 	var hero_ratio := player_health / player_health_max
 	_hero_status_label.text = "⚠ Critical" if hero_ratio <= 0.30 else key_status
@@ -258,7 +260,7 @@ func _present_room_heading(snapshot: Dictionary, has_boss: bool, objective_label
 	_encounter_heading.size.x = 342.0 if has_boss else 456.0
 	if compact:
 		_encounter_heading.visible = not practice
-		_encounter_heading.text = tr("Threshold Colossus" if has_boss else room_display_name)
+		_encounter_heading.text = tr(snapshot.get("guardian", "Threshold Colossus") if has_boss else room_display_name)
 		_encounter_heading.tooltip_text = _encounter_heading.text
 		StyleScript.fit_heading(_encounter_heading)
 		return
@@ -289,7 +291,7 @@ func _present_target_card(snapshot: Dictionary, has_boss: bool, objective_label:
 	var attack_target_maximum_health := maxf(0.0, float(snapshot.get("attack_target_maximum_health", 0.0)))
 	var has_live_attack_target := not attack_target_label.is_empty() and attack_target_maximum_health > 0.0 and attack_target_health > 0.0
 	var attack_target_in_range := bool(snapshot.get("attack_target_in_range", false))
-	_boss_name_label.text = "Threshold Colossus" if has_boss else "Current Target"
+	_boss_name_label.text = snapshot.get("guardian", "Threshold Colossus") if has_boss else "Current Target"
 	_boss_value_label.text = "%s / %s" % [String(snapshot.get("boss_remaining", "—")), String(snapshot.get("boss_maximum", "—"))] if has_boss else "Target %s · Alive %d" % [objective_label, int(snapshot.get("living_targets", 0))]
 	var ratio_known := bool(snapshot.get("boss_ratio_known", false))
 	_boss_health_bar.value = clampf(float(snapshot.get("boss_ratio", 0.0)), 0.0, 1.0) * 100.0 if ratio_known else 0.0

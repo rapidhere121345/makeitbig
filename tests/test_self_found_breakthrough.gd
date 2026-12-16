@@ -162,6 +162,22 @@ func _breakthrough(baseline: Dictionary) -> void:
 	_expect("threshold_colossus" in (game.application_state.profile.progression.completed_node_ids as Array), "the boss counts as completed")
 
 
+	# Manual players can earn every part before attempting Auto certification.
+	game.open_facility("immortality")
+	for site in ["iron", "prism", "blight", "hush"]:
+		if not _expect(game.start_proof(site, false), "manual proof " + site):
+			return
+		var fight = game.current_screen
+		fight.set_process(false)
+		for step in 5000:
+			fight.step_tick(_manual(fight.battle), false)
+			if fight.finished:
+				break
+		print("MANUAL PROOF ",site," ",fight.battle.outcome," ",fight.battle.hp," ",fight.battle.earned)
+		_expect(fight.finished and game.Roads.complete(game.application_state.profile.immortality.proofs,site), "manual proof earned " + site)
+	_expect(game.confirm_everlife() and game.application_state.profile.progression.auto_contract_wins == 0, "self-found Manual Everlife")
+
+
 func _colossus_with_starter() -> Dictionary:
 	_boot()
 	if not _fresh_save():

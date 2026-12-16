@@ -62,6 +62,38 @@ func cancel_contract() -> Dictionary:
 func launch_contract(config: Dictionary) -> Dictionary:
 	if _root.current_route != SceneRouterScript.ROUTE_CONTRACT:
 		return CoreResult.failure("wrong_route")
+	var plan := plan_run(config)
+	if not plan.ok:
+		return plan
+	var planned_config: Dictionary = plan.config
+	var resolved_build: Dictionary = planned_config.resolved_build
+	var resolved_proxy_build: Dictionary = planned_config.framework_context.resolved_proxy_build
+	var prepared: Dictionary = _root.application_state.prepare_contract(planned_config)
+	if not bool(prepared.get("ok", false)):
+		_root.present_contract(String(prepared.get("error", "contract_prepare_failed")))
+		return prepared
+	var begun: Dictionary = _root.application_state.begin_session()
+	if not bool(begun.get("ok", false)):
+		_root.present_contract(String(begun.get("error", "session_start_failed")))
+		return begun
+	if not _root.prototype_debug.force_family.is_empty():
+		_root.prototype_debug.force_family = ""
+	last_contract = (begun.get("session", {}) as Dictionary).duplicate(true)
+	_root.record_playtest("contract_started", {
+		"contract_id": String(last_contract.get("contract_id", "")),
+		"mode": String(last_contract.get("mode", "")),
+		"seed": int(last_contract.get("seed", 0)),
+		"room_count": int(last_contract.get("room_count", 0)),
+		"build_fingerprint": String(resolved_build.get("build_fingerprint", "")),
+		"proxy_build_fingerprint": String(resolved_proxy_build.get("semantic_fingerprint", "")),
+	})
+	_root.status_message = ""
+	return _root.transition(SceneRouterScript.ROUTE_ARENA, last_contract)
+
+
+## Build an isolated launch snapshot. A patrol can play this exact plan while
+## the live profile stays available to Training, the Forge and Loadout.
+func plan_run(config: Dictionary) -> Dictionary:
 	var active_snapshot: Dictionary = _root.application_state.active_build_snapshot()
 	var active_build: Dictionary = _root.route_snapshots.active_build_from_snapshot(active_snapshot)
 	var resolved_build: Dictionary = _root.application_state.resolved_build_snapshot()
@@ -118,33 +150,14 @@ func launch_contract(config: Dictionary) -> Dictionary:
 	var progression_value: Variant = profile.get("progression", {})
 	var progression: Dictionary = progression_value if progression_value is Dictionary else {}
 	planned_config["framework_context"] = {
+		"immortal": bool(profile.immortality.unlocked),
 		"ranger_level": CharacterProgression.snapshot(profile.get("character", {})).level,
 		"contract_wins": maxi(0, int(progression.get("contract_wins", 0))),
 		"active_build": active_build.duplicate(true),
 		"resolved_build": resolved_build.duplicate(true),
 		"resolved_proxy_build": resolved_proxy_build.duplicate(true),
 	}
-	var prepared: Dictionary = _root.application_state.prepare_contract(planned_config)
-	if not bool(prepared.get("ok", false)):
-		_root.present_contract(String(prepared.get("error", "contract_prepare_failed")))
-		return prepared
-	var begun: Dictionary = _root.application_state.begin_session()
-	if not bool(begun.get("ok", false)):
-		_root.present_contract(String(begun.get("error", "session_start_failed")))
-		return begun
-	if not _root.prototype_debug.force_family.is_empty():
-		_root.prototype_debug.force_family = ""
-	last_contract = (begun.get("session", {}) as Dictionary).duplicate(true)
-	_root.record_playtest("contract_started", {
-		"contract_id": String(last_contract.get("contract_id", "")),
-		"mode": String(last_contract.get("mode", "")),
-		"seed": int(last_contract.get("seed", 0)),
-		"room_count": int(last_contract.get("room_count", 0)),
-		"build_fingerprint": String(resolved_build.get("build_fingerprint", "")),
-		"proxy_build_fingerprint": String(resolved_proxy_build.get("semantic_fingerprint", "")),
-	})
-	_root.status_message = ""
-	return _root.transition(SceneRouterScript.ROUTE_ARENA, last_contract)
+	return {"ok": true, "config": planned_config}
 
 
 func finish_contract(result: Dictionary) -> Dictionary:

@@ -11,7 +11,10 @@ const MAX_TIER := 4
 var registry
 
 
-func _init(item_registry) -> void:
+var _immortal := false
+
+func _init(item_registry, immortal := false) -> void:
+	_immortal = immortal
 	registry = item_registry
 
 
@@ -170,6 +173,8 @@ func _legal_families(item: Dictionary, ignored_index: int) -> Array[String]:
 	for raw_family_id in registry.affix_families:
 		var family_id := String(raw_family_id)
 		var family: Dictionary = registry.affix_families[family_id]
+		if _immortal and family_id == "maximum_health":
+			continue
 		if String(item.slot) in (family.compatible_slots as Array) and not used.has(family_id):
 			legal.append(family_id)
 	legal.sort()

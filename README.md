@@ -4,9 +4,9 @@ Hearthside is losing heat. Take a Ranger onto the old road, bring back gear and 
 
 **Make It Big** is a dark-fantasy loot RPG about discovering how numbers grow. Fight, collect, experiment and take your own solution back into battle. The long-term goal is to build up to Graham’s number through ordinary skills and equipment, with a very human reason to come home.
 
-[Download the game](https://rapidhere121345.github.io/makeitbig/) · [Roadmap](docs/ROADMAP.md) · [How growth works](docs/SYSTEMS_DESIGN.md) · [Story with spoilers](docs/narrative/README.md)
+[Download the game](https://github.com/rapidhere121345/makeitbig/releases/latest) · [Roadmap](docs/ROADMAP.md) · [How growth works](docs/SYSTEMS_DESIGN.md) · [Story with spoilers](docs/narrative/README.md)
 
-**Playable in v0.4.0** — the Ranger’s first chapter, Hearthside, Training, forging, Manual and Auto combat, the Threshold Colossus and two ranked Stonechannel hunts. Other classes, permanent Immortality and higher-order growth are planned.
+**v0.5.0 · Farther Along** brings the Ranger into Chapter 2. Take the first road by hand. Once the Threshold Colossus falls, your proxy can hunt while you experiment in town. Four survival proofs let you choose permanent Immortality. Other classes and higher-order growth are still ahead.
 
 ## The First Breakthrough
 
@@ -19,7 +19,7 @@ Compare a real drop in **Loadout**, take it on the road, then open **Battle Repo
 To play the released source with Godot 4.7.2, run
 
 ```bash
-git clone --branch v0.4.0 https://github.com/rapidhere121345/makeitbig.git
+git clone --branch v0.5.0 https://github.com/rapidhere121345/makeitbig.git
 cd makeitbig
 godot --path .
 ```
@@ -47,7 +47,7 @@ restrictions.
 | Equipped skills | Q for Hunter's Mark and E for a long Dash. Only Dodge protects you during movement. |
 | Ranger techniques | R for Volley at level 3. X for Frost Ring at level 5. |
 | Collect | Approach a crystal and press F. Enter continues without any remaining drops. |
-| Hearthside | Click to walk, Tab to select a stop, Enter to approach and E to interact. C opens character and J opens the journal. |
+| Hearthside | Click to walk, Tab to select a stop, Enter to approach and E to interact. C opens character, J opens the journal and P opens Farther Along after the Colossus. |
 | Menus | Esc to go back or pause, F1 for settings and Tab for the combat report |
 
 The game opens in a side view. Walk, dodge and land a shot in the opening drill, then enter Hearthside. Talk to the five residents or visit the Contract Board, Loadout, Tempering Anvil, Training and Auto stations. Use the gate icon to walk to the East Gate and press E to leave town. The Contract Board offers the same hunt selection. Choose Manual or Auto when departing. The mode stays fixed for that contract.
@@ -67,6 +67,23 @@ Volley hits a group around your target every six seconds. Frost Ring hits nearby
 Rare pack leaders can drop bonus equipment on regular equipment routes. Two or three lights above a drop show its affix count. Later rewards favor higher tiers and combinations such as damage with critical chance. Stonechannel retains its three targeted reward rolls.
 
 For equipment drops, release Space and follow the loot arrow. Press F within reach to pick up the item. Going far enough east or pressing Enter leaves it behind. Auto collects available drops. Collected equipment goes to the backpack at settlement. Forge previews are free and confirming the forge spends Law Tokens.
+
+## Chapter 2 · Farther Along
+
+After your first Manual Colossus victory, press **P** in Hearthside. Existing side-view saves pick up here. You can take the four proofs in Manual immediately. Auto certification opens the two additional Stonechannel roads below.
+
+**Auto patrol.** Clear a repeatable road once, select it in Farther Along and send your proxy for one hunt, three hunts or continuous repeats. You can stop when a tier III or IV continuation roll drops. Gear and proxy changes apply on the next departure. The proxy uses real combat, keeps the finds and never equips or salvages them. Visit Training, Loadout or the forge while it runs. Stop the patrol to fight in person. A defeat, return to title or exit ends it. The game saves completed hunts. There are no offline rewards.
+
+**Four proofs.** Enter any site in Manual or Auto. The first diamond records the guardian kill. The other three each record an eight-second interval. Keep moving after a fast kill. Completed diamonds survive defeat, leaving and reload.
+
+| Site | What to do |
+| --- | --- |
+| Ironfall Galleries | Dodge the hammer or absorb its knockback. Watch for outward strikes. |
+| Prism Court | Stay clear of every blue beam during each interval. A missed interval can be retried. |
+| Blight Gardens | Defeat the keeper to stop the drain. Dodge the rot without recovery. |
+| Hushed Hall | Avoid pulses that interrupt your draw and erase your mark. |
+
+**Everlife Altar.** Review the conversion after all sixteen diamonds. Accepting is permanent. In side-view combat you can still be pushed or silenced, but health can never end a run. Maximum Health affixes become offensive rolls at the same tier on the same item, including future drops. The forge stops offering Maximum Health. No Law Tokens are spent.
 
 ## Act II · Stonechannel
 
@@ -118,7 +135,7 @@ and replay checks.
 
 ## GitHub Releases
 
-The [download page](https://rapidhere121345.github.io/makeitbig/) offers Windows, Linux and Universal macOS builds.
+The [download page](https://github.com/rapidhere121345/makeitbig/releases/latest) offers Windows, Linux and Universal macOS builds.
 [GitHub Releases](https://github.com/rapidhere121345/makeitbig/releases) lists the platform archives, `SHA256SUMS` and source metadata for each version.
 Pushing a new `vX.Y.Z` tag publishes after the CI gates pass; see the
 [release workflow](docs/RELEASE_WORKFLOW.md).

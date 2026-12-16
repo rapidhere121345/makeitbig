@@ -12,7 +12,9 @@ That moment of doubt is the reason to go hunting again. Players should be able t
 
 ## Where we are
 
-**v0.4.0 · The First Breakthrough** lets the Ranger test a theory at Iven’s workbench, compare drops and track landed groups in combat. Hearthside, forging, the Threshold Colossus, starter Auto and two ranked Stonechannel hunts are playable. The higher stages below are design goals.
+**v0.5.0 · Farther Along** asks players to learn the loop by hand in Chapter 1, then choose which parts to delegate in Chapter 2. Defeating the Colossus unlocks Auto. A proxy can repeat a cleared road while the player tests a theory at Iven’s workbench. After four proofs, permanent Immortality frees defensive rolls for experiments. The player still chooses the next question, keeps or salvages each find and decides what to equip.
+
+The playable build reaches the Everlife decision. Later acts, additional classes and higher mathematical operations remain design goals.
 
 ## Where we go
 
@@ -25,6 +27,6 @@ That moment of doubt is the reason to go hunting again. Players should be able t
 
 The internal test target is **10¹⁰⁰**. The full game ends with a real victory at **Graham’s number (g₆₄)**. A hint of TREE(3) beyond the tower leaves something unknown. The player can come home having finished the job.
 
-**The next priority is [the first breakthrough](STAGE_2.md).** Can a new player discover, test and improve a build without being handed the solution? That question takes priority over another class, a longer campaign or more equipment slots.
+**The next priority is [build discovery](STAGE_2.md).** Can a player find a second solution with the time the proxy gives back? Watch for a deliberate hunt choice, a prediction about the next build and a better result against the same target.
 
 [How growth works](SYSTEMS_DESIGN.md) · [The story and ending](narrative/README.md) · [What you can play today](../README.md)

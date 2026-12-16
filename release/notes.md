@@ -1,14 +1,15 @@
-## The First Breakthrough
+## Farther Along
 
-A quiver buys you a little more chance to continue. A pair of gloves buys you another turn before the arrows expire. Which one matters more? Iven has cleared a corner of his workbench so you can find out.
+Mira has always kept a dose of medicine aside for you. What would she put in that pouch if you never needed it again?
 
-- **Training** — Run a trial with your own gear. Try two extra percentage points of continuation, 10% more speed or 12% more lifetime in any combination. Experiments cost nothing and leave your equipment unchanged.
-- **Loadout** — Compare how a replacement changes the average number of arrows each hit produces and the number of turns they can make.
-- **Combat** — A group can now carry more than 128 arrows. They still share a deadline and need a target.
-- **Battle Report** — Open Details to see how many arrows landed, how far a chain went and what stopped it. Your largest landed group carries over between trips.
-- **Hearthside** — Read Iven’s field notes in Town News and follow the revised conversations in English or Simplified Chinese.
+Defeat the Threshold Colossus in Chapter 1, then press **P** in Hearthside. An existing save past the Colossus can start here.
 
-Continue your existing save. Earlier trips have no arrow records, so your first tracked hunt sets the baseline.
+- **Send your proxy hunting.** Choose a cleared side road for one run, three runs or continuous patrol. A stop option watches for tier III or better Piercing Arrow Continuation Chance. Keep the game open and work on your next build in town.
+- **Keep control of your gear.** Each hunt uses the build you had at departure. Changes take effect on the next run. You decide what to equip, forge or salvage. Completed runs save automatically. There are no offline gains.
+- **Earn four proofs.** Face knockback, prism beams, blight and silence in any order. Each guardian kill and each eight-second interval counts separately. Failed attempts keep the progress you earned. Manual players can finish all four without Auto certification.
+- **Choose Everlife.** Review the altar before committing. Permanent Immortality ends health deaths in side view. Maximum Health rolls convert on the same item at full tier, for free. A mistimed hit can still break your sequence.
+
+Available in English and Simplified Chinese.
 
 ## Installation
 
@@ -18,4 +19,4 @@ Continue your existing save. Earlier trips have no arrow records, so your first 
 
 The Windows and Linux builds are unsigned. The macOS app is ad-hoc signed without Apple notarization.
 
-[Previous stable release · Frost & Feathers v0.3.0](https://github.com/rapidhere121345/makeitbig/releases/tag/v0.3.0)
+[Previous stable release · The First Breakthrough v0.4.0](https://github.com/rapidhere121345/makeitbig/releases/tag/v0.4.0)

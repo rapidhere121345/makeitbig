@@ -56,6 +56,7 @@ var _ui := TownInterface.new()
 var _dialogue: TownDialogue
 var _canvas: Control
 var _ready_for_input := false
+var _patrol := {}
 
 var _hero_x := START_X
 var _camera_left := 0.0
@@ -82,6 +83,7 @@ func _ready() -> void:
 	_ui.stop_pressed.connect(_on_stop_pressed)
 	_ui.walk_pressed.connect(_walk_to_stop)
 	_ui.header_buttons.depart.pressed.connect(_on_stop_pressed.bind("gate"))
+	_ui.header_buttons.chapter.pressed.connect(func(): feature_requested.emit("immortality"))
 	_ui.prompt_pressed.connect(_activate_prompt)
 	_ui.character_requested.connect(func(): character_requested.emit())
 	_ui.story_requested.connect(func(): story_requested.emit())
@@ -147,6 +149,10 @@ func _input(event: InputEvent) -> void:
 		KEY_TAB:
 			get_viewport().set_input_as_handled()
 			_cycle_focus(event.shift_pressed)
+		KEY_P:
+			if _ui.header_buttons.chapter.visible:
+				get_viewport().set_input_as_handled()
+				feature_requested.emit("immortality")
 		KEY_C:
 			get_viewport().set_input_as_handled()
 			character_requested.emit()
@@ -189,7 +195,19 @@ func present_adventure(character: Dictionary, story: Dictionary) -> void:
 		_apply_presentation()
 
 
+func show_patrol(state: Dictionary) -> void:
+	_patrol = state
+	if not _ready_for_input:
+		return
+	var button: Button = _ui.header_buttons.chapter
+	button.visible = _profile.get("progression", {}).get("threshold_colossus_defeated",false)
+	button.text = tr("Auto  ·  %d/%d packs  [P]") % [state.packs, state.total] if state.active else tr("Farther Along  [P]")
+	button.tooltip_text = tr(state.reason) if state.reason != "" else tr("Auto patrol")
+
+
 func _apply_presentation() -> void:
+	if not _patrol.is_empty():
+		show_patrol(_patrol)
 	_unlock_reasons = _objectives._derive_unlock_reasons()
 	_conversations.clear()
 	for entry: Dictionary in _story_snapshot.get("available_conversations", []):

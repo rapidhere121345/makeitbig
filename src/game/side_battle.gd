@@ -97,6 +97,11 @@ var event_id := 0
 var loot_queued := false
 var bonus_time := false
 var hunt_rank := 0
+const Roads := preload("res://src/systems/farther_along.gd")
+var immortal := false
+var site := ""
+var earned: Array[String] = []
+var missed := false
 
 func start(data: Dictionary) -> Dictionary:
 	arrow_trace = EMPTY_ARROW_TRACE.duplicate()
@@ -104,6 +109,8 @@ func start(data: Dictionary) -> Dictionary:
 	room = config.get("room", {})
 	hunt_rank = int(config.get("room_plan", {}).get("hunt_rank", 0))
 	var context: Dictionary = config.get("framework_context", {})
+	immortal = context.get("immortal", false)
+	site = context.get("proof_site", "")
 	ranger_level = int(context.get("ranger_level", 1))
 	build = context.get("resolved_build", {})
 	if not Build.is_valid_resolved_build(build) or config.get("mode") not in ["Manual", "Auto"]:
@@ -196,6 +203,8 @@ func _spawn(kind: String, at: float, elite: bool) -> void:
 	var boss := kind == BOSS
 	var profile = null if boss else profiles.resolve(kind).value
 	var health: float = 54000.0 if boss else profile.resolved_health(elite)
+	if boss and site != "":
+		health = {"iron": 28000.0, "prism": 18000.0, "blight": 22000.0, "hush": 24000.0}[site]
 	if expedition != null and not boss:
 		health *= 1.0 + 0.32 * float(expedition.cleared) / expedition.total
 		if hunt_rank > 0:
@@ -241,18 +250,18 @@ func shielded(foe: Dictionary) -> bool:
 func _auto_intent() -> Dictionary:
 	var action := {}
 	var t := target()
-	if t.is_empty():
+	if t.is_empty() and site.is_empty():
 		if expedition != null and expedition.traveling and drops.is_empty():
 			action.move = 1.0
 		if not drops.is_empty():
 			action.move = signf(drops[0].position.x - x)
 			action.pickup = true
 		return action
-	var dx: float = t.x - x
+	var dx: float = t.get("x",x) - x
 	var dist := absf(dx)
 	if dist > stats.d * 0.88:
 		action.move = signf(dx)
-	elif dist < stats.d * band and x > EDGE+15 and x < right_edge-15:
+	elif not t.is_empty() and dist < stats.d * band and x > EDGE+15 and x < right_edge-15:
 		action.move = -signf(dx)
 	action.attack = true
 	action.mark = prioritise
@@ -328,7 +337,7 @@ func step(input: Dictionary) -> void:
 		_flight()
 		if (expedition == null or expedition.finale()) and room.objective_id == "hunt_elite" and "periodic_barrier" in room.elite_rule_ids and not foes.any(func(f): return f.elite):
 			foes.clear()
-		if foes.is_empty() and next_wave < 0:
+		if foes.is_empty() and next_wave < 0 and (site.is_empty() or tick > Roads.DURATION):
 			if waves.is_empty():
 				if expedition != null:
 					attacks.clear()
@@ -343,8 +352,14 @@ func step(input: Dictionary) -> void:
 		if outcome == "":
 			_enemies()
 			_threats()
-			if hp <= 0:
+			if hp <= 0 and not immortal:
 				_end("defeat")
+			elif site != "" and tick <= Roads.DURATION and tick % Roads.INTERVAL == 0:
+				if not missed:
+					earned.append(site + str(tick / Roads.INTERVAL))
+				missed = false
+				if site != "blight":
+					hp = minf(maximum, hp + maximum * 0.15)
 	_pickup(action.get("pickup",false))
 
 func _player(action: Dictionary) -> void:
@@ -561,6 +576,8 @@ func _flight() -> void:
 	arrows = keep
 
 func _kill(foe: Dictionary) -> void:
+	if foe.boss and site != "":
+		earned.append(site + "0")
 	defeated += 1
 	foes.erase(foe)
 	attacks = attacks.filter(func(a): return a.source != foe.id)
@@ -635,6 +652,8 @@ func _enemies() -> void:
 
 func _boss_attack(foe: Dictionary) -> void:
 	var kind: String = WINDUPS[foe.cycle % 3]
+	if site != "":
+		kind = {"iron":"slam","prism":"lane","blight":"sweep","hush":"lane"}[site]
 	var warning := Director.BOSS_WINDUP_TICKS - (5 if foe.phase == 2 else 0)
 	foe.action = kind
 	foe.cycle += 1
@@ -677,8 +696,41 @@ func _hunt_pattern() -> void:
 				_warn(0, "prism", x + lane * 138, 26, 68, 8)
 
 
+# The arena keeps firing even after a fast kill. At 8, 16 and 24 seconds
+# the player banks the current interval independently of the guardian.
+func _proof_pattern() -> void:
+	var phase := mini(2, (tick - 1) / Roads.INTERVAL)
+	var beat := (tick - 1) % Roads.INTERVAL
+	match site:
+		"iron":
+			if beat % 60 == 0:
+				_warn(0, "ironfall", x, 76 + phase * 10, 23, 15 + phase * 2)
+				if phase > 0:
+					for side in [-1,1]:
+						_warn(0,"ironfall",x + side * 89, 38 + 7 * phase, 39, 10)
+		"prism":
+			if beat % 60 == 0:
+				for lane in range(-1 - phase, 2 + phase):
+					_warn(0, "prism", x + lane * 112, 24, 26, 12)
+		"blight":
+			# Sustained rot lasts until the keeper falls. Faster kills
+			# leave a larger margin for the final intervals.
+			if beat % 30 == 0 and not foes.is_empty() and not immortal:
+				hp = maxf(0, hp - 4)
+				_effect(x, "hurt", 18, "-4")
+			if beat % 48 == 0:
+				_warn(0, "blight", x, 43 + phase * 6, 19, 11)
+		"hush":
+			if beat % 80 == 0:
+				_warn(0, "silence", x, 100 + phase * 22, 25, 12)
+				if phase == 2:
+					_warn(0, "silence", x, 120, 43, 6)
+
+
 func _threats() -> void:
-	if hunt_rank > 0:
+	if site != "":
+		_proof_pattern()
+	elif hunt_rank > 0:
 		_hunt_pattern()
 	elif tick % Director.HAZARD_CYCLE_TICKS == 22:
 		for hazard in room.hazard_ids:
@@ -696,18 +748,28 @@ func _threats() -> void:
 			continue
 		_effect(a.x, a.kind if a.kind in ["ironfall", "prism"] else "strike", 8, "", a.radius)
 		if absf(x - a.x) <= a.radius:
-			var before := hp
+			var before := last_damage
 			_hurt(a.damage, a.kind if source.is_empty() else source.kind)
-			if a.kind == "ironfall" and hp < before:
+			if site == "prism" and a.kind == "prism" and mobility != "dodge":
+				missed = true
+			if a.kind == "silence" and mobility != "dodge":
+				draw_id = 0
+				marked = 0
+				rhythm = 0
+				counters.attack = maxi(18, counters.attack)
+				pending.erase("attack")
+				_effect(x, "hurt", 22, "Silenced")
+			if a.kind == "ironfall" and last_damage != before:
 				x = clampf(x + (32 if x > a.x else -32), EDGE, right_edge)
 
 func _hurt(amount: float, source: String) -> void:
 	if mobility == "dodge" or tick-last_damage < 8:
 		return
-	hp = maxf(0,hp-amount)
+	if not immortal:
+		hp = maxf(0,hp-amount)
 	last_damage = tick
 	damage_source = source
-	_effect(x, "hurt", 18, "-%d" % roundi(amount))
+	_effect(x, "hurt", 18, "Immortal" if immortal else "-%d" % roundi(amount))
 	_sound("damage_applied", "ranger")
 
 func show_recovery(label: String, boost := false) -> void:

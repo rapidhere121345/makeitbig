@@ -72,6 +72,11 @@ func _draw() -> void:
 		draw_rect(r.grow(2), Color("100d1cec"))
 		draw_rect(r,Color("420d20cb"))
 		var accent := MINT if a.kind == "prism" else AMBER if hunt else RED
+		if a.kind in ["blight","silence"]:
+			accent = Color("a4ff7f") if a.kind == "blight" else Color("e2aaff")
+			for i in 11:
+				var point := Vector2(left + w * (i + 0.5) / 11, FLOOR_Y - 68 * fmod(pct + i * 0.38,1.0))
+				draw_rect(Rect2(point.round(),Vector2(4,8)), Color(accent,0.8))
 		draw_rect(Rect2(r.position,Vector2(w*pct,r.size.y)), Color("3961ab") if a.kind == "prism" else Color("e43a35cb"))
 		for j in range(0,int(w)-10,16):
 			draw_line(Vector2(left+j,r.end.y-1),Vector2(left+j+10,r.position.y+1),Color(accent,0.8),3)
@@ -254,7 +259,15 @@ func _enemy(foe: Dictionary, selected: bool, time: float) -> void:
 	var kind: String = "threshold_colossus_awakened" if foe.phase==2 else foe.kind
 	Ground.draw_contact(self,feet-Vector2(0,4),Vector2(h*0.83,h*0.14),0.58)
 	var frozen_until: int = int(foe.get("frozen_until",0))
-	Actors.draw(self,kind,feet,h,foe.dir,pose,clock,0.14 if foe.boss and foe.flash>battle.tick else (0.48 if foe.flash>battle.tick else 0))
+	var tint := Color.WHITE
+	if foe.boss and battle.site != "":
+		tint = {"iron":Color("ffb173"),"prism":Color("7ceaff"),"blight":Color("9bff6f"),"hush":Color("ce98ff")}[battle.site]
+		var center := feet - Vector2(0,h*0.74)
+		for i in 8:
+			var point := center + Vector2.from_angle(time * 0.42 + i * PI / 4.0) * (h * 0.47)
+			draw_rect(Rect2(point.round()-Vector2(5,5),Vector2(10,10)), Color(tint,0.4))
+			draw_rect(Rect2(point.round()-Vector2(2,2),Vector2(4,4)), tint)
+	Actors.draw(self,kind,feet,h,foe.dir,pose,clock,0.14 if foe.boss and foe.flash>battle.tick else (0.48 if foe.flash>battle.tick else 0),1.0,tint)
 	# Reserve the full rearing height throughout the charge so the bar stays put.
 	var top := h*1.25 if foe.kind=="charging_raider" else h
 	var bar := feet-Vector2(0,roundf(top)+20)
@@ -281,7 +294,7 @@ func _pointer(center: Vector2, color: Color) -> void:
 func _text(value: String, p: Vector2, color: Color) -> void:
 	var font := Shell.data_font()
 	var start := p.round()-Vector2(90,0)
-	draw_string_outline(font,start,value,HORIZONTAL_ALIGNMENT_CENTER,180,23,6,Color("181525"))
+	draw_string_outline(font,start,value,HORIZONTAL_ALIGNMENT_CENTER,180,23,6,Color(Color("181525"),color.a))
 	draw_string(font,start,value,HORIZONTAL_ALIGNMENT_CENTER,180,23,color)
 
 func _effect_point(fx: Dictionary) -> Vector2:
@@ -317,6 +330,8 @@ func _effect_label(fx: Dictionary) -> void:
 	var t: float = float(battle.tick-fx.start)/fx.life
 	var p := _effect_point(fx)
 	var label: String = fx.get("label","")
+	if label in ["Immortal","Silenced"]:
+		label = Locale.text(label)
 	match fx.kind:
 		"prism", "ironfall", "strike":
 			return
@@ -333,8 +348,9 @@ func _effect_label(fx: Dictionary) -> void:
 	if label == "":
 		return
 	if fx.kind == "hurt":
+		var ink := MINT if fx.get("label","") == "Immortal" else RED
 		# Incoming and outgoing numbers need separate lanes at melee range.
-		_text(label,Vector2(clampf(p.x,58,1222),FLOOR_Y-147-31*t),Color(RED,1.0-t*t))
+		_text(label,Vector2(clampf(p.x,58,1222),FLOOR_Y-147-31*t),Color(ink,maxf(0.48,1.0-t*t)))
 		return
 	var tint := AMBER if fx.kind=="critical" else Color.WHITE
 	_text(label,Vector2(clampf(p.x,58,1222),p.y-(170 if battle.boss_room else 207)-42*t),Color(tint,1.0-t*t))

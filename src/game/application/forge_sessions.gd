@@ -155,7 +155,7 @@ func reveal(state, limit: int = 8, expected_revision: int = -1) -> Dictionary:
 	_session_serial += 1
 	var session_id := "%s|%s|%d" % [target_id, operation, _session_serial]
 	session_id = session_id.sha256_text()
-	var revealed: Dictionary = LawForgeScript.new(registry).reveal(item, operation, 0, mini(limit, balance), session_id)
+	var revealed: Dictionary = LawForgeScript.new(registry, profile.immortality.unlocked).reveal(item, operation, 0, mini(limit, balance), session_id)
 	if not bool(revealed.get("ok", false)):
 		invalidate_session()
 		return revealed
@@ -201,7 +201,7 @@ func reveal_more(state, session_id: String, limit: int = 8) -> Dictionary:
 	if remaining <= 0:
 		_session["has_more"] = false
 		return {"ok": true, "session": session_view(profile)}
-	var revealed: Dictionary = LawForgeScript.new(registry).reveal(
+	var revealed: Dictionary = LawForgeScript.new(registry, profile.immortality.unlocked).reveal(
 		current, operation, offset, mini(limit, remaining), String(_session.session_id)
 	)
 	if not bool(revealed.get("ok", false)):
@@ -255,7 +255,7 @@ func prepare_commit(state, session_id: String) -> Dictionary:
 	var registry: Variant = ProfileRules.loaded_item_registry()
 	if registry == null:
 		return CoreResult.failure("content_unavailable")
-	var verified: Dictionary = LawForgeScript.new(registry).validate_candidate(
+	var verified: Dictionary = LawForgeScript.new(registry, profile.immortality.unlocked).validate_candidate(
 		current, String(_session.operation), selected, String(_session.session_id)
 	)
 	if not bool(verified.get("ok", false)):
@@ -369,7 +369,7 @@ func _set_context(profile: Dictionary, target_id: String, operation: String) -> 
 			blocked_reason = "affix_required"
 		elif operation == "rewrite":
 			var registry: Variant = ProfileRules.loaded_item_registry()
-			if registry == null or not bool(LawForgeScript.new(registry).validate_request(item, operation).get("ok", false)):
+			if registry == null or not bool(LawForgeScript.new(registry, profile.immortality.unlocked).validate_request(item, operation).get("ok", false)):
 				blocked_reason = "rewrite_not_legal"
 		elif operation == "refine":
 			var has_eligible_affix := false

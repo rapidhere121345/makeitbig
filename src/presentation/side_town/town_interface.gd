@@ -69,6 +69,10 @@ func _build_header(canvas: Control) -> void:
 	objective.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	objective.mouse_filter = Control.MOUSE_FILTER_PASS
 	identity.add_child(objective)
+	var chapter := _button("Farther Along  [P]", "FartherAlong")
+	chapter.visible = false
+	header_buttons.chapter = chapter
+	header.add_child(chapter)
 	for spec in [["depart", "Walk to the East Gate", "WalkToGate"], ["talents", "Talents C", "OpenCharacter"], ["journal", "Journal J", "OpenStory"], ["news", "News", "TownNews"], ["settings", "Settings F1", "StreetSettings"]]:
 		var button := Glyph.new("gate" if spec[0] == "depart" else spec[0], spec[2])
 		button.describe(spec[1])

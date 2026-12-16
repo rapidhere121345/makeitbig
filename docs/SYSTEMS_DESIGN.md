@@ -22,7 +22,7 @@ In the [Ranger model](../src/systems/piercing_arrow_model.gd), let *p* be the ch
 
 Even above the threshold, a single shot can end immediately. Descendants share the original expiry. Flight, turns and available targets limit how many generations actually happen. [Training presets](../content/ranger_presets.json) use 49%, 50% and **61%**. The 51% example illustrates the boundary.
 
-In v0.4.0, [side-view combat](../src/game/side_battle.gd) rolls arrows individually through 128. [Larger groups](../src/systems/arrow_group_sampler.gd) use a bounded binomial sampler with a normal approximation for common outcomes. A group still saturates at 2⁵³ − 1. This is an interim simulation limit. The full design needs symbolic evaluation.
+In v0.5.0, [side-view combat](../src/game/side_battle.gd) rolls arrows individually through 128. [Larger groups](../src/systems/arrow_group_sampler.gd) use a bounded binomial sampler with a normal approximation for common outcomes. A group still saturates at 2⁵³ − 1. This is an interim simulation limit. The full design needs symbolic evaluation.
 
 Iven’s workbench estimates what a change would do at full range. His field record counts the largest group that actually landed. Neither replaces the other.
 

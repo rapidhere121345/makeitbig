@@ -107,7 +107,7 @@ func resume_current_route() -> void:
 
 
 func _abandon_from_menu() -> void:
-	if _root.current_route == SceneRouterScript.ROUTE_ARENA and _root.current_screen is ArenaRunNode:
+	if _root.current_route in [SceneRouterScript.ROUTE_ARENA, SceneRouterScript.ROUTE_IMMORTALITY] and _root.current_screen is ArenaRunNode:
 		_root.current_screen.request_abandon()
 
 

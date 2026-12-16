@@ -147,6 +147,8 @@ static func is_valid_profile(candidate: Dictionary) -> bool:
 	var immortality: Variant = candidate.get("immortality", null)
 	if not (immortality is Dictionary) or typeof((immortality as Dictionary).get("unlocked", null)) != TYPE_BOOL or not ((immortality as Dictionary).get("proofs", null) is Array):
 		return false
+	if not preload("res://src/systems/farther_along.gd").valid(immortality):
+		return false
 	var progression: Variant = candidate.get("progression", null)
 	if not (progression is Dictionary) or not ProfileRules.is_non_negative_integer((progression as Dictionary).get("contract_wins", null)):
 		return false
@@ -171,6 +173,8 @@ static func is_valid_profile(candidate: Dictionary) -> bool:
 	for flag in ["threshold_colossus_defeated", "proxy_unlocked", "early_game_complete"]:
 		if typeof((progression as Dictionary).get(flag, null)) != TYPE_BOOL:
 			return false
+	if not immortality.proofs.is_empty() and not progression.threshold_colossus_defeated:
+		return false
 	if not ProfileRules.is_non_negative_integer((progression as Dictionary).get("auto_contract_wins", null)):
 		return false
 	if not CampaignProgress.is_valid_repeatable_completion_counts((progression as Dictionary).get("repeatable_completion_counts", null)):

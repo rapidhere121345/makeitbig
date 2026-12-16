@@ -106,7 +106,7 @@ static func region(frame: int, boss := false) -> Rect2:
 	return Rect2(Vector2(frame%columns,floori(float(frame)/columns))*cell,cell)
 
 static func draw(canvas: CanvasItem, kind: String, feet: Vector2, height: float, facing: int,
-		pose: String, seconds: float, flash := 0.0, opacity := 1.0) -> void:
+		pose: String, seconds: float, flash := 0.0, opacity := 1.0, tint := Color.WHITE) -> void:
 	var frame := frame_index(kind,pose,seconds)
 	if frame < 0:
 		return
@@ -121,4 +121,4 @@ static func draw(canvas: CanvasItem, kind: String, feet: Vector2, height: float,
 	if faces_right != (facing >= 0):
 		dest.size.x *= -1
 	var boost := 1.0+clampf(flash,0.0,1.0)*1.6
-	canvas.draw_texture_rect_region(GIANTS if boss else CAST,dest,src,Color(boost,boost,boost,opacity))
+	canvas.draw_texture_rect_region(GIANTS if boss else CAST,dest,src,tint*Color(boost,boost,boost,opacity))

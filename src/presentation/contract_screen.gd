@@ -635,6 +635,9 @@ func _present_hunt(node: Dictionary) -> void:
 	_risk_label.show()
 	_reward_label.text = tr("%d of 3 · Health gear" if iron else "%d of 3 · Piercing gear") % rank
 	_reward_label.tooltip_text = tr("Maximum Health" if iron else "Piercing Arrow Continuation Chance") + "\n" + tr("Guaranteed on victory. Each rank focuses one more drop.")
+	if iron and _profile.get("immortality", {}).get("unlocked", false):
+		_reward_label.text = tr("%d of 3 · Converted gear") % rank
+		_reward_label.tooltip_text = tr("Health rolls become offensive properties of the same tier.")
 	_first_reward_card.show()
 	_first_reward_label.text = "◆".repeat(medals) + "◇".repeat(Hunts.MAX_RANK - medals)
 	_first_reward_label.tooltip_text = tr("Clear each rank once. Rank III stays open for repeat hunts.")

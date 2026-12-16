@@ -241,6 +241,8 @@ func select_ranger_build(preset_id: String) -> Dictionary:
 	var selected := BuildResolution.fixture_state(fixture_id)
 	if selected.is_empty():
 		return CoreResult.failure("content_unavailable")
+	if _profile.immortality.unlocked:
+		Roads.retire_health(selected.equipment)
 	EquipmentOps.merge_equipment_inventory(_profile, selected.equipment)
 	_profile["active_build"] = selected.active_build
 	return active_build_snapshot()
@@ -433,6 +435,37 @@ func forge_abort_commit(commit_token: String) -> Dictionary:
 	return _forge.abort_commit(self, commit_token)
 
 
+const Roads := preload("res://src/systems/farther_along.gd")
+
+
+func record_proof(parts: Array) -> bool:
+	if not has_profile() or not _profile.progression.threshold_colossus_defeated:
+		return false
+	var updated: Dictionary = _profile.immortality.duplicate(true)
+	for part in parts:
+		if part not in updated.proofs:
+			updated.proofs.append(part)
+	if not Roads.valid(updated) or updated == _profile.immortality:
+		return false
+	_profile.immortality = updated
+	return true
+
+
+func accept_everlife() -> bool:
+	if not has_profile() or not _profile.progression.threshold_colossus_defeated or not _active_session.is_empty() or not _pending_contract.is_empty():
+		return false
+	if _profile.immortality.unlocked or not Roads.ready(_profile.immortality.proofs):
+		return false
+	var next := _profile.duplicate(true)
+	Roads.retire_health(next.inventory.equipment)
+	next.immortality.unlocked = true
+	if not ProfileCodec.is_valid_profile(next):
+		return false
+	_forge.clear()
+	_profile = next
+	return true
+
+
 func prepare_contract(config: Dictionary) -> Dictionary:
 	if not has_profile():
 		return CoreResult.failure("profile_required")
@@ -514,6 +547,8 @@ func commit_room_victory_and_resolve_next_build(room_index: int, room_result: Di
 	for item in candidates:
 		if not ProfileRules.owned_equipment(_profile, String(item.get("instance_id", ""))).is_empty():
 			continue
+		if next_profile.immortality.unlocked:
+			Roads.convert_health(item)
 		equipment.append(item.duplicate(true))
 		committed.append(item.duplicate(true))
 	var resolved := BuildResolution.resolve_with_inventory(
@@ -545,6 +580,9 @@ func complete_session(result: Dictionary) -> Dictionary:
 	var first_clear := String(_active_session.get("contract_id", "")) not in (_profile.progression.completed_node_ids as Array)
 	ResultProgression.apply_result_progression(_profile, _active_session, _last_result)
 	ResultProgression.record_story_result_evidence(_profile, _active_session, _last_result)
+	if _profile.immortality.unlocked:
+		Roads.retire_health(_profile.inventory.equipment)
+		Roads.retire_health(_last_result.rewards.equipment_drops)
 	var xp := 0
 	if String(_last_result.get("outcome", "")) in ["victory", "final_victory"]:
 		xp = CharacterProgressionScript.contract_experience(String(_active_session.get("contract_id", "")), first_clear)

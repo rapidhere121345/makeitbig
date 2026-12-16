@@ -4,9 +4,11 @@
 
 **Next playtest question** — If we take away the finished Ranger preset, can a player discover why their arrows stop, choose a hunt, change their build and beat a target that used to outlast them?
 
-## What v0.4.0 provides
+## What v0.5.0 provides
 
 The Ranger can test builds, forge equipment and fight the Threshold Colossus. Auto certification opens two three-rank Stonechannel hunts. Ironfall targets Maximum Health. Prism Ford targets Piercing Arrow Continuation Chance. Rank III guarantees that property on all three drops. Neither hunt awards a survival proof. See [current hunt rules](../README.md#act-ii--stonechannel).
+
+After the Colossus, **P** opens Farther Along. Send a proxy down any repeatable road cleared at least once. Each departure takes the current build. A patrol can stop on a high-tier continuation roll. Four independent proofs open the Everlife Altar, even for a player who never uses Auto. See the [playable rules](../README.md#chapter-2--farther-along).
 
 After a Training Trial, Iven’s workbench lets players combine changes in continuation, speed and lifetime. Loadout compares expected successors and turns. Battle Report records shots, hits, the deepest generation and reasons chains ended. Town News responds to the trip. The best landed group survives reloading. Calibration presets remain available.
 
@@ -23,7 +25,7 @@ After a Training Trial, Iven’s workbench lets players combine changes in conti
 
 Start with a fresh save. Watch what the player keeps, where they go next and whether they voluntarily retry a failed idea. Then repeat with a certified save. A player who succeeds immediately owes no failed attempts, Training visits or reading.
 
-## Continue into Farther Along
+## Farther Along playtest questions
 
 | Milestone | Evidence of progress |
 | --- | --- |
@@ -32,4 +34,4 @@ Start with a fresh save. Watch what the player keeps, where they go next and whe
 | Four proofs | Ironfall Galleries, Prism Court, Blight Gardens and Hushed Hall can be tackled in any order. Completed segments survive a failed attempt. |
 | Everlife | After four proofs, the player confirms permanent Immortality. Pure defense investment converts in full. Enemies can still disrupt a sequence. |
 
-Manual and Auto share combat rules. Choose one before departure. A proxy acts on information and abilities the player has earned. It can run while the client stays open. There are no offline gains. The full story must remain possible entirely in Manual, even though the current demo uses Auto certification.
+Manual and Auto share combat rules. Choose one before departure. A proxy acts on information and abilities the player has earned. It can run while the client stays open. There are no offline gains. The four proofs and Everlife are possible entirely in Manual. Auto certification still gates Stonechannel. Higher proxy components and the Foresight pool remain future work.
