@@ -18,6 +18,6 @@ unchanged original layout. The runtime layout and room collision scenes must
 agree on these positions. Moving an obstacle therefore moves its artwork too.
 No original source record or default placement is replaced.
 
-See [visual-quality acceptance](../../playtest/VISUAL_QUALITY_PASS_20261023.md)
+See [visual-quality acceptance](../../playtest/archive/VISUAL_QUALITY_PASS_20261023.md)
 for executed checks and remaining acceptance. Placement candidates are not
 accepted until their route and rendered checks pass.

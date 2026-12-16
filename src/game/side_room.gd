@@ -236,6 +236,7 @@ func _finish(abandon := false) -> void:
 	set_process(false)
 	set_process_input(false)
 	var result := battle.finish(abandon and not _last_leg())
+	result["arrow_trace"] = battle.arrow_trace.duplicate()
 	if result.outcome=="abandoned":
 		abandoned.emit(result)
 	else:

@@ -1,10 +1,18 @@
 # Make It Big runtime architecture
 
-Current architecture of the clean rebuild. Compatibility adapters are not
-carried: domain boundaries use typed records and fixed ports, and simulation
-code does not look up the SceneTree or a global gameplay singleton. A general
-ECS is unnecessary; typed stores plus stable spatial indexes provide the
-required data locality without erasing ownership.
+## Start with the active route
+
+[GameRoot](../../src/game/game_root.tscn) enables side view by default.
+[The router](../../src/game/game_root.gd) selects [Hearthside](../../src/presentation/side_town.gd)
+and [SideRoom](../../src/game/side_room.gd) for the drill and contracts.
+[Expedition](../../src/game/expedition.gd) controls pacing and encounters.
+[SideBattle](../../src/game/side_battle.gd) resolves combat, and
+[SideField](../../src/presentation/side_field.gd) draws the result.
+
+The shell and dependency rules below apply to both routes. The spatial room
+pipeline, terrain navigation, occlusion and modular town sections describe
+the retained `--classic` route. Use [side-view playtests](../playtest/README.md)
+for evidence about the default game.
 
 ## Layers
 
@@ -397,14 +405,14 @@ candidates and deduplicate by attack instance, logical target and damage
 group. Body and hands share health/phase; visual sort feet are independent
 from hurtboxes.
 
-## Town chain and bake pipeline
+## Classic town chain and bake pipeline
 
 Town uses `BaseHubScreen → TownController → TownRuntime/TownPresenter`. The
 controller mounts SceneRuntime and injects its clock and registry; the runtime
 owns fixed-tick movement, routes, travel and interaction state. TownPresenter
 consumes snapshots and shares SortRoot with native buildings and residents.
 
-The town is modular-only. `content/rooms/town/hearthside.tscn` is the gameplay
+The classic town is modular-only. `content/rooms/town/hearthside.tscn` is the gameplay
 and authoring source of truth. Its root, `town_scene_root.gd`, is a
 `TownSceneRoot` with `modular_environment_objects = true`: one opaque ground
 (`world_expansion_v01/town_ground.png`), opaque bridge decks, and whole

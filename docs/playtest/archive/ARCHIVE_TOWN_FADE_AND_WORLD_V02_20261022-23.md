@@ -10,9 +10,9 @@ texts remain in Git at `0711df8` under `docs/playtest/`; use
 `build/current/` evidence directories named below may no longer exist.
 
 Still-valid procedures extracted from these reports now live in
-[GRAPHICAL_VALIDATION.md](../GRAPHICAL_VALIDATION.md) (rendered-run evidence
+[GRAPHICAL_VALIDATION.md](../../GRAPHICAL_VALIDATION.md) (rendered-run evidence
 hygiene) and
-[generated-world-v02/README.md](../art-production/generated-world-v02/README.md)
+[generated-world-v02/README.md](../../art-production/generated-world-v02/README.md)
 (Godot import identity).
 
 ## Modular town foundation and calibration (2026-10-22)
@@ -119,7 +119,7 @@ hygiene) and
   note).
 - Superseded by: later gates and builds; see
   [Generated world v02](#generated_world_v02_acceptance_20261023) and the
-  current entries in [README.md](README.md).
+  current entries in [README.md](../README.md).
 
 ## Town round 2 (2026-10-23)
 

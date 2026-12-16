@@ -7,7 +7,7 @@ Status: actor integration, rendered acceptance and frozen full gate PASS. Local 
 The Ranger, all five town residents, three enemy families and the articulated
 Threshold Colossus now use original artwork matching the angled dark-fantasy
 scenery. Sources, generation briefs and hashes are retained in
-[the actor production record](../art-production/actor-redraw-20261024/README.md).
+[the actor production record](../../art-production/actor-redraw-20261024/README.md).
 No pixels were extracted from external games. Sixteen selected source images
 feed the deterministic compiler at `tools/art_pipeline/actors_v02/build.py`.
 The rejected first Mira draft remains retained and is not compiled.

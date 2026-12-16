@@ -1,26 +1,14 @@
-## Frost & Feathers
+## The First Breakthrough
 
-Two new Ranger techniques turn a crowded road into an opportunity. Your current Ranger learns both from experience, so you can continue an existing save. Neither technique takes up an equipment slot.
+A quiver buys you a little more chance to continue. A pair of gloves buys you another turn before the arrows expire. Which one matters more? Iven has cleared a corner of his workbench so you can find out.
 
-- **Level 3 · Volley (R)** rains arrows on your target and the enemies around it. It recharges in 6 seconds.
-- **Level 5 · Frost Ring (X)** interrupts charging enemies and freezes ordinary foes nearby for 1.5 seconds. Elites and bosses take damage but keep moving. It recharges in 9 seconds.
+- **Training** — Run a trial with your own gear. Try two extra percentage points of continuation, 10% more speed or 12% more lifetime in any combination. Experiments cost nothing and leave your equipment unchanged.
+- **Loadout** — Compare how a replacement changes the average number of arrows each hit produces and the number of turns they can make.
+- **Combat** — A group can now carry more than 128 arrows. They still share a deadline and need a target.
+- **Battle Report** — Open Details to see how many arrows landed, how far a chain went and what stopped it. Your largest landed group carries over between trips.
+- **Hearthside** — Read Iven’s field notes in Town News and follow the revised conversations in English or Simplified Chinese.
 
-Both techniques work in Manual and Auto. Check your next unlock on the Ranger progression screen.
-
-## More enemies on a shorter road
-
-Regular expeditions now have 18 packs with shorter stretches between them. Expect more mixed groups of raiders, archers and pursuers. The first five Manual contracts took about two and a half minutes each in scripted runs. Your time will depend on your build and how often you stop for loot.
-
-Rare pack leaders can leave bonus equipment on the road. Press **F** to collect it before you move on. Two blue lights or three gold lights above an item show how many affixes it carries. Later drops can pair complementary bonuses and still leave room for an inscription.
-
-Ironfall and Prism Ford still award exactly three pieces of gear per victory. Complete Auto certification to open these Stonechannel hunts.
-
-## Finding your way
-
-- Leave Hearthside through the new East Gate. Press **E** at the gate to choose a contract, or use the Contract Board in the square.
-- In battle, use **Shift** to dodge through danger. The teal roll briefly protects you. **E** is a longer amber dash that leaves you vulnerable.
-- Look for new arrow trails, critical hits and boss effects. Incoming damage now appears below your own hits.
-- Read shorter journal entries and conversations in English or Simplified Chinese. Press **F1** to change languages.
+Continue your existing save. Earlier trips have no arrow records, so your first tracked hunt sets the baseline.
 
 ## Installation
 
@@ -30,4 +18,4 @@ Ironfall and Prism Ford still award exactly three pieces of gear per victory. Co
 
 The Windows and Linux builds are unsigned. The macOS app is ad-hoc signed without Apple notarization.
 
-[Previous stable release · Stonechannel v0.2.0](https://github.com/rapidhere121345/makeitbig/releases/tag/v0.2.0)
+[Previous stable release · Frost & Feathers v0.3.0](https://github.com/rapidhere121345/makeitbig/releases/tag/v0.3.0)

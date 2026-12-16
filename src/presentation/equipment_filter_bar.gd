@@ -207,7 +207,7 @@ func _update_summary() -> void:
 	_toggle.text = "Filter" if parts.is_empty() else "Filters · %d" % parts.size()
 	_reset.disabled = parts.is_empty() and _query.sort == "name"
 	var filters := "; ".join(parts)
-	_summary.text = "%d / %d candidates" % [_match_count, _total_count] + (" · " + filters if not filters.is_empty() else " · No replacement candidates for this slot." if _total_count == 0 else "")
+	_summary.text = tr("%d / %d replacements") % [_match_count, _total_count] + (" · " + filters if not filters.is_empty() else " · No replacement candidates for this slot." if _total_count == 0 else "")
 	_summary.tooltip_text = _summary.text + "; sort: " + String(SORTS.get(_query.sort, "By Name")).trim_prefix("By ")
 	_toggle.tooltip_text = _summary.tooltip_text
 

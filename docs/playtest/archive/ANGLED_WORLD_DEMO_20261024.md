@@ -11,7 +11,7 @@ The Last Spell informed the visual direction; no assets were extracted from it a
 no exact Diablo III camera elevation is claimed.
 
 New sources, exact prompts and SHA256 provenance are retained in
-[the perspective recipe](../art-production/generated-world-v02/perspective-20261024/DIRECTION.md)
+[the perspective recipe](../../art-production/generated-world-v02/perspective-20261024/DIRECTION.md)
 and its `PROVENANCE.json`. The deterministic pack reproduces all 19 entries;
 31 packer tests pass. Earlier bright/coarse drafts and failed runs remain retained.
 

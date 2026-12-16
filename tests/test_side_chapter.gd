@@ -160,6 +160,14 @@ func _play() -> void:
 			picked = true
 		if not _expect(game.current_route=="result","settled "+id):
 			return
+		var settled: Dictionary = game.application_state.last_result
+		var trace: Dictionary = settled.get("arrow_run", {})
+		var arrow_shots := 0
+		for leg: Dictionary in settled.get("room_results", []):
+			arrow_shots += int(leg.get("arrow_trace", {}).get("shots", 0))
+		_expect(arrow_shots > 0 and arrow_shots <= sim.shots and trace.get("shots", -1) == arrow_shots and trace.get("hits", 0) > 0, "all legs counted "+id)
+		_expect(settled.get("arrow_record", 0) >= trace.get("peak", 1), "record missing "+id)
+		print("ARROWS ", id, " ", trace)
 		await _shot("rewards")
 		if id=="auto_certification":
 			game.open_ending()
@@ -170,8 +178,10 @@ func _play() -> void:
 	_expect(phase_two,"boss enters phase two")
 	_expect(picked,"real pickup settled")
 	_expect(chapter_caches > 0, "launched chapter sessions arm and open rare-pack caches")
+	var best: int = game.application_state.last_result.get("arrow_record", 0)
 	if not _save_and_reload("chapter completion"):
 		return
+	_expect(best > 0 and game.application_state.last_result.get("arrow_record", 0) == best, "arrow record after reload")
 	await _shot("stonechannel-town")
 	if (await _play_repeatable("side_targeted_equipment", "Manual", 311)).is_empty():
 		return

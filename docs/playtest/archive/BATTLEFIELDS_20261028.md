@@ -21,7 +21,7 @@ five expanded backing plates, and three auxiliary material assets. Five
 superseded initial plates are retained with their provenance. The active
 runtime material pack lives in `art/production/p1/battlefields_v01/`; exact
 prompts, source PNGs, reference hashes, source hashes, and transformations live
-in [the production record](../art-production/battlefields-20261028/README.md).
+in [the production record](../../art-production/battlefields-20261028/README.md).
 The shared art compiler verifies the package byte for byte.
 
 The reviewed 1024×640 floors remain opaque across their interiors. Their
@@ -54,7 +54,8 @@ disabled, and Mesa llvmpipe software rendering. Its owned display and temporary
 authentication were cleaned after exit. This is visual correctness evidence,
 not hardware performance or a human playtest.
 
-The final [29 captures and their verification](../../build/current/battlefield-work/visual/generated-outpaint-contacts/)
+The final 29 captures and their verification under the local path
+`build/current/battlefield-work/visual/generated-outpaint-contacts/`
 cover all five maps with and without entry overlays at 1280×720 and 1600×900,
 the Chinese snowfield overlay, river and boss center views, river contact and
 bridge movement, and all four snowfield edges. Exact capture inventory,

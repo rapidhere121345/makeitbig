@@ -112,5 +112,5 @@ execution evidence. Native proof is the two actual Mac jobs above.
 
 No GUI, audio, Retina visual acceptance, or sustained GPU performance is claimed.
 The app remains ad-hoc signed without Apple notarization; launch instructions
-are in [macOS setup](../MACOS.md). No live page publication, deletion of old
+are in [macOS setup](../../MACOS.md). No live page publication, deletion of old
 release artifacts, host networking change, or agent restart was performed.

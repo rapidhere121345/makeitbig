@@ -9,7 +9,7 @@ godot-ui-control skills; bounded asset production and preview work used Paseo.
 
 Three newly generated materials are preserved with exact prompts, original bytes,
 source hashes and deterministic nearest-neighbor packing in
-[the production record](../art-production/ui-crafted-20261101/README.md):
+[the production record](../../art-production/ui-crafted-20261101/README.md):
 
 - A dark Ranger workshop backdrop with bronze tools, bow, furnace and anvil.
   Facility pages use it behind the open workspace. Equipment uses a lower tint

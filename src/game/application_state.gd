@@ -11,6 +11,7 @@ const BuildResolverScript = preload("res://src/systems/build_resolver.gd")
 const TrainingReportBuilderScript = preload("res://src/systems/training_report_builder.gd")
 const CoreResult := preload("res://src/core/result.gd")
 const ProfileRules := preload("res://src/game/application/profile_rules.gd")
+const ArrowLedger := preload("res://src/game/application/arrow_ledger.gd")
 const ProfileCodec := preload("res://src/game/application/profile_codec.gd")
 const BuildResolution := preload("res://src/game/application/build_resolution.gd")
 const ProxyBuilds := preload("res://src/game/application/proxy_builds.gd")
@@ -535,7 +536,9 @@ func commit_room_victory_and_resolve_next_build(room_index: int, room_result: Di
 func complete_session(result: Dictionary) -> Dictionary:
 	if _active_session.is_empty():
 		return CoreResult.failure("active_session_required")
+	var previous := _last_result
 	_last_result = result.duplicate(true)
+	ArrowLedger.attach(_last_result, previous)
 	if ResultProgression.is_auto_certification_graduation(_profile, _active_session, _last_result):
 		_last_result["outcome"] = "final_victory"
 	RoomDropSettlement.settle_room_equipment_drops(_profile, _active_session, _last_result)

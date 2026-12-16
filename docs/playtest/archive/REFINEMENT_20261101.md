@@ -29,7 +29,7 @@ The 13 retained active battlefield source PNGs did not match the original
 generation digests. Recompiling them reproduced all 14 runtime PNGs byte for
 byte. Only active recipe/manifest source metadata was reconciled; source and
 runtime image bytes and original provenance were preserved. The
-[reconciliation record](../art-production/battlefields-20261028/SOURCE_RECONCILIATION_20261101.json)
+[reconciliation record](../../art-production/battlefields-20261028/SOURCE_RECONCILIATION_20261101.json)
 records old/current source hashes and verified output hashes. The cause of the
 source-byte drift remains unknown; output equivalence does not prove original
 source-byte identity.

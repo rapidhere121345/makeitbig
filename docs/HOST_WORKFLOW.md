@@ -152,7 +152,7 @@ container as part of ordinary project work. If the operator moves the checkout
 to another host, the new environment must regenerate imports and pass its own
 gate. Do not copy host-specific symlinks, `.godot/`, or test saves as
 installation substitutes. The recorded migration evidence is condensed in the
-[environment and release migration archive](playtest/ARCHIVE_ENVIRONMENT_AND_RELEASE_MIGRATION_20261022-28.md).
+[environment and release migration archive](playtest/archive/ARCHIVE_ENVIRONMENT_AND_RELEASE_MIGRATION_20261022-28.md).
 
 Prerequisites the new host must supply (accepted devbox configuration in parentheses):
 

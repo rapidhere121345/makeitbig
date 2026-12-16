@@ -320,6 +320,9 @@ func _activate(instance_id: String) -> void:
 
 func _cell_box(selected: bool) -> StyleBox:
 	var box := Shell.panel_style("selected" if selected else "well")
+	if not selected:
+		box.set_border_width_all(1)
+		box.border_color = Shell.COPPER_DULL
 	box.content_margin_left = 5
 	box.content_margin_top = 5
 	box.content_margin_right = 5

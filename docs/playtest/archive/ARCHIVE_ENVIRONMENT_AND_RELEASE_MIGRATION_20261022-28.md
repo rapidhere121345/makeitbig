@@ -2,8 +2,8 @@
 
 These three reports were consolidated on 2026-11-01 because the work they
 describe is complete and its still-valid procedures live elsewhere: the
-environment contract in [HOST_WORKFLOW.md](../HOST_WORKFLOW.md) and the release
-process in [RELEASE_WORKFLOW.md](../RELEASE_WORKFLOW.md). Each entry keeps the
+environment contract in [HOST_WORKFLOW.md](../../HOST_WORKFLOW.md) and the release
+process in [RELEASE_WORKFLOW.md](../../RELEASE_WORKFLOW.md). Each entry keeps the
 date, scope, commands, results, hashes, versions and remaining limitations. They
 are historical records, not the current checkout's test status. The full original
 texts remain in Git at `228556b` under `docs/playtest/`; use
@@ -96,7 +96,7 @@ host exports. The Windows export is not native Windows execution.
 - Remaining limits at the time: native Windows acceptance, long-run/performance
   certification, production town art, legacy cold-bake drift, signing/hosting/ACL
   review and publication.
-- Superseded by: [HOST_WORKFLOW.md](../HOST_WORKFLOW.md) (environment contract),
+- Superseded by: [HOST_WORKFLOW.md](../../HOST_WORKFLOW.md) (environment contract),
   and the GitHub Release migration below.
 
 ## CLEANUP_LAUNCHER_ACCEPTANCE_20261022
@@ -151,7 +151,7 @@ host exports. The Windows export is not native Windows execution.
   service, networking, container boundary or agent lifecycle operation was part
   of the work. Page templates, staging/server helpers and the host exposure
   example were removed. (The temporary compatibility validator was later removed
-  too; the historical note lives in [RELEASE_WORKFLOW.md](../RELEASE_WORKFLOW.md).)
+  too; the historical note lives in [RELEASE_WORKFLOW.md](../../RELEASE_WORKFLOW.md).)
 - New tags publish only after the full Linux gate and native Windows, ARM64 Mac
   and Intel Mac smoke/replay checks pass. The publisher uploads all six files to a
   draft, then publishes, so a failed upload cannot publish a partial release.
@@ -209,6 +209,6 @@ host exports. The Windows export is not native Windows execution.
 - Limits: headless native checks do not establish GPU performance, audio or a new
   graphical play-through.
 - Superseded by: [macOS support](MACOS_SUPPORT_20261028.md) and the current
-  [release workflow](../RELEASE_WORKFLOW.md).
+  [release workflow](../../RELEASE_WORKFLOW.md).
 
 <!-- Historical host identifiers in this document are sanitized examples; current service access comes from the approved directory or operator configuration. -->

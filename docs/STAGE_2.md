@@ -1,27 +1,35 @@
-# Stage 2 · Farther Along
+# Stage 2 · The first breakthrough
 
-A Ranger returning after Auto certification should be able to name a problem with their build, choose a hunt that helps and see what changed on the next trip. The design priorities are readable danger, player choice, useful loot and progress that survives a break.
+[Full roadmap](ROADMAP.md) · [Growth rules](SYSTEMS_DESIGN.md) · [Act II manuscript](narrative/STORY_AND_EXPERIENCE.md#06--act-ii-farther-along---from-usable-to-reliable)
 
-## Available in this build
+**Next playtest question** — If we take away the finished Ranger preset, can a player discover why their arrows stop, choose a hunt, change their build and beat a target that used to outlast them?
 
-The side-view Contract Board opens two independent Stonechannel routes after Auto certification. Both use existing scenery, enemy families, equipment and build systems. Ironfall introduces pressure from falling machinery and knockback. Prism Ford turns safe gaps into the next danger zones. Each has three ranks. At the highest rank, every gear roll carries the target affix. The base and tier can still vary.
+## What v0.4.0 provides
 
-Each hunt's saved victory count controls its next rank and Hearthside's six-rank progress display. No new save format or special migration is required. Players can return to either hunt or to the earlier side contracts. See [controls and rewards](../README.md#act-ii--stonechannel).
+The Ranger can test builds, forge equipment and fight the Threshold Colossus. Auto certification opens two three-rank Stonechannel hunts. Ironfall targets Maximum Health. Prism Ford targets Piercing Arrow Continuation Chance. Rank III guarantees that property on all three drops. Neither hunt awards a survival proof. See [current hunt rules](../README.md#act-ii--stonechannel).
 
-## Proposed milestones
+After a Training Trial, Iven’s workbench lets players combine changes in continuation, speed and lifetime. Loadout compares expected successors and turns. Battle Report records shots, hits, the deepest generation and reasons chains ended. Town News responds to the trip. The best landed group survives reloading. Calibration presets remain available.
 
-| Milestone | What the player can do | How to test it |
-| --- | --- | --- |
-| 2.2 · Law Lens | Pin an affix already discovered, review matches after a hunt and compare two retained loadouts. | Equip an upgrade on one loadout, switch back and reload. The other build and pin survive. Unknown affixes stay hidden. |
-| 2.3 · Proxy tuning | See which action a proxy missed, change a component and replay the same seed. | The report names a recorded event. Repeating the run distinguishes a timing improvement from a damage increase. |
-| 2.4 · Iron Warden | Face the first survival boss in Ironfall Galleries. Earn the kill and three proof segments separately. | A failed attempt preserves finished segments. At least two defensive approaches can succeed. |
-| 2.5 · Four proofs | Open Prism Court, Blight Gardens and Hushed Hall in parallel with Ironfall. Finish the proofs in any order. | Reload partial progress and complete the remaining challenges through different routes. |
-| 2.6 · Everlife | Confirm the permanent change at the altar and see Hearthside respond to safer journeys. | Later encounters respect immortality. The save retains the choice and the town change. |
+**The main constraint on freedom** is where the effects live. The campaign gloves and ring carry the split and mark. Replacing either with an ordinary drop breaks the pair. Even the best continuation rolls on a bow and quiver take a 25% base to only 49%. The tested route uses the forge. Prioritize a second way to obtain or carry those effects, then prove a different build works.
 
-These milestones follow [Act II of the story plan](narrative/STORY_AND_EXPERIENCE.md#06--act-ii-farther-along---from-usable-to-reliable). The two hunts introduce regional pressures. They do not award survival proofs or unlock immortality.
+## What still needs proof
 
-## First playtest
+1. **Let a drop start the experiment.** A [scripted fresh save](playtest/FIRST_BREAKTHROUGH_20261216.md#fresh-save-without-a-preset) already crosses the threshold and defeats the Colossus. See whether players find their own route and how many hunts feel worthwhile.
+2. **Explain the break.** Check that players can distinguish a missing interaction from poor odds, expired arrows and lost targets. Leave the remedy to them.
+3. **Make comparisons useful.** Let players pin a discovered property with the Law Lens, save two loadouts and retry under comparable conditions. Preserve both setups across reloads.
+4. **Prove the result in combat.** Compare larger groups against exact small cases before scaling further. Record discovery, verified growth, reliability under stated conditions and victory separately.
 
-Give a certified save to players unfamiliar with Stonechannel. Watch where they go after the chapter ending. Ask what the chosen hunt rewards, where they expect the next strike and what they plan to change after the first drop. Repeat on a fresh save to check whether the Ranger reaches the same choices naturally.
+**Pass when** a player can explain a failed shot, predict the effect of a gear swap and prove the improvement in combat with self-found equipment. A larger damage number alone tells us too little.
 
-Record time spent fighting, traveling and comparing gear separately. Check whether players voluntarily replay with a changed build, whether an unexpected hit has a visible explanation and whether the first upgrade alters a later decision. Use those observations to tune the routes before extending their length.
+Start with a fresh save. Watch what the player keeps, where they go next and whether they voluntarily retry a failed idea. Then repeat with a certified save. A player who succeeds immediately owes no failed attempts, Training visits or reading.
+
+## Continue into Farther Along
+
+| Milestone | Evidence of progress |
+| --- | --- |
+| Proxy tuning | A player identifies a missed action, changes perception, movement, execution or memory, and repeats the same encounter. |
+| Iron Warden | At least two defensive approaches work. A kill and three survival segments persist independently. |
+| Four proofs | Ironfall Galleries, Prism Court, Blight Gardens and Hushed Hall can be tackled in any order. Completed segments survive a failed attempt. |
+| Everlife | After four proofs, the player confirms permanent Immortality. Pure defense investment converts in full. Enemies can still disrupt a sequence. |
+
+Manual and Auto share combat rules. Choose one before departure. A proxy acts on information and abilities the player has earned. It can run while the client stays open. There are no offline gains. The full story must remain possible entirely in Manual, even though the current demo uses Auto certification.

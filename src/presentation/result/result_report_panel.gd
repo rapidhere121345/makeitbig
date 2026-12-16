@@ -6,6 +6,7 @@ const ShellThemeScript = preload("res://src/presentation/shell_theme.gd")
 const ReportEvidenceMarkScript = preload("res://src/presentation/report_evidence_mark.gd")
 const SettlementRouteViewScript = preload("res://src/presentation/settlement_route_view.gd")
 const ContractTitles = preload("res://src/presentation/contract_screen.gd").NODE_TITLES
+const ArrowNotes := preload("res://src/presentation/arrow_notes.gd")
 const UiKit := preload("res://src/presentation/ui_kit.gd")
 const ResultTextScript = preload("res://src/presentation/result/result_text.gd")
 const Engraving := preload("res://src/presentation/result/result_engraving.gd")
@@ -34,6 +35,8 @@ var _room_progress: ProgressBar
 var _evidence_grid: GridContainer
 var _evidence_bodies := {}
 var _evidence_marks := {}
+var _evidence_titles := {}
+var _arrow_summary: Label
 
 
 func build_header(root: Control) -> void:
@@ -117,6 +120,7 @@ func set_report_detail_visible(value: bool) -> void:
 	if _metrics_grid == null or _evidence_grid == null:
 		return
 	_metrics_grid.visible = not value
+	_next_step_label.visible = not _next_step_label.text.is_empty() and not (value and _arrow_summary.visible)
 	_evidence_grid.visible = value
 	_report_illustration.visible = not value
 	for body in _evidence_bodies.values():
@@ -166,6 +170,10 @@ func build(parent: Control) -> void:
 	column.add_theme_constant_override("separation", 8)
 	_report_scroll.add_child(column)
 	_build_metrics(column)
+	_arrow_summary = ResultWidgetsScript.report_note("")
+	_arrow_summary.name = "ArrowSummary"
+	_arrow_summary.add_theme_color_override("font_color", ShellThemeScript.AMBER)
+	column.add_child(_arrow_summary)
 	_room_progress = ProgressBar.new()
 	_room_progress.name = "RoomCompletionBar"
 	_room_progress.custom_minimum_size = Vector2(0, 6)
@@ -231,12 +239,12 @@ func _build_evidence_cards(parent: Control) -> void:
 	_evidence_grid.add_theme_constant_override("v_separation", 12)
 	parent.add_child(_evidence_grid)
 	for row in [["observed","This Run's Performance"],["unverified","Build Progress"],["bottleneck","Hazard Notes"],["next","Next Step"]]:
-		var panel := Engraving.new(Engraving.Kind.METRIC, Vector4(10, 8, 10, 8))
+		var panel := Engraving.new(Engraving.Kind.METRIC, Vector4(8, 5, 8, 5))
 		panel.name = "EvidenceCard_" + row[0]
 		panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_evidence_grid.add_child(panel)
 		var column := VBoxContainer.new()
-		column.add_theme_constant_override("separation", 8)
+		column.add_theme_constant_override("separation", 4)
 		panel.add_child(column)
 		var header := HBoxContainer.new()
 		header.add_theme_constant_override("separation",8)
@@ -247,6 +255,7 @@ func _build_evidence_cards(parent: Control) -> void:
 		header.add_child(mark)
 		_evidence_marks[row[0]] = mark
 		var title := ResultWidgetsScript.heading(row[1])
+		_evidence_titles[row[0]] = title
 		title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		header.add_child(title)
@@ -269,6 +278,15 @@ func set_metric(key: String, text_value: String, color: Color, visible: bool = t
 
 
 func apply_locale(result: Dictionary, contract: Dictionary) -> void:
+	var run := ArrowNotes.readings(result)
+	_arrow_summary.visible = not run.is_empty()
+	_evidence_titles.observed.text = "This Run's Performance" if run.is_empty() else "Arrow hits"
+	_evidence_titles.unverified.text = "Build Progress" if run.is_empty() else "Chain ends"
+	if not run.is_empty():
+		_arrow_summary.text = ArrowNotes.headline(run)
+		_evidence_bodies.observed.text = ArrowNotes.performance(run)
+		_evidence_bodies.observed.tooltip_text = _evidence_bodies.observed.text
+		_evidence_bodies.unverified.text = ArrowNotes.endings(run)
 	var mode := ResultTextScript.first_text([result.get("mode", ""), contract.get("mode", "")])
 	var contract_name := ResultTextScript.first_text([contract.get("name", ""), contract.get("title", ""),
 		result.get("contract_id", ""), contract.get("contract_id", "")])

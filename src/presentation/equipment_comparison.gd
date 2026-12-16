@@ -4,7 +4,7 @@ extends GridContainer
 const LABELS := {"p":"Continuation Chance", "T":"Arrow Chain Lifetime", "v":"Arrow Speed", "d":"Range", "turn":"Turn Time", "damage":"Damage", "critical_chance":"Critical Chance", "max_health":"Health"}
 const ORDER := ["p", "damage", "max_health", "T", "v", "d", "turn", "critical_chance"]
 
-func present(current: Dictionary, replacement: Dictionary, result_heading: String = "When Equipped") -> void:
+func present(current: Dictionary, replacement: Dictionary, result_heading: String = "When Equipped", current_build: Dictionary = {}, next_build: Dictionary = {}) -> void:
 	for child in get_children():
 		remove_child(child)
 		child.queue_free()
@@ -18,7 +18,7 @@ func present(current: Dictionary, replacement: Dictionary, result_heading: Strin
 		return
 	for title in ["Build Stats", "Current", result_heading, "Changes"]:
 		_cell(title, ShellTheme.NEUTRAL)
-	var changes := 0
+	var changes := _growth_rows(current_build, next_build)
 	for row in rows:
 		if not bool(row.changed): continue
 		changes += 1
@@ -27,13 +27,40 @@ func present(current: Dictionary, replacement: Dictionary, result_heading: Strin
 		_cell(row.before_text, ShellTheme.NEUTRAL)
 		_cell(row.after_text, color)
 		var delta := String(row.delta_text)
-		_cell(delta.replace(" percentage points", " pp"), color)
+		var compact := delta.replace(" percentage points", " pp")
+		if row.key == "turn":
+			var direction := "Faster " if row.improves else "Slower "
+			compact = tr(direction) + delta.trim_prefix(direction)
+		_cell(compact, color)
 		(get_child(-1) as Label).tooltip_text = delta
 	if changes == 0:
 		_cell("Identical stat values", ShellTheme.NEUTRAL)
 		_cell("—", ShellTheme.NEUTRAL)
 		_cell("Compare runes and Laws", ShellTheme.BONE)
 		_cell("—", ShellTheme.NEUTRAL)
+
+
+## The resolver accounts for missing split effects, talents and travel time.
+## These estimates never grant Training evidence or personal records.
+func _growth_rows(current: Dictionary, replacement: Dictionary) -> int:
+	var added := 0
+	for key in ["R", "generation_count"]:
+		if not _finite_number(current.get(key)) or not _finite_number(replacement.get(key)):
+			continue
+		var before := float(current[key])
+		var after := float(replacement[key])
+		if is_equal_approx(before, after):
+			continue
+		var color := ShellTheme.PROXY if after > before else ShellTheme.WARNING
+		_cell("Avg. successors" if key == "R" else "Generations", ShellTheme.BONE)
+		var hint := "Expected arrows after one hit. Above 1, a generation grows on average." if key == "R" else "Possible turns at the build’s full range before the arrows expire."
+		(get_child(-1) as Label).tooltip_text = hint
+		var digits := 4 if key == "R" else 0
+		_cell(_number(before, digits), ShellTheme.NEUTRAL)
+		_cell(_number(after, digits), color)
+		_cell(("+" if after > before else "−") + _number(absf(after - before), digits), color)
+		added += 1
+	return added
 
 
 ## Compare only shared, finite values published by the domain preview. A missing

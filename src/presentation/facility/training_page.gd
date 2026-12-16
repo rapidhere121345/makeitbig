@@ -7,6 +7,7 @@ extends RefCounted
 ## reference.
 const PlayerReadableBuildScript = preload("res://src/presentation/player_readable_build.gd")
 const TrainingTraceViewScript = preload("res://src/presentation/training_trace_view.gd")
+const Reports := preload("res://src/systems/training_report_builder.gd")
 const UiKit := preload("res://src/presentation/ui_kit.gd")
 const FacilityWidgets := preload("res://src/presentation/facility_widgets.gd")
 const FacilityItemText := preload("res://src/presentation/facility/item_text.gd")
@@ -63,8 +64,42 @@ func _build_training() -> void:
 		report_panel.add_child(FacilityWidgets.note_label("Unknown does not mean failure: no growth conclusion is given until training completes."))
 	else:
 		report_panel.add_child(FacilityWidgets.note_label("These readings come from the current build's training results."))
+	if verified and resolved.get("connected_interfaces") is Array and resolved.get("final_parameters", {}) is Dictionary and (resolved.get("final_parameters", {}) as Dictionary).has_all(["p", "T", "v", "d", "turn"]):
+		_build_experiment(resolved)
 	_build_training_details(resolved, training, fingerprint, verified)
 	_screen.add_payload_action("Run Training Trial", "run_training_trial", {}, "RunTrainingTrial")
+
+
+func _build_experiment(resolved: Dictionary) -> void:
+	var panel: VBoxContainer = _screen.section("Iven’s workbench", "ArrowWorkbench")
+	panel.add_child(FacilityWidgets.note_label("Above 1 successor per hit, arrow groups grow on average. Try combinations without changing your gear."))
+	var choices := HFlowContainer.new()
+	choices.add_theme_constant_override("h_separation", 10)
+	panel.add_child(choices)
+	var buttons: Array[Button] = []
+	for option in [["Chance", "Continuation +2 pp"], ["Speed", "Speed +10%"], ["Lifetime", "Lifetime +12%"]]:
+		var button := CheckBox.new()
+		button.name = "Try" + option[0]
+		button.text = option[1]
+		button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		button.custom_minimum_size.x = 310.0 if buttons.is_empty() else 218.0
+		choices.add_child(button)
+		buttons.append(button)
+	var reading := FacilityWidgets.body_label("")
+	reading.name = "ExperimentReading"
+	panel.add_child(reading)
+	for button in buttons:
+		button.pressed.connect(_refresh_experiment.bind(resolved, buttons, reading))
+	_refresh_experiment(resolved, buttons, reading)
+
+
+func _refresh_experiment(resolved: Dictionary, buttons: Array[Button], reading: Label) -> void:
+	var original := Reports.experiment(resolved, false, false, false)
+	var trial := Reports.experiment(resolved, buttons[0].button_pressed, buttons[1].button_pressed, buttons[2].button_pressed)
+	reading.text = tr("Avg. successors  %s → %s     ·     Turns  %d → %d     ·     Expected hits  %s → %s") % [
+		String.num(original.ratio, 4), String.num(trial.ratio, 4), original.turns, trial.turns,
+		original.expected, trial.expected,
+	]
 
 
 func _training_card(parent: Container, title_text: String, value_text: String, _focused: bool, node_name: String) -> PanelContainer:

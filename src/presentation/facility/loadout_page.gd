@@ -725,7 +725,8 @@ func _add_candidate_block(parent: Container, item: Dictionary) -> void:
 	var comparison = preload("res://src/presentation/equipment_comparison.gd").new()
 	comparison.name = "CandidateDecision_%s" % token
 	comparison.tooltip_text = decision_text
-	comparison.present(_screen.facility_data.resolved_build.final_parameters, _equip_preview_data(instance_id).get("final_parameters", {}))
+	comparison.present(_screen.facility_data.resolved_build.final_parameters, preview.get("final_parameters", {}),
+		"When Equipped", _screen.facility_data.resolved_build, preview.get("resolved_build", {}))
 	comparison_body.add_child(comparison)
 	var facts := _candidate_inline_item_facts(item)
 	var summary: Label = FacilityWidgets.note_label(facts.split("\n", true, 1)[-1].replace(" · Multiplier included in the comparison above", ""))

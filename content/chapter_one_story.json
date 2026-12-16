@@ -781,36 +781,36 @@
     "convergent": {
       "title": "More, Then No More",
       "journal_pages": [
-        "In the first observation, the arrow branches grew for a while, then dwindled and stopped. Under those conditions, this setup was convergent, not ever-increasing.",
-        "Iven records where it stopped, like a break in the old road. The next search has its question: which part could not sustain the branches that followed?"
+        "Iven pencilled a branch beside the first shot. A few turns later the page went blank.",
+        "This build loses arrows on average. Iven left the next column open for a second try."
       ],
       "conversation_pages": [
-        "Iven: There were more for a while, then it stopped. When I find a broken stretch of road, I mark where it is first.",
-        "Wanderer: Then I know what to look for. I'll try better-fitting gear and see if the stopping point moves.",
-        "Iven: Bringing home a clear question means the trip wasn't wasted. Write down exactly where it stopped."
+        "Iven: See this gap? I expected another mark here.",
+        "Wanderer: Let me change one piece. Keep the distance the same.",
+        "Iven: Good. I’ve chalked a line by your boots."
       ]
     },
     "critical": {
       "title": "Just Enough to Carry On",
       "journal_pages": [
-        "In the first observation, each generation just sustained the one before it. That was the setup's critical result, not exponential growth.",
-        "Iven keeps the conditions with the result. You have seen the edge where growth can sustain itself and can search for what is missing."
+        "The count holds steady on average. A shot can still die out on the first turn.",
+        "Iven draws a fine line across the page. This is the edge of growth."
       ],
       "conversation_pages": [
-        "Iven: This time it held steady. No fewer, but no more either. Like a narrow bridge: you can stand on it, but there's no room for more cargo.",
-        "Wanderer: I'll remember that edge. Next time I find something, I'll see if the later generations carry a little more."
+        "Iven: Just enough to replace each arrow we lose. On average, mind you.",
+        "Wanderer: How little would I have to change to cross that line?"
       ]
     },
     "exponential": {
       "title": "This Stretch Connects",
       "journal_pages": [
-        "In the first observation, each generation of arrows outnumbered the last: exponential growth within the shared lifetime. It came from the whole setup at that moment.",
-        "This growth brings confidence, but a different field still calls for a real result. Iven keeps the conditions."
+        "Each generation is larger on average. The clock is still running.",
+        "Iven folded out a second sheet. The next column is for shots that land on the road."
       ],
       "conversation_pages": [
-        "Iven: Each generation outnumbered the last this time. The things you found finally support one another. That's exponential growth, seen with your own eyes.",
-        "Wanderer: I want to take the whole setup out again. The shared lifetime is still counting down, and enemies differ.",
-        "Iven: Write down the conditions that made it happen. I'll keep noting the road's dangers; you ready your bow."
+        "Iven: Look at the gaps between my marks. I had to start writing smaller.",
+        "Wanderer: Will it hold when the targets move?",
+        "Iven: Take it out on the road. I’ll keep this page for when you’re back."
       ]
     }
   }

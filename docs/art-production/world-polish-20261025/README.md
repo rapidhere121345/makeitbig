@@ -29,6 +29,6 @@ and equipment repaint was removed; the sprite now supplies its complete body,
 with only stride dust and brief release/mobility accents layered around it.
 Skill flight positions, timing, contact geometry and damage are unchanged.
 
-Validation is recorded in `docs/playtest/WORLD_UI_POLISH_20261025.md` after the
+Validation is recorded in `docs/playtest/archive/WORLD_UI_POLISH_20261025.md` after the
 rendered and frozen build gates finish. Software rendering is visual correctness
 evidence, not a hardware performance benchmark.

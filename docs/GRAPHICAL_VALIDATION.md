@@ -100,10 +100,10 @@ Lessons from earlier rendered lanes that still apply to every windowed or
 
 ## Retained Acceptance
 
-See [acceptance records](playtest/README.md) for the devbox migration,
-current world records, the archives of superseded town-fade and
-environment/release-migration work, and historical gaps to recheck. Historical
-host commands and screenshots are not instructions to expose the host desktop.
+Start with the [current side-view reports](playtest/README.md) for Hearthside,
+expeditions and Stonechannel. The archive covers the earlier town, devbox
+migration and retired release workflow. Follow the display instructions above
+for new runs. Keep the host desktop private.
 
 ## Delivery Records
 

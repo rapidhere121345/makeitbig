@@ -1,21 +1,30 @@
 # Make It Big
 
-Make It Big is a playable dark-fantasy loot RPG in development, built with Godot 4.7.2. Play the Ranger, prepare a build in Hearthside, explore the frozen roads and challenge the Threshold Colossus.
+Hearthside is losing heat. Take a Ranger onto the old road, bring back gear and find out how one arrow can produce a whole family of arrows before its time runs out.
 
-The current build includes the Ranger's first chapter and the first two hunts of Act II. Explore town, talk to five residents, compare equipment, spend talent points, train, forge Laws and earn Auto combat. The rest of Act II, the Alchemist, the Mage and the endgame are planned. See the [Stage 2 plan](docs/STAGE_2.md).
+**Make It Big** is a dark-fantasy loot RPG about discovering how numbers grow. Fight, collect, experiment and take your own solution back into battle. The long-term goal is to build up to Graham’s number through ordinary skills and equipment, with a very human reason to come home.
+
+[Download the game](https://rapidhere121345.github.io/makeitbig/) · [Roadmap](docs/ROADMAP.md) · [How growth works](docs/SYSTEMS_DESIGN.md) · [Story with spoilers](docs/narrative/README.md)
+
+**Playable in v0.4.0** — the Ranger’s first chapter, Hearthside, Training, forging, Manual and Auto combat, the Threshold Colossus and two ranked Stonechannel hunts. Other classes, permanent Immortality and higher-order growth are planned.
+
+## The First Breakthrough
+
+Start a **Training Trial** with your equipped gear. At Iven’s workbench, try two more percentage points of continuation. If each hit produces more than one new arrow on average, how much difference would one extra turn make? Toggle speed or lifetime to find out. The experiment spends nothing.
+
+Compare a real drop in **Loadout**, take it on the road, then open **Battle Report → Details**. Compare your largest group of arrows with the number that actually hit. Read Iven’s note in **Town News** after the trip.
 
 ## Run
 
-With Godot installed:
+To play the released source with Godot 4.7.2, run
 
 ```bash
-git clone https://github.com/rapidhere121345/makeitbig.git
+git clone --branch v0.4.0 https://github.com/rapidhere121345/makeitbig.git
 cd makeitbig
 godot --path .
 ```
 
-The authorized devbox checkout uses the existing isolated CPU toolchain; run
-everything through `scripts/with_env.sh`:
+In the authorized devbox checkout, run every command through `scripts/with_env.sh`.
 
 ```bash
 cd /data/claude/workspace/makeitbig
@@ -114,14 +123,8 @@ The [download page](https://rapidhere121345.github.io/makeitbig/) offers Windows
 Pushing a new `vX.Y.Z` tag publishes after the CI gates pass; see the
 [release workflow](docs/RELEASE_WORKFLOW.md).
 
-## Documentation
+## Project guides
 
-- [AGENTS.md](AGENTS.md): scope, sources of truth, and collaboration rules.
-- [docs/](docs/README.md): systems, narrative, environment workflow, and art production.
-- [Graphical validation](docs/GRAPHICAL_VALIDATION.md): windowed and headless acceptance.
-- [Release workflow](docs/RELEASE_WORKFLOW.md): GitHub Releases, version tags, archives, and checksums.
-- [Environment workflow](docs/HOST_WORKFLOW.md): pinned toolchain, build gate stages, and moving to a new host.
-- [Source language and localization](docs/LANGUAGE_POLICY.md): vocabulary, compatibility, and pinned authentic originals.
-- [content/](content/) and `src/`: implemented content and runtime behavior.
+Start with the [documentation index](docs/README.md) for design, story, development and release workflows. The [project guide](AGENTS.md) covers scope, source files and validation.
 
-Save schema is 10. Production saves use Godot's `user://saves`; playtest tools use separate directories. Design documents describe targets, not promises of implemented features. Code, content, and tests determine actual behavior.
+Production saves use schema 10 in Godot’s `user://saves`. Playtest tools use separate directories.

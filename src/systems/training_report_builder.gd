@@ -26,6 +26,24 @@ static func build_report(resolved: Dictionary, preset_id: String) -> Dictionary:
 	}
 
 
+## Reuse the Ranger growth equation, including both required connections.
+## These hypothetical changes never enter a profile or an evidence report.
+static func experiment(resolved: Dictionary, chance: bool, speed: bool, lifetime: bool) -> Dictionary:
+	var params: Dictionary = resolved.final_parameters.duplicate()
+	if chance:
+		params.p = minf(1.0, params.p + 0.02)
+	if speed:
+		params.v *= 1.10
+	if lifetime:
+		params.T *= 1.12
+	var model := RangerProgression.new().growth_model(params, resolved.connected_interfaces)
+	return {
+		"ratio": model.R,
+		"turns": model.g,
+		"expected": model.total_events.to_short_string(4),
+	}
+
+
 ## Deterministic, non-negative training seed derived only from the resolved
 ## build fingerprint. A fingerprint is SHA-256 hex, so its first 52 bits are
 ## already uniformly distributed; taking them verbatim keeps the mapping stable

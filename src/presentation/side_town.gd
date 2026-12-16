@@ -13,6 +13,7 @@ const ShellTheme := preload("res://src/presentation/shell_theme.gd")
 const UiKit := preload("res://src/presentation/ui_kit.gd")
 const Hunts := preload("res://src/systems/stonechannel.gd")
 const HubObjectives := preload("res://src/presentation/base_hub/hub_objectives.gd")
+const ArrowNotes := preload("res://src/presentation/arrow_notes.gd")
 const TownDialogue := preload("res://src/presentation/town_dialogue.gd")
 const TownInterface := preload("res://src/presentation/side_town/town_interface.gd")
 const SideArt := preload("res://src/presentation/side_art.gd")
@@ -222,10 +223,13 @@ func _apply_presentation() -> void:
 	_ui.news_settlement.text = _objectives._settlement_text()
 	_ui.news_progress.text = get_progress_text()
 	var town_notes: Array[String] = []
+	var run := ArrowNotes.readings(_last_result)
+	if not run.is_empty():
+		town_notes.append(ArrowNotes.town_note(run))
 	for change: Dictionary in _story_snapshot.get("town_changes", []):
-		town_notes.append(String(change.get("text", change.get("description", change.get("title", "")))))
+		town_notes.append(tr(String(change.get("text", change.get("description", change.get("title", ""))))))
 	for entry: Dictionary in _story_snapshot.get("available_conversations", []):
-		town_notes.append("%s · %s" % [String(entry.get("npc_name", "")), String(entry.get("title", ""))])
+		town_notes.append("%s · %s" % [tr(String(entry.get("npc_name", ""))), tr(String(entry.get("title", "")))])
 	_ui.news_story.text = "\n\n".join(town_notes)
 	_ui.news_story.visible = not town_notes.is_empty()
 	_update_signs()

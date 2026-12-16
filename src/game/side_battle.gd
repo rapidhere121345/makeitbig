@@ -10,6 +10,7 @@ const Items := preload("res://src/content/early_item_registry.gd")
 const Director := preload("res://src/game/encounter_director.gd")
 const Result := preload("res://src/game/combat_room_result.gd")
 const Build := preload("res://src/game/application/build_resolution.gd")
+const ArrowSampler := preload("res://src/systems/arrow_group_sampler.gd")
 const RATE := Skills.TICKS_PER_SECOND
 const LENGTH := 940.0
 const EDGE := 32.0
@@ -20,6 +21,14 @@ const BOSS := "threshold_colossus"
 const ACTIONS := {"melee_pursuer":"contact", "fan_ranged":"fan", "charging_raider":"charge"}
 const LABELS := {"melee_pursuer":"Melee Pursuer", "fan_ranged":"Fan Ranged", "charging_raider":"Charging Raider", BOSS:"Threshold Colossus"}
 const WINDUPS := ["slam", "sweep", "lane"]
+# Multiplicity stays exactly representable when converted to float for damage.
+# Even doubling the largest group fits in a signed integer before saturation.
+const MAX_ARROW_COUNT := (1 << 53) - 1
+const MAX_COUNTER := 9223372036854775807
+const EMPTY_ARROW_TRACE := {
+	"shots": 0, "hits": 0, "peak": 0, "generation": 0,
+	"expired": 0, "lost": 0, "failed": 0, "blocked": 0,
+}
 
 class Placement extends RoomLootPlacementPort:
 	var limit := LENGTH
@@ -57,6 +66,7 @@ var next_wave := -1
 var last_id := 0
 var attacks: Array[Dictionary] = []
 var arrows: Array[Dictionary] = []
+var arrow_trace: Dictionary = EMPTY_ARROW_TRACE.duplicate()
 var effects: Array[Dictionary] = []
 var sounds: Array[Dictionary] = []
 var drops: Array = []
@@ -89,6 +99,7 @@ var bonus_time := false
 var hunt_rank := 0
 
 func start(data: Dictionary) -> Dictionary:
+	arrow_trace = EMPTY_ARROW_TRACE.duplicate()
 	config = data.duplicate(true)
 	room = config.get("room", {})
 	hunt_rank = int(config.get("room_plan", {}).get("hunt_rank", 0))
@@ -453,16 +464,23 @@ func _damage_target(foe: Dictionary, power: float, count: int, critical: bool) -
 	var amount := power * multiplier * count
 	foe.hp = maxf(0, foe.hp - amount)
 	foe.flash = tick + 3
-	hits += count
-	_effect(foe.x, "critical" if critical else "hit", 18, str(roundi(amount)))
+	hits = _add_impact_counts(hits, count)
+	var displayed := MAX_COUNTER if amount >= float(MAX_COUNTER) else roundi(amount)
+	_effect(foe.x, "critical" if critical else "hit", 18, str(displayed))
 	_sound("damage_applied")
 	if foe.hp == 0:
 		_kill(foe)
 
 
+# Saturate totals before addition to keep very large impacts and labels finite.
+static func _add_impact_counts(total: int, count: int) -> int:
+	return total + mini(count, MAX_COUNTER - total)
+
+
 func _release(foe: Dictionary) -> void:
 	last_shot_tick = tick
 	shots += 1
+	arrow_trace.shots += 1
 	var crit := rng.randf() < float(stats.get("critical_chance", 0.0))
 	var payload := float(stats.damage) * (1.5 if crit else 1.0) + reserve
 	reserve = 0.0
@@ -473,7 +491,7 @@ func _release(foe: Dictionary) -> void:
 		first_critical = false
 		extra = int(talents.get("first_critical_bonus_generations", 0))
 	arrows.append({"x":x, "target":foe.id, "start":tick, "expiry":tick+roundi(stats.T*RATE),
-		"bonus":extra, "damage":payload, "crit":crit, "count":1, "dir":facing})
+		"bonus":extra, "damage":payload, "crit":crit, "count":1, "dir":facing, "generation":0})
 	_sound("projectile_spawned")
 
 func _flight() -> void:
@@ -486,9 +504,11 @@ func _flight() -> void:
 		if foe.is_empty():
 			foe = target()
 			if foe.is_empty() or absf(foe.x - arrow.x) > stats.d:
+				arrow_trace.lost += 1
 				continue
 			arrow.target = foe.id
 		if tick > arrow.expiry and arrow.bonus <= 0:
+			arrow_trace.expired += 1
 			reserve = maxf(reserve, arrow.damage * float(talents.get("expiry_payload_retention",0)))
 			continue
 		var dx: float = foe.x - arrow.x
@@ -499,17 +519,20 @@ func _flight() -> void:
 			keep.append(arrow)
 			continue
 		if shielded(foe):
+			arrow_trace.blocked += 1
 			_effect(foe.x, "block", 12)
 			_sound("attack_resolved", "", "blocked")
 			continue
-		_damage_target(foe, arrow.damage, arrow.count, arrow.crit)
-		# Equal-position descendants share a flight. Count successful branches
-		# separately, so high growth never allocates an exponential sprite tree.
-		var count := 0
-		for _i in int(arrow.count):
-			if rng.randf() < stats.p:
-				count += 2 if build.R > stats.p else 1
+		var landed: int = arrow.count
+		arrow_trace.hits = _add_impact_counts(arrow_trace.hits, landed)
+		arrow_trace.peak = maxi(arrow_trace.peak, landed)
+		arrow_trace.generation = maxi(arrow_trace.generation, arrow.generation)
+		_damage_target(foe, arrow.damage, landed, arrow.crit)
+		# Equal-position descendants share one flight and one integer count.
+		var offspring := 2 if build.R > stats.p else 1
+		var count := ArrowSampler.successes(landed, stats.p, rng) * offspring
 		if count == 0:
+			arrow_trace.failed += 1
 			continue
 		var next := {}
 		var best_distance := float(stats.d)
@@ -521,10 +544,12 @@ func _flight() -> void:
 		if next.is_empty() and foe.hp > 0:
 			next = foe
 		if next.is_empty():
+			arrow_trace.lost += 1
 			continue
 		if tick > arrow.expiry:
 			arrow.bonus -= 1
-		arrow.count = mini(128,count)
+		arrow.count = mini(count, MAX_ARROW_COUNT)
+		arrow.generation += 1
 		arrow.target = next.id
 		arrow.x = foe.x
 		arrow.start = tick + maxi(1,ceili(stats.turn*RATE))
@@ -694,7 +719,7 @@ func _effect(at: float, kind: String, life: int, label: String = "", radius: flo
 	if kind in ["hit", "critical"]:
 		for fx in effects:
 			if fx.kind in ["hit","critical"] and absf(fx.x-at)<30 and tick-fx.start<12:
-				fx.label = str(int(fx.label)+int(label))
+				fx.label = str(_add_impact_counts(int(fx.label), int(label)))
 				fx.start = tick
 				fx.x = at
 				if kind=="critical":
