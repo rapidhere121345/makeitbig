@@ -36,6 +36,8 @@ const TITLE_TEXT := "Looking Back at the Hearth"
 const KICKER_TEXT := "A Pause in the Journey"
 const COMPLETION_TEXT := "You have defeated the Threshold Colossus and brought your assembled proxy home safely. The hearth still burns, and the next road lies open."
 const SUMMARY_HEADING := "Journey Record"
+const Engraving := preload("res://src/presentation/result/result_engraving.gd")
+const SideArt := preload("res://src/presentation/side_art.gd")
 const MIDGAME_TEXT := "Unsolved Sacred Laws and harsher wilds await.\nReturn to the hub to sort your equipment, or take on more side contracts."
 const BASE_BUTTON_TEXT := "Return to Hub"
 const TITLE_BUTTON_TEXT := "Return to Title"
@@ -64,6 +66,7 @@ var _profile: Dictionary = {}
 var _last_result: Dictionary = {}
 var _illustration: TextureRect
 var _illustration_frame: PanelContainer
+var stonechannel_open := false
 var _profile_label: Label
 var _result_label: Label
 var _body_row: BoxContainer
@@ -207,7 +210,9 @@ func _build_illustration(parent: Control) -> void:
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 8)
 	_illustration_frame.add_child(column)
-	_illustration = HearthReturnScript.new()
+	if stonechannel_open:
+		resource = SideArt.PLATES.town[0]
+	_illustration = TextureRect.new() if stonechannel_open else HearthReturnScript.new()
 	_illustration.name = "EndingIllustration"
 	_illustration.texture = resource as Texture2D
 	_illustration.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
@@ -215,7 +220,7 @@ func _build_illustration(parent: Control) -> void:
 	_illustration.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	_illustration.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_illustration.custom_minimum_size = ILLUSTRATION_SIZE
-	_illustration.set_meta("source_path", ILLUSTRATION_PATH)
+	_illustration.set_meta("source_path", resource.resource_path if stonechannel_open else ILLUSTRATION_PATH)
 	column.add_child(_illustration)
 	var caption := Label.new()
 	caption.name = "EndingIllustrationCaption"
@@ -234,7 +239,7 @@ func _build_illustration(parent: Control) -> void:
 
 
 func _build_summary(parent: Control) -> void:
-	var panel := PanelContainer.new()
+	var panel := Engraving.new(Engraving.Kind.REPORT, Vector4(22,18,22,18)) if stonechannel_open else PanelContainer.new()
 	panel.name = "EndingSummaryPanel"
 	parent.add_child(panel)
 	var column := VBoxContainer.new()
@@ -257,14 +262,12 @@ func _build_summary(parent: Control) -> void:
 
 
 func _build_midgame_panel(parent: Control) -> void:
-	## The sealed midgame notice keeps its own framed block: deferred systems stay
-	## named as deferred instead of becoming promises.
-	var panel := PanelContainer.new()
+	var panel := Engraving.new(Engraving.Kind.REWARDS, Vector4(22,18,22,18)) if stonechannel_open else PanelContainer.new()
 	panel.name = "MidgamePanel"
 	parent.add_child(panel)
 	var preview := Label.new()
 	preview.name = "MidgamePreview"
-	preview.text = MIDGAME_TEXT
+	preview.text = "Taren has news from Stonechannel. Two hunts are open at the Contract Board.\nReturn to Hearthside to choose your route." if stonechannel_open else MIDGAME_TEXT
 	preview.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	panel.add_child(preview)
 
@@ -277,6 +280,8 @@ func _build_footer(root: Control) -> void:
 	var base_button := Button.new()
 	base_button.name = "ReturnToBaseButton"
 	base_button.text = BASE_BUTTON_TEXT
+	if stonechannel_open:
+		ShellThemeScript.apply_primary_button(base_button)
 	base_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	base_button.pressed.connect(_on_base_pressed)
 	footer.add_child(base_button)
@@ -313,6 +318,9 @@ func _apply_presentation() -> void:
 	var elapsed := float(_last_result.get("elapsed_seconds", _last_result.get("time", 0.0)))
 	var rewards := UiKit.as_dictionary(_last_result.get("rewards", {}))
 	var equipment_count := int(rewards.get("equipment_drop_count", 0))
+	if stonechannel_open:
+		_result_label.text = tr("Act I complete  ·  Certification %d:%02d") % [int(elapsed) / 60, int(elapsed) % 60]
+		return
 	_result_label.text = "Contract: %s (%s)    Result: %s\nTime: %.2f s    Equipment gained: %d" % [
 		String(CONTRACT_LABELS.get(contract_id, contract_id)),
 		"Proxy Expedition" if mode == "Auto" else "Manual Expedition",

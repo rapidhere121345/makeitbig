@@ -167,7 +167,8 @@ func _test_campaign_progression(failures: Array[String]) -> void:
 		"early game: repeated certification win was not counted or duplicated fixed completion", failures)
 	var completed_snapshot: Dictionary = state.campaign_progress_snapshot()
 	_expect(completed_snapshot.next_mainline_node_id.is_empty()
-		and completed_snapshot.available_node_ids == ["side_targeted_equipment", "side_affix_and_law_tallies"]
+		and completed_snapshot.available_node_ids == ["side_targeted_equipment", "side_affix_and_law_tallies",
+			"stonechannel_ironfall", "stonechannel_prism"]
 		and completed_snapshot.earned_reward_tags == [
 			"starter_loadout", "hunter_mark_skill", "equipment_compare_unlock", "dash_skill",
 			"breeding_split_item", "law_forge_unlock", "pack_hunt_mark_item",

@@ -13,8 +13,11 @@ const PlayerReadableBuildScript = preload("res://src/presentation/player_readabl
 const ContractBuildTextScript = preload("res://src/presentation/contract_build_text.gd")
 const PlayerFacingStatusScript = preload("res://src/presentation/player_facing_status.gd")
 const UiKit := preload("res://src/presentation/ui_kit.gd")
+const Hunts := preload("res://src/systems/stonechannel.gd")
 const MODES := ["Manual", "Auto"]
 const NODE_TITLES := {
+	Hunts.IRON: "Stonechannel · Ironfall",
+	Hunts.PRISM: "Stonechannel · Prism Ford",
 	"tutorial_ranger_basics": "Prologue · Ranger Basics",
 	"mainline_01_first_hunt": "Main 01 · First Hunt",
 	"mainline_02_priority_under_pressure": "Main 02 · Priorities Under Pressure",
@@ -95,6 +98,7 @@ var _contract_picker: OptionButton
 var _contract_info_label: Label
 var _reward_label: Label
 var _first_reward_label: Label
+var _first_caption: Label
 var _first_reward_card: Control
 var _contract_details_dialog: AcceptDialog
 var _mode_picker: OptionButton
@@ -405,6 +409,8 @@ func _reading_tile(parent: Control, caption: String, value_name: String, value_s
 	body.add_theme_constant_override("separation", 2)
 	tile.add_child(body)
 	var title := _field_label(caption)
+	if value_name == "ContractFirstRewardLabel":
+		_first_caption = title
 	title.add_theme_font_size_override("font_size", 18)
 	title.add_theme_color_override("font_color", ShellThemeScript.NEUTRAL)
 	body.add_child(title)
@@ -522,6 +528,13 @@ func _populate_contract_picker() -> void:
 	var requested_id := String(_previous_config.get("contract_id", ""))
 	if requested_id.is_empty() or _find_selectable_contract(requested_id) < 0:
 		requested_id = String(campaign.get("next_mainline_node_id", ""))
+	if requested_id.is_empty():
+		# New arrivals see the next unmastered hunt. Replays preserve the
+		# explicitly selected route, including the two earlier side contracts.
+		for node in _campaign_nodes:
+			if node.has("hunt_rank") and node.completion_count < Hunts.MAX_RANK:
+				requested_id = node.id
+				break
 	var selected := _find_selectable_contract(requested_id)
 	if selected < 0:
 		selected = _first_selectable_contract()
@@ -582,7 +595,7 @@ func _apply_selected_contract() -> void:
 	if requested_index >= 0:
 		_mode_picker.select(requested_index)
 	_auto_lock_label.visible = "Auto" in allowed_modes and not auto_unlocked
-	_objective_meta.text = "%d stages" % maxi(1, int(node.get("room_count", 1)))
+	_objective_meta.text = tr("Expedition · 5–10 min") if _build_snapshot.get("expedition", false) else "%d stages" % maxi(1, int(node.get("room_count", 1)))
 	if node.has("experience_reward"):
 		_objective_meta.text += "  ·  Completion XP %d%s" % [int(node.get("experience_reward", 0)), " (including first clear)" if not bool(node.get("completed", false)) else ""]
 	_objective_label.text = _combat_objective(node).get_slice("\n", 1)
@@ -593,11 +606,30 @@ func _apply_selected_contract() -> void:
 	_risk_label.visible = not _risk_label.text.is_empty()
 	_reward_label.text = _compact_tags(node.get("drop_tags", []))
 	_reward_label.tooltip_text = _tag_summary(node.get("drop_tags", []))
+	_first_caption.text = "Ranks Cleared" if node.has("hunt_rank") else "First-Clear Rewards"
 	_first_reward_card.visible = not bool(node.get("completed", false)) and _tag_summary(node.get("first_reward_tags", [])) != "None"
 	_first_reward_label.text = _compact_tags(node.get("first_reward_tags", []))
 	_first_reward_label.tooltip_text = _tag_summary(node.get("first_reward_tags", []))
+	if node.has("hunt_rank"):
+		_present_hunt(node)
 	_apply_suggested_seed(node)
 	_start_button.disabled = requested_index < 0
+
+
+func _present_hunt(node: Dictionary) -> void:
+	var iron: bool = node.id == Hunts.IRON
+	var rank := int(node.hunt_rank)
+	var medals := mini(Hunts.MAX_RANK, int(node.completion_count))
+	_objective_meta.text = tr("Act II  ·  Rank %d/3  ·  %d XP") % [rank, node.experience_reward]
+	_objective_label.text = tr("Break the Ironfall guard" if iron else "Clear the prism crossing")
+	_contract_info_label.text = tr("Taren needs a safe route for the repair crews.")
+	_risk_label.text = tr("Dodge falling iron and its shockwaves." if iron else "Step between beams. Watch the gaps.")
+	_risk_label.show()
+	_reward_label.text = tr("%d of 3 · Health gear" if iron else "%d of 3 · Piercing gear") % rank
+	_reward_label.tooltip_text = tr("Maximum Health" if iron else "Piercing Arrow Continuation Chance") + "\n" + tr("Guaranteed on victory. Each rank focuses one more drop.")
+	_first_reward_card.show()
+	_first_reward_label.text = "◆".repeat(medals) + "◇".repeat(Hunts.MAX_RANK - medals)
+	_first_reward_label.tooltip_text = tr("Clear each rank once. Rank III stays open for repeat hunts.")
 
 
 func _contract_brief(node: Dictionary) -> String:
@@ -670,6 +702,9 @@ func _open_contract_details() -> void:
 	var node := _selected_contract()
 	var copy := _contract_details_dialog.find_child("RouteAndRewards", true, false) as Label
 	copy.text = "%s\n\n%s\n%s\n\n%s" % [_contract_route_summary(node), _combat_objective(node), _route_risks(node), _contract_reward_summary(node)]
+	if node.has("hunt_rank"):
+		copy.text = "\n\n".join([_objective_label.text, _risk_label.text, _reward_label.text,
+			_reward_label.tooltip_text, _first_reward_label.tooltip_text])
 	var available := get_viewport_rect().size
 	_contract_details_dialog.popup_centered(Vector2i(minf(780, available.x - 80), minf(540, available.y - 80)))
 	_contract_details_dialog.get_ok_button().grab_focus()
@@ -694,6 +729,8 @@ func _combat_objective(node: Dictionary) -> String:
 		for value: Variant in template.get("objective_ids", []):
 			objectives.append(String(names.get(String(value), "Complete Stage Objectives")))
 	var prefix := "Possible Objectives" if bool(node.get("repeatable", false)) else "Combat Objectives"
+	if _build_snapshot.get("expedition", false):
+		return prefix + "\n" + " / ".join(objectives)
 	return "%s · %d stages\n%s" % [prefix, maxi(1, int(node.get("room_count", 1))), " / ".join(objectives) if not objectives.is_empty() else "Complete the objectives marked in each stage"]
 
 

@@ -6,15 +6,12 @@ extends RefCounted
 
 const ShellThemeScript = preload("res://src/presentation/shell_theme.gd")
 const FacilityArtScript = preload("res://src/presentation/facility_art.gd")
+const Pixels := preload("res://src/presentation/hud_pixel_art.gd")
 const UiKit := preload("res://src/presentation/ui_kit.gd")
 
 const BLOCK_SEPARATION := 16
 const LANE_PADDING := Vector4(22, 18, 22, 18)
-const LOOT_SURFACE := Color("171510f5")
-const REPORT_SURFACE := Color("151412f5")
-const ITEM_SURFACE := Color("241e17")
 const PANEL_EDGE := Color("544332")
-const ITEM_EDGE := Color("7d5e40")
 const GOLD := Color("e7bc82")
 
 const TITLE_FONT_SIZE := 36
@@ -62,11 +59,42 @@ static func frame(fill: Color, edge: Color, width: int) -> StyleBoxFlat:
 
 
 static func style_compare(button: Button) -> void:
-	var padding := Vector4(14, 8, 14, 8)
-	button.add_theme_stylebox_override("normal", surface(Color("5b412c"), ITEM_EDGE, padding))
-	button.add_theme_stylebox_override("hover", surface(Color("735135"), GOLD, padding))
-	button.add_theme_stylebox_override("pressed", surface(Color("483223"), GOLD, padding))
-	button.add_theme_color_override("font_color", Color("ffe2bb"))
+	ShellThemeScript.apply_primary_button(button)
+	for state in ["normal", "hover", "pressed", "disabled"]:
+		var metal := button.get_theme_stylebox(state)
+		metal.content_margin_left = 42
+		metal.content_margin_right = 42
+	button.add_theme_color_override("font_color", Color("ffdfa5"))
+
+
+static func section(text: String, symbol: String) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	var icon := TextureRect.new()
+	icon.texture = Pixels.texture(symbol)
+	icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	icon.custom_minimum_size = icon.texture.get_size() * 2
+	icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(icon)
+	var label := heading(text)
+	label.add_theme_font_override("font", ShellThemeScript.ui_font())
+	label.add_theme_color_override("font_color", GOLD)
+	label.add_theme_font_size_override("font_size", 21)
+	row.add_child(label)
+	return row
+
+
+static func style_link(button: Button) -> void:
+	var margin := Vector4(12, 6, 12, 6)
+	for state in ["normal", "hover", "pressed", "disabled"]:
+		var active: bool = state == "hover" or state == "pressed"
+		var style := UiKit.flat_style(Color("ffc88014") if active else Color.TRANSPARENT,
+			GOLD if active else Color("a87d49a0"), 0, 0, margin)
+		style.border_width_bottom = 0 if state == "disabled" else 1
+		button.add_theme_stylebox_override(state, style)
+	button.add_theme_color_override("font_color", Color("ebc891"))
+	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 
 
 static func place_section(section: Control, top_anchor: float, bottom_anchor: float, top_offset: float, bottom_offset: float) -> void:

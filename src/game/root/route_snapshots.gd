@@ -7,6 +7,7 @@ extends RefCounted
 ## override through GameRoot's public API.
 const CharacterProgressionScript = preload("res://src/systems/character_progression.gd")
 const EarlyCampaignRegistryScript = preload("res://src/content/early_campaign_registry.gd")
+const Hunts := preload("res://src/systems/stonechannel.gd")
 const EarlyItemRegistryScript = preload("res://src/content/early_item_registry.gd")
 
 var _root: GameRoot
@@ -72,6 +73,9 @@ func campaign_contract_snapshot() -> Dictionary:
 	var node_ids: Array[String] = registry.mainline_order()
 	for side_id in _root.EARLY_SIDE_NODE_IDS:
 		node_ids.append(side_id)
+	if _root.side_view and "auto_certification" in completed:
+		for hunt_id in Hunts.FAMILIES:
+			node_ids.append(hunt_id)
 	var last_contract: Dictionary = _root.last_contract
 	var nodes: Array[Dictionary] = []
 	for node_id in node_ids:
@@ -104,6 +108,8 @@ func campaign_contract_snapshot() -> Dictionary:
 				var last_outcome := String(_root.application_state.last_result.get("outcome", "")).to_lower()
 				if last_outcome in ["victory", "final_victory"]:
 					suggested_seed = suggested_seed + 1 if suggested_seed < 2147483647 else -2147483648
+			if Hunts.FAMILIES.has(node_id):
+				node_snapshot["hunt_rank"] = Hunts.rank_for(node_id, repeatable_counts)
 			node_snapshot["completion_count"] = completion_count
 			node_snapshot["next_attempt_number"] = completion_count + 1
 			node_snapshot["suggested_seed"] = suggested_seed

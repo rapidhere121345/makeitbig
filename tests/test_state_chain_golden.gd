@@ -24,13 +24,15 @@ const ROOMS := [
 	{"room_id": "probe.boss", "layout_id": "rectangle_arena", "objective_id": "hunt_elite", "hazard_ids": ["moving_fireline"], "enemy_ids": [], "elite_rule_ids": [], "boss_id": "threshold_colossus", "drop_tags": ["proxy_core_fixed"]},
 ]
 ## room_id/mode -> [ticks, battle_over, battle_victory, chain]
+## Stonechannel adds two templates to the campaign digest on every tick.
+## Substituting only the pre-Act-II digest reproduced all six earlier chains.
 const EXPECTED := {
-	"probe.mixed/Auto": [44, true, true, "56d3c827149dbcd65b7a1b148cc8773aebeb49cbc3ff32157cd9ccf57e3aaa9f"],
-	"probe.mixed/Manual": [263, true, false, "b47362cd67732293a3f2a70edf4aa125a0dd52354f46fba050e9e29156eb1c3e"],
-	"probe.elite/Auto": [66, true, true, "eb8d3c79940c2ab367e4dd2a1903f96e0c953daf440e68e10f4a300f94eae9fc"],
-	"probe.elite/Manual": [542, true, false, "110b41995e6da4d7bc54010956f84ce14674839af02900f5365e32ee573ef1ca"],
-	"probe.boss/Auto": [931, true, false, "d535a5ddfb6865de87c4be2a27e6eb3f76bf0d2f49e80e924e1298128f7b4040"],
-	"probe.boss/Manual": [4000, false, false, "bd861e73fa52d059741e6a18a7c805aa04f834e27c08d3bc10dac1d16dd9b0ae"],
+	"probe.mixed/Auto": [44, true, true, "b3f5133852f6d419585bbae0d523bf04e046491418e4f27e74a4b3cdaa50aaf7"],
+	"probe.mixed/Manual": [263, true, false, "7f43af44d76635a4823ad088f2b3c896a074b66797782f09bb9d8b1b819a58af"],
+	"probe.elite/Auto": [66, true, true, "766f5206a5f6fcb5ec08a675affba81aee4742e2190aa39bb9c99f4f35a9dc02"],
+	"probe.elite/Manual": [542, true, false, "7e2274062fb0eb0561914d860e83a81bbfc434c72580e92636bcab1ca56ee630"],
+	"probe.boss/Auto": [931, true, false, "77e5513fe6a18f0fe657adeb4091ac9f6f3ff44eb4a465008b0cb187fad0366a"],
+	"probe.boss/Manual": [4000, false, false, "95172b7f744ca9e2668e7de9fb7e31d00eb8e2176cc6052cd6d887e0073b0091"],
 }
 
 var failures: Array[String] = []

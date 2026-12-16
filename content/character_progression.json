@@ -64,6 +64,14 @@
       "completion": 180,
       "first_clear": 90
     },
+    "stonechannel_ironfall": {
+      "completion": 220,
+      "first_clear": 0
+    },
+    "stonechannel_prism": {
+      "completion": 220,
+      "first_clear": 0
+    },
     "side_targeted_equipment": {
       "completion": 100,
       "first_clear": 0

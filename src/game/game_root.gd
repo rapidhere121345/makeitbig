@@ -591,6 +591,7 @@ func _render_route(route: String, payload: Dictionary = {}) -> void:
 			screen.focus_equipment(String(payload.get("review_instance_id", "")))
 		SceneRouterScript.ROUTE_ENDING:
 			var screen = EndingScreenScript.new()
+			screen.stonechannel_open = side_view and application_state.profile.get("progression", {}).get("early_game_complete", false)
 			screen.base_requested.connect(leave_ending_to_base)
 			screen.title_requested.connect(leave_ending_to_title)
 			_current_screen = screen
@@ -673,6 +674,7 @@ func present_contract(message: String) -> void:
 			build_snapshot["resolved_build"] = application_state.resolved_build_snapshot().duplicate(true)
 		build_snapshot["auto_mode_unlocked"] = application_state.is_auto_mode_unlocked()
 		build_snapshot["campaign"] = route_snapshots.campaign_contract_snapshot()
+		build_snapshot["expedition"] = side_view
 		_current_screen.present(application_state.profile, contract_flow.last_contract, message, build_snapshot)
 
 

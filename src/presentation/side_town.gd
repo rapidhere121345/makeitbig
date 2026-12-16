@@ -11,6 +11,7 @@ signal feature_requested(feature_id: String)
 
 const ShellTheme := preload("res://src/presentation/shell_theme.gd")
 const UiKit := preload("res://src/presentation/ui_kit.gd")
+const Hunts := preload("res://src/systems/stonechannel.gd")
 const HubObjectives := preload("res://src/presentation/base_hub/hub_objectives.gd")
 const TownDialogue := preload("res://src/presentation/town_dialogue.gd")
 const TownInterface := preload("res://src/presentation/side_town/town_interface.gd")
@@ -199,14 +200,21 @@ func _apply_presentation() -> void:
 	_ui.objective.text = _objectives._displayed_objective_text()
 	var narrative_objective := UiKit.as_dictionary(_story_snapshot.get("current_objective", {}))
 	_ui.objective.tooltip_text = String(narrative_objective.get("text", _ui.objective.text))
+	var progress: Dictionary = _profile.get("progression", {})
+	if progress.get("early_game_complete", false):
+		var counts: Dictionary = progress.get("repeatable_completion_counts", {})
+		var attained := 0
+		for hunt in Hunts.FAMILIES:
+			attained += mini(Hunts.MAX_RANK, int(counts.get(hunt, 0)))
+		_ui.objective.text = tr("Stonechannel  ·  %d/6") % attained
+		_ui.objective.tooltip_text = tr("Contract Board · Stonechannel hunts")
 	_ui.news_objective.text = "Current Target: %s" % _ui.objective.text
 	var points := int(_character_snapshot.get("points_available", 0))
-	_ui.header_buttons.talents.text = "Talents C · %d" % points if points > 0 else "Talents C"
 	var unread := 0
 	for entry: Dictionary in _story_snapshot.get("journal_entries", []):
 		if not bool(entry.get("is_read", false)):
 			unread += 1
-	_ui.header_buttons.journal.text = "Journal J · %d" % unread if unread > 0 else "Journal J"
+	_ui.set_shortcuts(points, unread)
 	var news_status := _objectives._localized_status(_status_message)
 	_ui.news_status.text = news_status if not news_status.is_empty() else "No new status updates on this screen."
 	_ui.news_settlement.text = _objectives._settlement_text()
@@ -394,7 +402,8 @@ func _open_settings() -> void:
 		if ancestor is SessionMenuHost:
 			var menu: Node = ancestor.get_session_menu()
 			if menu != null:
-				_set_news_open(false)
+				if information_details_expanded():
+					_set_news_open(false)
 				menu.open_menu()
 			return
 		ancestor = ancestor.get_parent()
@@ -464,7 +473,7 @@ func _refresh_street() -> void:
 			left_id = _focus_id
 		else:
 			right_id = _focus_id
-	_ui.set_edges(left_id, "← " + tr(_stop_title(left_id)), right_id, tr(_stop_title(right_id)) + " →")
+	_ui.set_edges(left_id, _stop_title(left_id), right_id, _stop_title(right_id))
 	_refresh_prompt()
 
 
@@ -472,7 +481,7 @@ func _refresh_prompt() -> void:
 	if _can_select(_focus_id) and _focus_id != _nearby_id:
 		_ui.set_prompt(tr("Enter · Walk to %s") % tr(_stop_title(_focus_id)), true)
 	elif _nearby_id.is_empty():
-		_ui.set_prompt("A / D or ← / → · Move", false)
+		_ui.set_prompt("", false)
 	elif _unlock_reasons.has(_nearby_id):
 		_ui.set_prompt("%s · %s" % [tr("Locked"), tr(String(_unlock_reasons[_nearby_id]))], false)
 	elif _nearby_id.begins_with("npc:"):
@@ -491,8 +500,7 @@ func _update_sign(id: String) -> void:
 		return
 	var title := _stop_title(id)
 	var note := _objectives._nav_status_text(id) if _is_facility(id) else String(_conversations.get(id, {}).get("title", ""))
-	var text := HubObjectives.LOCK_MARK + " " + tr(title) if _unlock_reasons.has(id) else title
-	_ui.set_sign(id, text, tr(title) + "\n" + tr(note) if not note.is_empty() else title, _can_select(id), id == _nearby_id or id == _focus_id)
+	_ui.set_sign(id, title, tr(title) + "\n" + tr(note) if not note.is_empty() else title, _can_select(id), id == _nearby_id or id == _focus_id, _unlock_reasons.has(id))
 
 
 func _cycle_focus(backward: bool) -> void:
@@ -501,7 +509,7 @@ func _cycle_focus(backward: bool) -> void:
 		var id := String(stop.id)
 		if _can_select(id):
 			ordered.append(id)
-	ordered.append_array(["talents", "journal", "news"])
+	ordered.append_array(["talents", "journal", "news", "settings"])
 	var index := ordered.find(_focus_id)
 	if index < 0:
 		for i in ordered.size():

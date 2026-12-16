@@ -46,14 +46,16 @@ func start_drill(resolved: Dictionary) -> void:
 	guide = Label.new()
 	guide.theme = Shell.create()
 	guide.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	guide.add_theme_font_size_override("font_size",26)
-	guide.add_theme_stylebox_override("normal",Shell.slate_panel(Color("876a49"),Color("121923ed")))
-	guide.position = Vector2(310,111)
+	guide.add_theme_font_size_override("font_size", 23)
+	guide.add_theme_constant_override("outline_size", 5)
+	guide.add_theme_color_override("font_outline_color", Color("081120"))
+	guide.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	guide.position = Vector2(310, 10)
 	guide.size = Vector2(660,62)
-	field.add_child(guide)
+	hud.add_child(guide)
 	goal = Button.new()
 	goal.theme = guide.theme
-	goal.position = Vector2(485,192)
+	goal.position = Vector2(485, 96)
 	goal.size = Vector2(310,52)
 	goal.text = "Enter Hearthside"
 	goal.pressed.connect(_complete_drill)
@@ -61,15 +63,25 @@ func start_drill(resolved: Dictionary) -> void:
 	field.add_child(goal)
 	_update_guide()
 
+func continues_in_place() -> bool:
+	return battle.expedition != null
+
+
 func start_session(data: Dictionary) -> Dictionary:
+	var continuing := continues_in_place()
 	var result := battle.start(data)
 	if not result.ok:
+		return result
+	if continuing:
+		finished = false
+		set_process(true)
+		set_process_input(true)
 		return result
 	if data.get("presentation_enabled",true):
 		field = Field.new()
 		field.battle = battle
 		add_child(field)
-		hud = Hud.new()
+		hud = Hud.new(true, drill)
 		add_child(hud)
 		hud.skill_one_requested.connect(_queue.bind("attack"))
 		hud.skill_two_requested.connect(_queue.bind("mark"))
@@ -102,12 +114,16 @@ func resume_continuous_manual_input(previous: RefCounted) -> void:
 func defeat_presentation_ready() -> bool:
 	return field == null or battle.outcome != "defeat" or field.death_time >= 0.65
 
+func _last_leg() -> bool:
+	return battle.config.room_index == battle.config.room_count - 1
+
+
 func request_abandon() -> void:
 	if not finished and not drill:
-		_finish()
+		_finish(true)
 
 func _leave() -> void:
-	if battle.outcome!="":
+	if battle.outcome != "" and _last_leg():
 		if battle.loot_queued:
 			return
 		if drill:
@@ -167,9 +183,11 @@ func _process(delta: float) -> void:
 		action.move = 0.0 if input_suspended else move
 		if held:
 			action.attack = true
-		step_tick(action)
+		step_tick(action, false)
+	if not finished:
+		_refresh()
 
-func step_tick(action: Dictionary = {}) -> void:
+func step_tick(action: Dictionary = {}, repaint := true) -> void:
 	if finished:
 		return
 	battle.step(action)
@@ -180,10 +198,17 @@ func step_tick(action: Dictionary = {}) -> void:
 		walked = walked or (battle.moving and absf(battle.x-410)>30)
 		dodged = dodged or battle.mobility=="dodge"
 		_update_guide()
-	_refresh()
-	if not drill and battle.outcome!="":
-		if battle.outcome=="defeat" or (battle.tick-battle.end_tick>=26 and battle.drops.is_empty()):
+	if not drill and battle.outcome != "":
+		var through := battle.drops.is_empty()
+		if not through and not battle.auto and not battle.loot_queued:
+			through = battle.x - battle.drops[0].position.x > 365.0
+		if battle.outcome == "defeat":
+			_refresh()
 			_finish()
+		elif through and (not _last_leg() or battle.tick - battle.end_tick >= 26):
+			_finish()
+	if repaint and not finished:
+		_refresh()
 
 func _update_guide() -> void:
 	if guide==null:
@@ -203,13 +228,13 @@ func _complete_drill() -> void:
 		finished = true
 		drill_completed.emit()
 
-func _finish() -> void:
+func _finish(abandon := false) -> void:
 	if finished:
 		return
 	finished = true
 	set_process(false)
 	set_process_input(false)
-	var result := battle.finish()
+	var result := battle.finish(abandon and not _last_leg())
 	if result.outcome=="abandoned":
 		abandoned.emit(result)
 	else:
@@ -233,17 +258,38 @@ func _refresh() -> void:
 			cue = "%s  ·  %.1f s" % [Locale.text(String(t.action).capitalize()), (t.until-battle.tick)/30.0]
 	var hint := ""
 	var near := false
-	if not battle.drops.is_empty():
-		near = absf(battle.x-battle.drops[0].position.x)<=battle.drops[0].pickup_radius
-		hint = "F  ·  Collect equipment" if near else ("Loot to the left" if battle.x>battle.drops[0].position.x else "Loot to the right")
+	if not battle.auto and not battle.drops.is_empty():
+		var drop: Dictionary = battle.drops[0]
+		near = absf(battle.x - drop.position.x) <= drop.pickup_radius
+		if near:
+			hint = "F  ·  Collect equipment"
+		elif battle.x > drop.position.x:
+			hint = "←  " + Locale.text("Loot to the left")
+		else:
+			hint = Locale.text("Loot to the right") + "  →"
 	var label := String(Battle.LABELS.get(t.get("kind",""),""))
 	var ratio := float(t.get("hp",0))/float(t.get("max",1))
 	var objective := String({"hunt_elite":"Hunt Elite","timed_break":"Timed Break"}.get(battle.room.objective_id,"Clear All Targets"))
-	hud.present({
-		"selected_mode":battle.config.mode, "battle_over":battle.outcome!="", "battle_victory":battle.outcome=="victory",
-		"player_health":battle.hp,"player_health_max":battle.maximum,"has_boss":battle.boss_room,
-		"room_count":battle.config.room_count, "room_index":battle.config.room_index,
-		"room_display_name":"Training" if drill else battle.room.display_name, "objective_label":objective,
+	var road := battle.expedition
+	var destination := battle.room.display_name as String
+	var finished_route := _last_leg()
+	if road != null:
+		var scenery: String = road.destination if road.blend >= 0.5 else road.layout
+		destination = "Slate Quarry" if scenery == "quarry_pass" else scenery.capitalize()
+		if road.near_shrine(battle.x) and not battle.auto:
+			hint = "Treasure  ·  Healing and power" if road.treasure else "F  ·  Heal 40%     /     Pass for +40% power"
+		elif road.traveling and hint.is_empty() and not battle.auto and not battle.moving:
+			hint = "D  ·  Continue east"
+		if not road.finale() or road.traveling:
+			objective = "Clear All Targets"
+	if battle.hunt_rank > 0:
+		var region := "Ironfall" if battle.config.contract_id == Battle.Hunts.IRON else "Prism Ford"
+		destination = Locale.text(region) + "  ·  " + "I".repeat(battle.hunt_rank)
+	var won := battle.outcome == "victory" and finished_route
+	var snapshot := {
+		"selected_mode":battle.config.mode, "battle_over":won or battle.outcome == "defeat", "battle_victory":won,
+		"player_health":battle.hp,"player_health_max":battle.maximum,"has_boss":battle.boss_room and (road == null or not road.traveling),
+		"room_display_name":"Training" if drill else destination, "objective_label":objective,
 		"room_concept":battle.room.get("concept",""),"room_landmark":battle.room.get("landmark",""),
 		"hazard_status":",".join(battle.room.hazard_ids) if not battle.room.hazard_ids.is_empty() else "None",
 		"elite_status":elite if elite!="" else "None", "living_targets":battle.foes.size(),
@@ -263,4 +309,9 @@ func _refresh() -> void:
 		"growth_type":battle.build.growth_classification,"g":battle.build.generation_count,
 		"growth_snapshot_details":true,"growth_generation_time":battle.build.generation_time,
 		"feedback":"%d" % battle.hits, "talent_skill_overrides":battle.talents,
-	})
+	}
+	if road != null:
+		snapshot.journey_progress = float(road.cleared) / road.total
+		if road.charges > 0:
+			snapshot.resource_state = "+40%  " + "◆".repeat(road.charges)
+	hud.present(snapshot)

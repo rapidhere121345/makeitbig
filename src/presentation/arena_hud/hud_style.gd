@@ -60,7 +60,10 @@ class Banner extends Control:
 	var portrait: Texture2D
 	var wash := GradientTexture2D.new()
 
-	func _init(hero: bool) -> void:
+	var compact: bool
+
+	func _init(hero: bool, side_view := false) -> void:
+		compact = side_view
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var ramp := Gradient.new()
 		var ink := Color("071117ee")
@@ -80,7 +83,10 @@ class Banner extends Control:
 		if portrait == null:
 			draw_texture_rect(wash, Rect2(-32, 0, size.x + 64, 72), false)
 			return
-		draw_texture_rect(wash, Rect2(34, 2, size.x - 8, 72), false)
+		if compact:
+			draw_set_transform(Vector2(5, 1), 0, Vector2.ONE * 0.84)
+		else:
+			draw_texture_rect(wash, Rect2(34, 2, size.x - 8, 72), false)
 		var center := Vector2(38, 38)
 		var points := PackedVector2Array()
 		var uvs := PackedVector2Array()

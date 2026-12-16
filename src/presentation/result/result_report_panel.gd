@@ -8,6 +8,7 @@ const SettlementRouteViewScript = preload("res://src/presentation/settlement_rou
 const ContractTitles = preload("res://src/presentation/contract_screen.gd").NODE_TITLES
 const UiKit := preload("res://src/presentation/ui_kit.gd")
 const ResultTextScript = preload("res://src/presentation/result/result_text.gd")
+const Engraving := preload("res://src/presentation/result/result_engraving.gd")
 const ResultWidgetsScript = preload("res://src/presentation/result/result_widgets.gd")
 
 const TITLE_TEXT := "Contract Results"
@@ -44,6 +45,13 @@ func build_header(root: Control) -> void:
 	var title_row := HBoxContainer.new()
 	title_row.add_theme_constant_override("separation", 16)
 	header.add_child(title_row)
+	var crest := TextureRect.new()
+	crest.texture = ShellThemeScript.crafted_texture("crest")
+	crest.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	crest.custom_minimum_size = Vector2(54, 54)
+	crest.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	crest.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	title_row.add_child(crest)
 	_title_label = Label.new()
 	_title_label.name = "ResultTitle"
 	_title_label.text = TITLE_TEXT
@@ -80,11 +88,9 @@ func _build_metrics(parent: Control) -> void:
 	for metric_value in ResultTextScript.METRICS:
 		var metric: Dictionary = metric_value
 		var key := String(metric["key"])
-		var tile := PanelContainer.new()
+		var tile := Engraving.new(Engraving.Kind.METRIC, Vector4(10, 4, 10, 4))
 		tile.name = "MetricTile_%s" % key
 		tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		tile.add_theme_stylebox_override("panel", ResultWidgetsScript.surface(
-			Color("211d18"), ResultWidgetsScript.PANEL_EDGE, Vector4(10, 4, 10, 4)))
 		grid.add_child(tile)
 		var column := VBoxContainer.new()
 		column.add_theme_constant_override("separation", 4)
@@ -124,10 +130,8 @@ func _on_report_detail_pressed() -> void:
 
 
 func build(parent: Control) -> void:
-	var panel := PanelContainer.new()
+	var panel := Engraving.new(Engraving.Kind.REPORT, ResultWidgetsScript.LANE_PADDING)
 	panel.name = "ReportPanel"
-	panel.add_theme_stylebox_override("panel", ResultWidgetsScript.surface(
-		ResultWidgetsScript.REPORT_SURFACE, ResultWidgetsScript.PANEL_EDGE, ResultWidgetsScript.LANE_PADDING))
 	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	parent.add_child(panel)
@@ -137,21 +141,16 @@ func build(parent: Control) -> void:
 	var header := HBoxContainer.new()
 	header.add_theme_constant_override("separation", 8)
 	layout.add_child(header)
-	var title := ResultWidgetsScript.heading("Battle Report")
+	var title := ResultWidgetsScript.section("Battle Report", "journal")
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	header.add_child(title)
 	_report_detail_button = Button.new()
+	ResultWidgetsScript.style_link(_report_detail_button)
 	_report_detail_button.name = "ReportDetailButton"
 	_report_detail_button.text = REPORT_DETAIL_TEXT
 	_report_detail_button.tooltip_text = "Battle Report Details"
 	_report_detail_button.add_theme_font_size_override("font_size", ResultWidgetsScript.SECONDARY_FONT_SIZE)
-	var button_styles := {"normal": "button", "hover": "hover", "pressed": "selected"}
-	for state: String in button_styles:
-		var style := ShellThemeScript.panel_style(button_styles[state])
-		style.content_margin_top = 6
-		style.content_margin_bottom = 6
-		_report_detail_button.add_theme_stylebox_override(state, style)
 	_report_detail_button.pressed.connect(_on_report_detail_pressed)
 	header.add_child(_report_detail_button)
 
@@ -217,6 +216,9 @@ func build(parent: Control) -> void:
 	illustration.modulate = Color(0.84, 0.80, 0.75)
 	illustration.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_report_illustration.add_child(illustration)
+	var frame := Engraving.new(Engraving.Kind.FRAME)
+	illustration.add_child(frame)
+	frame.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	# Extra artwork uses spare space only; dense reports keep their full reading area.
 	_report_illustration.resized.connect(func(): illustration.visible = _report_illustration.size.y >= 72)
 
@@ -229,13 +231,9 @@ func _build_evidence_cards(parent: Control) -> void:
 	_evidence_grid.add_theme_constant_override("v_separation", 12)
 	parent.add_child(_evidence_grid)
 	for row in [["observed","This Run's Performance"],["unverified","Build Progress"],["bottleneck","Hazard Notes"],["next","Next Step"]]:
-		var panel := PanelContainer.new()
+		var panel := Engraving.new(Engraving.Kind.METRIC, Vector4(10, 8, 10, 8))
 		panel.name = "EvidenceCard_" + row[0]
 		panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var card_style := ResultWidgetsScript.frame(Color("211d18"), ResultWidgetsScript.PANEL_EDGE, 1)
-		card_style.content_margin_top = 8
-		card_style.content_margin_bottom = 8
-		panel.add_theme_stylebox_override("panel",card_style)
 		_evidence_grid.add_child(panel)
 		var column := VBoxContainer.new()
 		column.add_theme_constant_override("separation", 8)
@@ -279,6 +277,11 @@ func apply_locale(result: Dictionary, contract: Dictionary) -> void:
 	for value in [contract_name, mode, ResultTextScript.first_reward_headline(result).strip_edges()]:
 		if not value.is_empty():
 			context.append(String(TranslationServer.translate(value)))
+	if result.has("hunt_rank"):
+		var rank := int(result.hunt_rank)
+		context.append(String(TranslationServer.translate("Rank %d/3")) % rank)
+		if result.get("outcome") == "victory":
+			context.append(String(TranslationServer.translate("Next rank unlocked" if rank < 3 else "Hunt mastered")))
 	_subtitle_label.text = " · ".join(context)
 	_subtitle_label.visible = not context.is_empty()
 
@@ -304,7 +307,7 @@ func apply_evidence(result: Dictionary) -> void:
 	var completed: Variant = ResultTextScript.reported_number(result,["rooms_completed"])
 	var valid := total != null and completed != null and is_finite(float(total)) and is_finite(float(completed))
 	valid = valid and float(total) > 0 and float(completed) >= 0 and float(completed) <= float(total) and floorf(float(total)) == float(total) and floorf(float(completed)) == float(completed)
-	_room_progress.visible = valid
+	_room_progress.visible = valid and not result.get("expedition", false)
 	if valid:
 		_room_progress.max_value = float(total)
 		_room_progress.value = float(completed)
@@ -338,6 +341,7 @@ func apply_evidence(result: Dictionary) -> void:
 
 ## Preserve reported readings, including zero, and hide fields absent from the receipt.
 func apply_metrics(result: Dictionary, outcome: String) -> void:
+	_metrics_grid.columns = 2 if result.get("expedition", false) else ResultWidgetsScript.METRIC_COLUMNS
 	for metric_value in ResultTextScript.METRICS:
 		var metric: Dictionary = metric_value
 		var key := String(metric["key"])

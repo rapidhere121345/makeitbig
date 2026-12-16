@@ -12,6 +12,8 @@ const PlayerReadableBuildScript = preload("res://src/presentation/player_readabl
 const StyleScript = preload("res://src/presentation/arena_hud/hud_style.gd")
 const TextScript = preload("res://src/presentation/arena_hud/hud_text.gd")
 
+const Glyph := preload("res://src/presentation/hud_glyph.gd")
+const Disc := preload("res://src/presentation/arena_hud/action_disc.gdshader")
 const ArtSets := preload("res://src/presentation/art/art_sets.gd")
 const SKILL_SHEET := preload(ArtSets.UI_HUD_V01 + "/skill_quartet.png")
 const SKILL_ICON_DISPLAY: float = 58.0
@@ -32,6 +34,19 @@ const SLOT_PRIMARY_KEYS := {
 	"Skill3Button": "E",
 	"DodgeButton": "Shift",
 }
+
+## A pair of small enamel settings echo the selected street marker.
+class DiscButton extends Button:
+	func _draw() -> void:
+		var gold := Color("9caebd") if disabled else Color("ffda88")
+		for sign_x in [-1, 1]:
+			var center := Vector2(48 + sign_x * 32, 33)
+			var points := PackedVector2Array([center + Vector2(-6,0), center + Vector2(0,-5),
+				center + Vector2(6,0), center + Vector2(0,5)])
+			draw_colored_polygon(points, Color("091426"))
+			draw_polyline(points + PackedVector2Array([points[0]]), gold, 1.3, true)
+			draw_rect(Rect2(center - Vector2(1.5,1.5), Vector2(3,3)), gold)
+
 
 var _hud
 var _style: StyleScript
@@ -96,7 +111,7 @@ static func _illustration(index: int) -> AtlasTexture:
 ## button stays the only interactive node, so the existing signal contract is unchanged.
 func build_cell(slot: Dictionary) -> Button:
 	var node_name := String(slot["node_name"])
-	var button := Button.new()
+	var button := DiscButton.new() if _hud.compact else Button.new()
 	button.name = node_name
 	button.text = ""
 	button.focus_mode = Control.FOCUS_NONE
@@ -189,6 +204,17 @@ func build_cell(slot: Dictionary) -> Button:
 	name_label.clip_text = true
 	name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	button.add_child(name_label)
+	if _hud.compact:
+		Glyph.clear_chrome(button)
+		name_label.hide()
+		key_label.position.y = 65
+		key_label.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
+		state_label.position.y = 21
+		var disc := ShaderMaterial.new()
+		disc.shader = Disc
+		icon.material = disc
+		button.mouse_entered.connect(func(): disc.set_shader_parameter("highlight", 1.0))
+		button.mouse_exited.connect(func(): disc.set_shader_parameter("highlight", 0.0))
 	return button
 
 
@@ -209,6 +235,13 @@ func update(snapshot: Dictionary, is_auto: bool, battle_over: bool) -> void:
 	var attack_target_status := String(snapshot.get("attack_target_status", "none"))
 	var mark_equipped := bool(snapshot.get("hunter_mark_equipped", false))
 	var dash_equipped := bool(snapshot.get("dash_equipped", false))
+	if _hud.compact:
+		var row := (_cell_buttons.Skill1Button as Button).get_parent() as GridContainer
+		var count := 2 + int(mark_equipped) + int(dash_equipped)
+		_cell_buttons.Skill2Button.visible = mark_equipped
+		_cell_buttons.Skill3Button.visible = dash_equipped
+		row.size.x = count * (SKILL_CELL_MINIMUM.x + 8) - 8
+		row.position.x = (SKILL_SLOTS.size() - count) * (SKILL_CELL_MINIMUM.x + 8) / 2
 	var mark_in_range := bool(snapshot.get("mark_target_in_range", false))
 	var mark_remaining := maxf(0.0, float(snapshot.get("hunter_mark_remaining_seconds", 0.0)))
 	var marked_id := int(snapshot.get("marked_entity_id", 0))
@@ -346,8 +379,24 @@ func _apply_cell(node_name: String, text: String, detail: String, tone: String, 
 	state_label.add_theme_font_size_override("font_size", SKILL_STATE_FONT_SIZE)
 	state_label.add_theme_color_override("font_color", Color("ffd997") if tone in ["ready", "active"] else (StyleScript.COLOR_PROXY if tone == "locked" else Color("e0e8ed")))
 	icon.modulate = Color.WHITE if not disabled or tone == "active" else (Color(0.18, 0.21, 0.24) if tone == "unequipped" else Color(0.56, 0.58, 0.64))
-	StyleScript.style_action_button(button, disabled, tone)
 	_apply_cooldown_progress(node_name, cooldown_remaining, tone)
+	if _hud.compact:
+		var mask: TextureProgressBar = _cooldown_masks[node_name]
+		var disc := icon.material as ShaderMaterial
+		var rim := Color("f8cb79")
+		if tone == "active":
+			rim = Color("85fff3")
+		elif disabled or tone == "cooldown":
+			rim = Color("8097af")
+		disc.set_shader_parameter("rim", rim)
+		disc.set_shader_parameter("remaining", mask.value)
+		progress.hide()
+		mask.hide()
+		state_label.visible = cooldown_remaining > 0.0 and node_name != "Skill1Button"
+		if state_label.visible:
+			state_label.text = "%.1f" % (ceilf(cooldown_remaining * 10.0) / 10.0)
+	else:
+		StyleScript.style_action_button(button, disabled, tone)
 	_update_detail(node_name, detail)
 
 

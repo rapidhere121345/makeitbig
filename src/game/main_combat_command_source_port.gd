@@ -5,16 +5,21 @@ extends "res://src/systems/combat_command_source_port.gd"
 ## The source receives this object instead of a string-keyed callback bag.
 
 var owner: Node2D = null
-var adapter: RefCounted = null
+# Main owns the adapter. The adapter and its command source both retain this
+# port, so a strong reference back would keep every closed arena alive.
+var _adapter: WeakRef
+var adapter: RefCounted:
+	get:
+		return _adapter.get_ref() if _adapter != null else null
 
 
 func bind(main_owner: Node2D, input_adapter: RefCounted) -> Dictionary:
 	if main_owner == null or input_adapter == null:
 		owner = null
-		adapter = null
+		_adapter = null
 		return {"ok": false, "error": "invalid_main_command_source_owner"}
 	owner = main_owner
-	adapter = input_adapter
+	_adapter = weakref(input_adapter)
 	return {"ok": true, "error": ""}
 
 

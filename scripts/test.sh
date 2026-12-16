@@ -284,8 +284,8 @@ else
 fi
 
 # The shipped side view has a separate simulation and settlement reference.
-# With contact-timed charge dodges the smoke driver takes 359 boss ticks and 193 Auto ticks.
-SIDE_HASH="cbbf2ac1a757e39bb203c92dfe75e98b895871aeec787d3ce3eb0c9e310e1d8a"
+# Continuous expeditions take 13362 ticks on the boss route and 12778 in Auto certification.
+SIDE_HASH="95f945cb823e7c16329d23216ff28466efbbb2c954c223a481cf448da7437047"
 for render_rate in 30 60 144; do
   replay_check "side view ${render_rate}Hz" "$STATE_DIR/side-${render_rate}hz.sha256" "$SIDE_HASH" \
     --side-view --fixed-fps "$render_rate"

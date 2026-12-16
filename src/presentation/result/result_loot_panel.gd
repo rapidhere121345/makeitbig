@@ -10,6 +10,7 @@ const ShellThemeScript = preload("res://src/presentation/shell_theme.gd")
 const SideGear := preload("res://src/presentation/side_gear.gd")
 const UiKit := preload("res://src/presentation/ui_kit.gd")
 const ResultTextScript = preload("res://src/presentation/result/result_text.gd")
+const Engraving := preload("res://src/presentation/result/result_engraving.gd")
 const ResultWidgetsScript = preload("res://src/presentation/result/result_widgets.gd")
 
 const DROP_HEADING := "Rewards"
@@ -75,7 +76,7 @@ func build_detail_overlay() -> void:
 	detail_dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	detail_dim.mouse_filter = Control.MOUSE_FILTER_STOP
 	_equipment_detail_overlay.add_child(detail_dim)
-	var detail_panel := PanelContainer.new()
+	var detail_panel := Engraving.new(Engraving.Kind.REPORT, Vector4(28, 24, 28, 24))
 	detail_panel.name = "EquipmentDetailPanel"
 	detail_panel.set_anchors_preset(Control.PRESET_CENTER)
 	detail_panel.set_offsets_preset(Control.PRESET_CENTER)
@@ -86,7 +87,6 @@ func build_detail_overlay() -> void:
 	detail_panel.offset_right = 450.0
 	detail_panel.offset_top = -300.0
 	detail_panel.offset_bottom = 300.0
-	detail_panel.add_theme_stylebox_override("panel", ResultWidgetsScript.frame(ShellThemeScript.INK, ShellThemeScript.AMBER, 2))
 	_equipment_detail_overlay.add_child(detail_panel)
 	var detail_column := VBoxContainer.new()
 	detail_column.add_theme_constant_override("separation", 10)
@@ -103,6 +103,7 @@ func build_detail_overlay() -> void:
 	_equipment_detail_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	detail_header.add_child(_equipment_detail_title)
 	var close_button := Button.new()
+	ResultWidgetsScript.style_link(close_button)
 	close_button.name = "EquipmentDetailClose"
 	close_button.text = EQUIPMENT_DETAIL_CLOSE_TEXT
 	close_button.pressed.connect(_on_equipment_detail_closed)
@@ -123,10 +124,8 @@ func build_detail_overlay() -> void:
 
 
 func build(parent: Control) -> void:
-	var panel := PanelContainer.new()
+	var panel := Engraving.new(Engraving.Kind.REWARDS, ResultWidgetsScript.LANE_PADDING)
 	panel.name = "DropPanel"
-	panel.add_theme_stylebox_override("panel", ResultWidgetsScript.surface(
-		ResultWidgetsScript.LOOT_SURFACE, ResultWidgetsScript.PANEL_EDGE, ResultWidgetsScript.LANE_PADDING))
 	panel.size_flags_stretch_ratio = 1.55
 	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -134,10 +133,9 @@ func build(parent: Control) -> void:
 	var column := VBoxContainer.new()
 	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	column.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	column.add_theme_constant_override("separation", 14)
+	column.add_theme_constant_override("separation", 10)
 	panel.add_child(column)
-	var heading := ResultWidgetsScript.heading(DROP_HEADING)
-	heading.add_theme_color_override("font_color", ResultWidgetsScript.GOLD)
+	var heading := ResultWidgetsScript.section(DROP_HEADING, "cache")
 	column.add_child(heading)
 	_loot_scroll = ScrollContainer.new()
 	_loot_scroll.name = "ResultLootScroll"
@@ -149,7 +147,7 @@ func build(parent: Control) -> void:
 	var loot := VBoxContainer.new()
 	loot.name = "LootContent"
 	loot.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	loot.add_theme_constant_override("separation", 14)
+	loot.add_theme_constant_override("separation", 8)
 	_loot_scroll.add_child(loot)
 	var summary_row := HBoxContainer.new()
 	summary_row.name = "RewardSummaryRow"
@@ -163,6 +161,7 @@ func build(parent: Control) -> void:
 	reward_label.add_theme_color_override("font_color", ShellThemeScript.NEUTRAL)
 	summary_row.add_child(reward_label)
 	_reward_detail_button = Button.new()
+	ResultWidgetsScript.style_link(_reward_detail_button)
 	_reward_detail_button.name = "RewardDetailButton"
 	_reward_detail_button.text = REWARD_DETAIL_SHOW_TEXT
 	_reward_detail_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -205,6 +204,7 @@ func build(parent: Control) -> void:
 	_equipment_pagination.alignment = BoxContainer.ALIGNMENT_CENTER
 	column.add_child(_equipment_pagination)
 	_previous_page_button = Button.new()
+	ResultWidgetsScript.style_link(_previous_page_button)
 	_previous_page_button.name = "EquipmentPreviousPage"
 	_previous_page_button.text = PREVIOUS_PAGE_TEXT
 	_previous_page_button.pressed.connect(_on_previous_equipment_page)
@@ -217,6 +217,7 @@ func build(parent: Control) -> void:
 	_page_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_equipment_pagination.add_child(_page_label)
 	_next_page_button = Button.new()
+	ResultWidgetsScript.style_link(_next_page_button)
 	_next_page_button.name = "EquipmentNextPage"
 	_next_page_button.text = NEXT_PAGE_TEXT
 	_next_page_button.pressed.connect(_on_next_equipment_page)
@@ -420,10 +421,8 @@ func _on_proxy_detail_pressed() -> void:
 
 ## The featured item shows its published icon, name and use in the current build.
 func _equipment_card(entry: Dictionary, entry_index: int) -> PanelContainer:
-	var card := PanelContainer.new()
+	var card := Engraving.new(Engraving.Kind.ITEM, Vector4(16, 14, 16, 14))
 	card.name = CARD_NODE_NAME
-	card.add_theme_stylebox_override("panel", ResultWidgetsScript.surface(
-		ResultWidgetsScript.ITEM_SURFACE, ResultWidgetsScript.ITEM_EDGE, Vector4(16, 16, 16, 16)))
 	card.set_meta(CARD_AUDIT_META, equipment_field_text(entry))
 
 	var row := HBoxContainer.new()
@@ -434,10 +433,8 @@ func _equipment_card(entry: Dictionary, entry_index: int) -> PanelContainer:
 	if subject_texture == null and not canonical_id.is_empty():
 		subject_texture = _screen.art.icon(canonical_id)
 	if subject_texture != null:
-		var icon_well := PanelContainer.new()
-		icon_well.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-		icon_well.add_theme_stylebox_override("panel", ResultWidgetsScript.surface(
-			Color("12110f"), ResultWidgetsScript.PANEL_EDGE, Vector4(16, 16, 16, 16)))
+		var icon_well := Engraving.new(Engraving.Kind.MOUNT, Vector4(38, 38, 38, 38))
+		icon_well.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		row.add_child(icon_well)
 		var subject := ResultWidgetsScript.icon_node(subject_texture)
 		subject.name = BASE_ICON_NODE_NAME
@@ -486,6 +483,7 @@ func _equipment_card(entry: Dictionary, entry_index: int) -> PanelContainer:
 		actions.add_child(review_button)
 
 	var detail_button := Button.new()
+	ResultWidgetsScript.style_link(detail_button)
 	detail_button.name = "EquipmentDetailButton"
 	detail_button.text = EQUIPMENT_DETAIL_TEXT
 	detail_button.tooltip_text = "Show this item's full stats"

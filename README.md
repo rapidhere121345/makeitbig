@@ -1,8 +1,8 @@
 # Make It Big
 
-Make It Big is a pixel-art dark-fantasy loot demo built with Godot 4.7.2. Play a bow-wielding Wanderer, prepare equipment and builds in Hearthside, explore the old roads of the frozen wastes, and challenge the Threshold Colossus.
+Make It Big is a playable dark-fantasy loot RPG in development, built with Godot 4.7.2. Play the Ranger, prepare a build in Hearthside, explore the frozen roads and challenge the Threshold Colossus.
 
-The playable scope is the Ranger's first chapter: tutorial, Hearthside exploration, five residents, chapter contracts, equipment comparison, talents, Training, Law Token forging, Manual/Auto combat, and the return to town after the Colossus. Later chapters, two additional classes, and higher-tier endgame systems remain plans.
+The current build includes the Ranger's first chapter and the first two hunts of Act II. Explore town, talk to five residents, compare equipment, spend talent points, train, forge Laws and earn Auto combat. The rest of Act II, the Alchemist, the Mage and the endgame are planned. See the [Stage 2 plan](docs/STAGE_2.md).
 
 ## Run
 
@@ -42,9 +42,30 @@ restrictions.
 
 The game opens in a side view. Walk, dodge and land a shot in the opening drill, then enter Hearthside. Talk to the five residents or visit the Contract Board, Loadout, Tempering Anvil, Training and Auto stations. Choose Manual or Auto when departing. The mode stays fixed for that contract.
 
+Hover over a town icon or select it with Tab to see its name. A gold dot marks unread journal entries or available talent points. The bell opens Town News, including your level, objectives and recent results.
+
+In Manual combat, the circular icons show equipped actions and their keys. The rings dim during cooldowns. Auto hides the action row. Open the bar chart or press Tab to see enemy health, range and combat details.
+
+Each side-view contract is one continuous journey, designed for about 5–10 minutes. The line beneath the location name tracks your progress. Move east or keep holding Space between fights. Health and cooldowns carry over as the scenery changes.
+
+At a shrine, press F to recover up to 40% of maximum health, or pass it for 40% extra damage over the next three encounters. Treasure chests grant both effects. Auto makes the choice for you.
+
 The five battlefields share one horizontal lane. Watch the striped floor warnings and move clear or time a dodge as the bar fills. A barrier protects some elites periodically. The Threshold Colossus changes its attack pattern when it reaches 60% health.
 
-After each stage you advance automatically when no drops remain. **Next Stage** and **Finish Task** let you leave equipment behind. Auto collects available drops. Collected equipment goes to the backpack at settlement. Forge previews are free and confirming the forge spends Law Tokens.
+For equipment drops, release Space and follow the loot arrow. Press F within reach to pick up the item. Going far enough east or pressing Enter leaves it behind. Auto collects available drops. Collected equipment goes to the backpack at settlement. Forge previews are free and confirming the forge spends Law Tokens.
+
+## Act II · Stonechannel
+
+Finish Auto certification, return to Hearthside and open the Contract Board. A certified save can continue here immediately. In side view, choose either hunt in Manual or Auto.
+
+| Hunt | What to watch | Victory gear focus |
+| --- | --- | --- |
+| Ironfall | Falling presses knock you back. Higher ranks add outward strikes and a second hit in the middle. | Maximum Health |
+| Prism Ford | Beams hit three lanes. Higher ranks sweep the gaps before lighting the original lanes again. | Piercing Arrow Continuation Chance |
+
+Each victory grants 220 XP and three gear rolls. Rank I guarantees one focused roll, Rank II guarantees two and Rank III guarantees all three. Each hunt advances independently on victory. Rank III remains replayable. The town counter counts the six ranks cleared across both hunts.
+
+## Other modes and settings
 
 The original overhead mode remains available with `godot --path . -- --classic`. Both modes use the existing profile and progression system.
 

@@ -7,6 +7,7 @@ Long-lived references for systems, narrative, host workflows, and art production
 - [RELEASE_WORKFLOW.md](RELEASE_WORKFLOW.md): versioned GitHub Releases, Windows/Linux/macOS downloads, checksums, and publication gates.
 - [MACOS.md](MACOS.md): macOS download, Linux-side export, and package verification.
 - [LANGUAGE_POLICY.md](LANGUAGE_POLICY.md): English source language, Simplified Chinese localization, and pinned authentic originals.
+- [Stage 2 plan](STAGE_2.md) separates playable Stonechannel hunts from proposed Act II milestones.
 - [SYSTEMS_DESIGN.md](SYSTEMS_DESIGN.md): full-game systems model and long-term plans.
 - [narrative/](narrative/README.md): world, story, and experience units.
 - [rebuild/ARCHITECTURE.md](rebuild/ARCHITECTURE.md): current runtime architecture, spatial truth, fixed-tick pipeline, and the modular town chain.

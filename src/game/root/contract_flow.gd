@@ -7,6 +7,7 @@ extends RefCounted
 ## deferred result route, and reaches the shell through GameRoot's public API.
 const SceneRouterScript = preload("res://src/game/scene_router.gd")
 const ContractPlanScript = preload("res://src/game/contract_plan.gd")
+const Hunts := preload("res://src/systems/stonechannel.gd")
 const EarlyItemRegistryScript = preload("res://src/content/early_item_registry.gd")
 const CoreResult := preload("res://src/core/result.gd")
 
@@ -104,6 +105,11 @@ func launch_contract(config: Dictionary) -> Dictionary:
 		_root.present_contract(String(plan_result.get("error", "contract_plan_failed")))
 		return plan_result
 	var room_plan: Dictionary = (plan_result.get("plan", {}) as Dictionary).duplicate(true)
+	if Hunts.FAMILIES.has(room_plan.contract_id):
+		if not _root.side_view:
+			return CoreResult.failure("side_view_required")
+		var counts: Dictionary = _root.application_state.profile.progression.repeatable_completion_counts
+		Hunts.prepare(room_plan, counts)
 	if not _root.prototype_debug.force_family.is_empty():
 		_apply_forced_drop_family(room_plan, _root.prototype_debug.force_family)
 	planned_config["room_plan"] = room_plan

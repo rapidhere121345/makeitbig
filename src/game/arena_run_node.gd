@@ -18,6 +18,11 @@ func start_session(_config: Dictionary) -> Dictionary:
 	return {"ok": false, "error": "room_runtime_api_unavailable"}
 
 
+## A traveling party can accept the next reward interval in the same scene.
+func continues_in_place() -> bool:
+	return false
+
+
 func set_effects_volume(_value: float) -> void:
 	pass
 

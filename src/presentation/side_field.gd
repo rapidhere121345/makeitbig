@@ -1,5 +1,6 @@
 extends Control
 ## Scrolling field. Draw coordinates are in the fixed 1280 × 720 combat stage.
+const Pixels := preload("res://src/presentation/hud_pixel_art.gd")
 const Art := preload("res://src/presentation/side_art.gd")
 const Actors := preload("res://src/presentation/side_actors.gd")
 const Ground := preload("res://src/presentation/grounding_effects.gd")
@@ -29,7 +30,15 @@ func follow() -> void:
 	var center := 640.0
 	if battle.boss_room and not battle.foes.is_empty():
 		center -= clampf((battle.foes[0].x-battle.x)*0.52,-115,115)
-	camera_left = clampf(roundf(battle.x*2-center),0,battle.LENGTH*2-1280)
+	var road = battle.expedition
+	if road != null:
+		var a: Array = Art.SKY_LIGHT[road.layout]
+		var b: Array = Art.SKY_LIGHT[road.destination]
+		material.set_shader_parameter("sky", Color(a[0]).lerp(Color(b[0]), road.blend))
+		material.set_shader_parameter("key", Color(a[1]).lerp(Color(b[1]), road.blend))
+		camera_left = maxf(roundf(battle.x*2-center), 0)
+	else:
+		camera_left = clampf(roundf(battle.x*2-center),0,battle.LENGTH*2-1280)
 	queue_redraw()
 
 func screen_x(value: float) -> float:
@@ -39,19 +48,34 @@ func _draw() -> void:
 	if battle == null:
 		return
 	var time := float(battle.tick)/30
-	Art.backdrop(self,battle.room.layout_id,camera_left,time)
+	var road = battle.expedition
+	if road != null:
+		Art.expedition_backdrop(self, road.layout, road.destination, road.blend, camera_left, time)
+		if is_finite(road.shrine_x):
+			_wayside(screen_x(road.shrine_x), road.treasure, time)
+		if road.traveling:
+			_trail(time)
+	else:
+		Art.backdrop(self,battle.room.layout_id,camera_left,time)
 	for a in battle.attacks:
+		if a.start > battle.tick:
+			continue
 		var pct: float = 1.0 - float(a.due-battle.tick)/(a.due-a.start)
 		var w: float = a.radius*4
 		var left := screen_x(a.x)-w*0.5
-		var r := Rect2(left,FLOOR_Y-6,w,19)
+		if a.kind in ["ironfall", "prism"]:
+			_hunt_warning(a.kind, roundf(screen_x(a.x)), w, pct)
+		var hunt: bool = a.kind in ["ironfall", "prism"]
+		var r := Rect2(left, FLOOR_Y + 16 if hunt else FLOOR_Y - 6, w, 16 if hunt else 19)
+		draw_rect(r.grow(2), Color("100d1cec"))
 		draw_rect(r,Color("420d20cb"))
-		draw_rect(Rect2(left,FLOOR_Y-6,w*pct,19),Color("e43a35cb"))
+		var accent := MINT if a.kind == "prism" else AMBER if hunt else RED
+		draw_rect(Rect2(r.position,Vector2(w*pct,r.size.y)), Color("3961ab") if a.kind == "prism" else Color("e43a35cb"))
 		for j in range(0,int(w)-10,16):
-			draw_line(Vector2(left+j,FLOOR_Y+12),Vector2(left+j+10,FLOOR_Y-5),Color("ffac698e"),3)
-		draw_rect(r,Color("ffbb80") if pct>0.72 else RED,false,2)
+			draw_line(Vector2(left+j,r.end.y-1),Vector2(left+j+10,r.position.y+1),Color(accent,0.8),3)
+		draw_rect(r, Color("fff1c0") if pct > 0.72 else accent, false, 2)
 		for edge in [left,left+w]:
-			draw_line(Vector2(edge,FLOOR_Y-17),Vector2(edge,FLOOR_Y+12),RED,3)
+			draw_line(Vector2(edge,r.position.y-10),Vector2(edge,r.end.y),accent,3)
 	for fx in battle.effects:
 		if fx.kind == "death":
 			_fallen(fx)
@@ -92,6 +116,88 @@ func _draw() -> void:
 	for fx in battle.effects:
 		if fx.kind != "death":
 			_effect(fx)
+
+# Read the same width, centre and warning clock as the ground stripes.
+# The hanging press and split crystal remain above the actor silhouettes.
+func _hunt_warning(kind: String, center: float, width: float, progress: float) -> void:
+	var iron := kind == "ironfall"
+	var light := Color("ffbb52") if iron else Color("8bfaff")
+	var y := roundf(148.0 + progress * progress * (154 if iron else 54))
+	draw_set_transform(Vector2(center, y))
+	var height := FLOOR_Y - y
+	draw_rect(Rect2(-width / 2, 0, width, height), Color(light, 0.035 + progress * 0.08))
+	for side in [-1, 1]:
+		var edge: float = side * (width / 2 - 2)
+		draw_line(Vector2.ZERO, Vector2(edge, height), Color("11192f85"), 5)
+		draw_line(Vector2.ZERO, Vector2(edge, height), Color(light, 0.75), 2)
+	if iron:
+		for side in [-1, 1]:
+			for index in range(0, int(y) + 10, 14):
+				var link := Rect2(side * 35 - 5, -index - 15, 10, 16)
+				draw_rect(link, Color("160e20"), false, 5)
+				draw_rect(link, Color("ab8563"), false, 2)
+		_press()
+	else:
+		var facets := PackedVector2Array([Vector2(0,-32),Vector2(19,0),Vector2(0,32),Vector2(-19,0)])
+		draw_polyline(PackedVector2Array([facets[0],facets[1],facets[2],facets[3],facets[0]]), Color("282353"), 8)
+		draw_polygon(facets, PackedColorArray([Color.WHITE,Color("9872fc"),light,Color("32579f")]))
+		draw_polyline(PackedVector2Array([facets[0],facets[1],facets[2],facets[3],facets[0]]), light, 3)
+		draw_line(facets[0], facets[2], Color.WHITE, 3)
+		draw_line(facets[1], facets[3], Color("c5dfff"), 2)
+		draw_rect(Rect2(-5,32,10,height-32), Color("191454a0"))
+		draw_rect(Rect2(-2,32,4,height-32), Color(light, 0.72 + progress * 0.25))
+	draw_set_transform(Vector2.ZERO)
+
+
+func _press() -> void:
+	var metal := Color("251924")
+	draw_rect(Rect2(-55,-18,110,40), metal)
+	draw_rect(Rect2(-53,-15,106,28), Color("7b4838"))
+	draw_rect(Rect2(-52,-15,104,3), AMBER)
+	draw_rect(Rect2(-52,-10,104,19), Color("382838"))
+	for side in [-1, 1]:
+		for x in [15,23]:
+			draw_rect(Rect2(x*side-2,-6,5,13), Color("da6531"))
+			draw_rect(Rect2(x*side-1,-3,3,10), Color("fff7ad"))
+		for x in [34,47]:
+			draw_rect(Rect2(x*side-6,-21,12,39),metal)
+			draw_rect(Rect2(x*side-4,-19,8,33),Color("91502b"))
+			draw_rect(Rect2(x*side-4,-18,3,31),Color("e2a356"))
+			for y in [-12,6]:
+				draw_rect(Rect2(x*side-3,y,6,6),metal)
+				draw_rect(Rect2(x*side-2,y,4,3),AMBER)
+	var seal := PackedVector2Array([Vector2(0,-19),Vector2(14,-1),Vector2(0,17),Vector2(-14,-1)])
+	draw_colored_polygon(seal,metal)
+	draw_colored_polygon(PackedVector2Array([Vector2(0,-14),Vector2(10,-1),Vector2(0,12),Vector2(-10,-1)]),AMBER)
+	draw_rect(Rect2(-3,-7,6,11),Color("fffcd1"))
+	draw_rect(Rect2(-52,16,104,3), Color("ffe891"))
+	for x in range(-45,46,15):
+		draw_colored_polygon(PackedVector2Array([Vector2(x-7,21),Vector2(x+7,21),Vector2(x,33)]),metal)
+		draw_line(Vector2(x-5,21),Vector2(x,29),AMBER,3)
+
+
+func _trail(time: float) -> void:
+	for i in 3:
+		var pos := Vector2(1172 + i * 20, FLOOR_Y - 36)
+		var tint := Color(AMBER, 0.62 + sin(time * 4 - i) * 0.32)
+		draw_texture_rect(Pixels.texture("right"), Rect2(pos, Vector2(14, 26)), false, tint)
+
+
+func _wayside(at: float, cache: bool, time: float) -> void:
+	var feet := Vector2(at, FLOOR_Y)
+	var accent := AMBER if cache else MINT
+	Ground.draw_pool(self, feet, 74, accent, 0.48)
+	if cache:
+		Ground.draw_contact(self, feet, Vector2(60, 10), 0.72)
+		draw_texture_rect(Pixels.texture("cache"), Rect2(feet - Vector2(34, 52), Vector2(68, 56)), false)
+	else:
+		Art.stand(self, 4, at, FLOOR_Y, 136)
+	for i in 13:
+		var rise := fposmod(i * 0.37 + time * 0.55, 1.0)
+		var mote := feet + Vector2(36 * sin(i * 7.2 + time), -rise * 105)
+		draw_rect(Rect2(mote.round(), Vector2(3, 3)), Color(accent, 1 - rise))
+	_pointer(feet - Vector2(0, (78 if cache else 151) + 4 * sin(time * 4)), accent)
+
 
 func _fallen(fx: Dictionary) -> void:
 	var age: int = battle.tick-fx.start
@@ -152,6 +258,15 @@ func _effect(fx: Dictionary) -> void:
 	var p := Vector2(screen_x(fx.x),FLOOR_Y)
 	if battle.boss_room and fx.kind in ["hit","critical","phase"]:
 		p.y -= 151
+	if fx.kind in ["prism", "ironfall"]:
+		var prism: bool = fx.kind == "prism"
+		var tint := MINT if prism else AMBER
+		var height := 340.0 if prism else 90.0
+		draw_rect(Rect2(p.x-2*fx.radius,p.y-height,4*fx.radius,height), Color(tint,0.42*(1-t)))
+		for i in 7:
+			var center := p + Vector2((i-3)*fx.radius*0.6,0)
+			draw_line(center,center-Vector2(0,height*(1-t)),Color(tint,1-t),4)
+		return
 	if fx.kind=="strike":
 		draw_rect(Rect2(p.x-2*fx.radius,p.y-55*t,4*fx.radius,54*t+6),Color(RED,0.65*(1-t)))
 		for i in 7:
@@ -160,6 +275,11 @@ func _effect(fx: Dictionary) -> void:
 		return
 	var tint := RED if fx.kind=="hurt" else (AMBER if fx.kind=="critical" else Color.WHITE)
 	var label: String = fx.label
+	if fx.kind in ["heal", "boost"]:
+		var boost: bool = fx.kind == "boost"
+		var location := p - Vector2(0, (186 if boost else 142) + 36 * t)
+		_text(label, location, Color(AMBER if boost else MINT, 1.0-t*t))
+		return
 	if fx.kind == "phase":
 		_text(Locale.text("Phase 2"),Vector2(clampf(p.x,95,1185),123),Color(AMBER,1.0-t*t))
 		return

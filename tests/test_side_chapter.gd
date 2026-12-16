@@ -8,6 +8,11 @@ const Town := preload("res://src/presentation/side_town.gd")
 const Chapter := ["mainline_01_first_hunt","mainline_02_priority_under_pressure",
 	"mainline_03_first_elite","mainline_04_hazard_and_forge","mainline_05_growth_gate",
 	"threshold_colossus","auto_certification"]
+const STONECHANNEL_HUNTS := {
+	"stonechannel_ironfall": {"mode": "Manual", "seed": 311, "family": "maximum_health"},
+	"stonechannel_prism": {"mode": "Auto", "seed": 52969, "family": "piercing_continuation"},
+}
+const STONECHANNEL_RANKS := 3
 var game
 var failures: Array[String] = []
 var frames := {}
@@ -106,34 +111,45 @@ func _play() -> void:
 			game.request_facility_action("training","run_training_trial")
 			game.leave_facility()
 		game.open_contract()
+		if id == "auto_certification" and not _check_stonechannel_lock():
+			return
 		var result: Dictionary = game.launch_contract({"contract_id":id,"mode":"Auto" if id=="auto_certification" else "Manual","seed":311})
 		if not _expect(result.ok and game.current_route=="arena", "launch %s %s" % [id,result.get("error","")]):
 			return
-		var count := 0
-		while game.current_route=="arena" and count<4:
-			count += 1
-			var room = game.current_screen.get("_current_runtime")
-			if not _expect(room is Room,"side room for "+id):
-				return
-			room.set_process(false)
-			var sim = room.battle
-			for i in 5400:
-				if sim.boss_room and not sim.foes.is_empty() and sim.foes[0].phase==2 and sim.attacks.any(func(a): return a.source>0):
-					phase_two = true
-				if captures and i==48:
-					await _shot("auto" if sim.auto else sim.room.layout_id)
-				if captures and sim.boss_room and phase_two and not sim.attacks.is_empty():
-					await _shot("awakened")
-				if captures and not sim.drops.is_empty():
-					await _shot("pickup")
-				room.step_tick({} if sim.auto else _manual(sim))
-				if room.finished:
-					break
-			print("SIDE ",sim.room.room_id," ",sim.outcome," ticks=",sim.tick," hp=",sim.hp," shots=",sim.shots," hits=",sim.hits)
-			if not _expect(room.finished and sim.outcome=="victory","room stalled or lost "+sim.room.room_id):
-				return
-			if sim.loot.enabled() and not sim.loot.settlement_snapshot().get("items",[]).is_empty():
-				picked = true
+		var room = game.current_screen.get("_current_runtime")
+		if not _expect(room is Room,"side expedition for "+id):
+			return
+		room.set_process(false)
+		var sim = room.battle
+		var previous_index := 0
+		var previous_x: float = sim.x
+		var previous_tick := 0
+		for i in 30000:
+			if sim.boss_room and not sim.foes.is_empty() and sim.foes[0].phase==2 and sim.attacks.any(func(a): return a.source>0):
+				phase_two = true
+			if captures and i==48:
+				await _shot("auto" if sim.auto else sim.room.layout_id)
+			if captures and sim.boss_room and phase_two and not sim.attacks.is_empty():
+				await _shot("awakened")
+			if captures and not sim.drops.is_empty():
+				await _shot("pickup")
+			room.step_tick({} if sim.auto else _manual(sim), captures and i % 6 == 0)
+			if sim.config.room_index != previous_index:
+				_expect(not room.finished and game.current_screen.get("_current_runtime") == room, "scene changed in transit")
+				_expect(absf(sim.x - previous_x) < 32.0 and sim.tick == previous_tick + 1, "journey reset at checkpoint")
+				previous_index = sim.config.room_index
+				room.set_process(false)
+			previous_x = sim.x
+			previous_tick = sim.tick
+			if room.finished:
+				break
+		print("SIDE ",sim.room.room_id," ",sim.outcome," ticks=",sim.tick," hp=",sim.hp," shots=",sim.shots," hits=",sim.hits)
+		if not _expect(room.finished and sim.outcome=="victory","room stalled or lost "+sim.room.room_id):
+			return
+		_expect(sim.tick >= 9000 and sim.tick <= 18000, "scripted expedition outside 5-10 minutes: "+id)
+		_expect(sim.expedition.cleared == sim.expedition.total and sim.x > 20000, "journey ended short")
+		if sim.loot.enabled() and not sim.loot.settlement_snapshot().get("items",[]).is_empty():
+			picked = true
 		if not _expect(game.current_route=="result","settled "+id):
 			return
 		await _shot("rewards")
@@ -145,14 +161,147 @@ func _play() -> void:
 			game.leave_result()
 	_expect(phase_two,"boss enters phase two")
 	_expect(picked,"real pickup settled")
-	# Smoke sessions suppress automatic writes. Persist the real result into
-	# this run's isolated save directory, then mount a fresh scene from it.
-	_expect(game.save_store.save(game.application_state.persistent_payload("base")).ok,"write isolated save")
+	if not _save_and_reload("chapter completion"):
+		return
+	await _shot("stonechannel-town")
+	if (await _play_repeatable("side_targeted_equipment", "Manual", 311)).is_empty():
+		return
+	if (await _play_repeatable("side_affix_and_law_tallies", "Auto", 52969)).is_empty():
+		return
+	for id in STONECHANNEL_HUNTS:
+		if not await _play_stonechannel_ranks(id):
+			return
+	if not _save_and_reload("Stonechannel completions"):
+		return
+	for id in STONECHANNEL_HUNTS:
+		_expect(_repeatable_completions(id) == STONECHANNEL_RANKS,
+			"all victories persist after reload for " + id)
+	# A repeat stays at Rank III. An interrupted hunt grants no victory or gear.
+	game.open_contract()
+	var hunt_id := "stonechannel_ironfall"
+	var gear_before: int = game.application_state.profile.inventory.equipment.size()
+	var repeat: Dictionary = game.launch_contract({"contract_id": hunt_id, "mode": "Manual", "seed": 522})
+	if not _expect(repeat.ok and game.current_route == "arena", "mastered hunt replay"):
+		return
+	var runtime = game.current_screen.get("_current_runtime")
+	runtime.set_process(false)
+	var battle = runtime.battle
+	_expect(battle.hunt_rank == 3, "rank cap")
+	var start_x: float = battle.x
+	for tick in 35:
+		runtime.step_tick({}, false)
+	_expect(battle.hp < battle.maximum and battle.x < start_x, "unavoided iron strike pushes the Ranger back")
+	game.current_screen.request_abandon()
+	_expect(_repeatable_completions(hunt_id) == 3 and game.application_state.profile.inventory.equipment.size() == gear_before,
+		"abandoning a hunt must not advance it or grant gear")
+
+
+func _check_stonechannel_lock() -> bool:
+	var progress: Dictionary = game.application_state.campaign_progress_snapshot()
+	var locked: Array = progress.get("locked_node_ids", [])
+	for id in STONECHANNEL_HUNTS:
+		_expect(id in locked, id + " appears locked before Auto certification")
+		# The Manual request exercises the campaign lock without the Auto gate.
+		var result: Dictionary = game.launch_contract({"contract_id": id, "mode": "Manual", "seed": 311})
+		if not _expect(not result.ok and result.get("error", "") == "contract_locked"
+				and game.current_route == "contract", id + " rejects launch before Auto certification"):
+			return false
+	return true
+
+
+func _save_and_reload(context: String) -> bool:
+	# Smoke sessions suppress automatic writes. Persist into the isolated save
+	# directory and mount a fresh root so the round trip goes through the codec.
+	var saved: Dictionary = game.save_store.save(game.application_state.persistent_payload("base"))
+	if not _expect(saved.ok, "save " + context):
+		return false
 	game.free()
 	_boot()
-	if game.current_route=="title":
+	if game.current_route == "title":
 		game.continue_game()
-	_expect(game.current_screen is Town and game.application_state.is_auto_mode_unlocked(),"saved campaign reloads in town")
+	return _expect(game.current_screen is Town and game.application_state.is_auto_mode_unlocked(),
+		"reload in town after " + context)
+
+
+func _play_stonechannel_ranks(id: String) -> bool:
+	var hunt: Dictionary = STONECHANNEL_HUNTS[id]
+	_expect(_repeatable_completions(id) == 0, "no prior victories for " + id)
+	for rank in range(1, STONECHANNEL_RANKS + 1):
+		var summary := await _play_repeatable(id, hunt.mode, hunt.seed)
+		if summary.is_empty():
+			return false
+		var rank_label := "%s rank %d" % [id, rank]
+		_expect(int(summary.get("hunt_rank", 0)) == rank, rank_label + " selected automatically")
+		_expect(_repeatable_completions(id) == rank, rank_label + " records one victory")
+		var matches := 0
+		for drop in summary.get("rewards", {}).get("equipment_drops", []):
+			for affix in drop.get("affixes", []):
+				if affix.get("family_id", "") == hunt.family:
+					matches += 1
+					break
+		_expect(matches >= rank, "%s needs %d targeted equipment drops, got %d" % [rank_label, rank, matches])
+	return true
+
+
+func _repeatable_completions(id: String) -> int:
+	var counts: Dictionary = game.application_state.profile.progression.repeatable_completion_counts
+	return int(counts.get(id, 0))
+
+
+func _play_repeatable(id: String, mode: String, seed_value: int) -> Dictionary:
+	game.open_contract()
+	var rank := mini(STONECHANNEL_RANKS, _repeatable_completions(id) + 1) if STONECHANNEL_HUNTS.has(id) else 0
+	if rank > 0 and captures:
+		var picker := game.current_screen.find_child("ContractPicker", true, false) as OptionButton
+		for index in picker.item_count:
+			if picker.get_item_metadata(index).id == id:
+				picker.select(index)
+				picker.item_selected.emit(index)
+		_expect(picker.get_selected_metadata().id == id and picker.get_selected_metadata().hunt_rank == rank,
+			"hunt picker rank "+id)
+		if rank == 3:
+			await _shot(id+"-board")
+			Locale.select("zh_CN")
+			picker.item_selected.emit(picker.selected)
+			await _shot(id+"-zh")
+			Locale.select("en")
+	var result: Dictionary = game.launch_contract({"contract_id": id, "mode": mode, "seed": seed_value})
+	if not _expect(result.ok and game.current_route == "arena",
+			"repeatable launch %s: %s" % [id, result.get("error", "")]):
+		return {}
+	var room = game.current_screen.get("_current_runtime")
+	if not _expect(room is Room, "repeatable side expedition " + id):
+		return {}
+	var sim = room.battle
+	_expect(sim.auto == (mode == "Auto"), "repeatable combat mode " + id)
+	room.set_process(false)
+	var warnings := 0
+	for i in 30000:
+		if rank > 0 and i == 25:
+			var kind := "ironfall" if id == "stonechannel_ironfall" else "prism"
+			for hazard in sim.attacks:
+				if hazard.kind == kind:
+					warnings += 1
+			if captures and rank == 3:
+				room.step_tick({} if sim.auto else _manual(sim), true)
+				await _shot(id)
+				continue
+		room.step_tick({} if sim.auto else _manual(sim), false)
+		if room.finished:
+			break
+	if rank > 0:
+		_expect(warnings == ([1,3,4] if id == "stonechannel_ironfall" else [3,5,8])[rank - 1],
+			"rank pattern "+id+" "+str(rank))
+		await _shot(id+"-result-"+str(rank))
+	print("SIDE ", id, " ", sim.outcome, " ticks=", sim.tick, " hp=", sim.hp)
+	if not _expect(game.current_route == "result" and sim.outcome == "victory", "repeatable route " + id):
+		return {}
+	var summary: Dictionary = game.application_state.last_result
+	_expect(summary.get("expedition", false) and summary.casts == sim.shots and summary.defeated == sim.defeated,
+		"repeatable expedition counters " + id)
+	game.leave_result()
+	return summary
+
 
 func _key(code: Key, down: bool) -> void:
 	var event := InputEventKey.new()
@@ -238,6 +387,8 @@ func _manual(sim) -> Dictionary:
 		if a.due-sim.tick<=2 and absf(sim.x-a.x)<a.radius+4 and a.kind!="contact":
 			action.dodge = true
 			action.move = 1 if sim.x<sim.LENGTH/2 else -1
+	if sim.expedition != null and sim.expedition.traveling and sim.hp < sim.maximum * 0.8:
+		action.pickup = true
 	if sim.outcome=="victory" and not sim.drops.is_empty():
 		action.move = signf(sim.drops[0].position.x-sim.x)
 		action.pickup = true

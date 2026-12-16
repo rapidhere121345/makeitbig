@@ -10,6 +10,7 @@ const ShellThemeScript = preload("res://src/presentation/shell_theme.gd")
 const StyleScript = preload("res://src/presentation/arena_hud/hud_style.gd")
 const CellsScript = preload("res://src/presentation/arena_hud/hud_skill_cells.gd")
 
+const Glyph := preload("res://src/presentation/hud_glyph.gd")
 const TOP_BAR_HEIGHT: float = 86.0
 const TOP_PANEL_HEIGHT: float = 76.0
 const HERO_FRAME_RECT := Rect2(6.0, 4.0, 344.0, TOP_PANEL_HEIGHT)
@@ -64,11 +65,14 @@ func build() -> void:
 	var boss_layout := StyleScript.layout("BossFrameLayout", _hud._boss_frame)
 	var utility_layout := StyleScript.layout("UtilityFrameLayout", _hud._utility_frame)
 	for holder: Control in [hero_layout, boss_layout]:
-		var banner := StyleScript.Banner.new(holder == hero_layout)
+		if _hud.compact and holder == boss_layout:
+			continue
+		var banner := StyleScript.Banner.new(holder == hero_layout, _hud.compact)
 		banner.name = "HeroPortrait" if holder == hero_layout else "EncounterBackdrop"
 		holder.add_child(banner)
 		banner.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var identity := _style.heading("Ranger")
+	identity.visible = not _hud.compact
 	identity.add_theme_color_override("font_color", Color("f3cd90"))
 	StyleScript.place(hero_layout, identity, Rect2(84, 1, 78, 26))
 	# A compact read-only cue sits below the target card, clear of the hero,
@@ -187,6 +191,7 @@ func build() -> void:
 	_hud._mode_label.name = "ModeLabel"
 	_hud._mode_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var backdrop := Panel.new()
+	backdrop.visible = not _hud.compact
 	backdrop.name = "ModePlate"
 	backdrop.add_theme_stylebox_override("panel", StyleScript.plate(Color("08121cef"), Color("d6bc7f77"), 14))
 	StyleScript.place(utility_layout, backdrop, Rect2(115, 0, 109, 29))
@@ -199,7 +204,7 @@ func build() -> void:
 	_hud._proxy_label.name = "ProxyLabel"
 	_hud._proxy_label.add_theme_font_size_override("font_size", 18)
 	_hud._proxy_label.clip_text = true
-	_hud._return_button = Button.new()
+	_hud._return_button = Glyph.new("pause", "ReturnButton") if _hud.compact else Button.new()
 	_hud._return_button.name = "ReturnButton"
 	_hud._return_button.text = "Leave"
 	_hud._return_button.tooltip_text = "Leave Contract"
@@ -211,10 +216,11 @@ func build() -> void:
 	# Theme padding keeps these buttons readable at the 18px floor. Keep them high
 	# enough in the utility card that their real minimum size remains contained.
 	StyleScript.place(utility_layout, _hud._return_button, Rect2(2, 36, 109, 36), true)
-	_hud._summary_toggle_button = Button.new()
+	_hud._summary_toggle_button = Glyph.new("report", "SummaryToggleButton") if _hud.compact else Button.new()
 	_hud._summary_toggle_button.name = "SummaryToggleButton"
-	StyleScript.utility_button(_hud._summary_toggle_button)
-	StyleScript.utility_button(_hud._return_button)
+	if not _hud.compact:
+		StyleScript.utility_button(_hud._summary_toggle_button)
+		StyleScript.utility_button(_hud._return_button)
 	_hud._summary_toggle_button.focus_mode = Control.FOCUS_NONE
 	_hud._summary_toggle_button.add_theme_font_size_override("font_size", 18)
 	_hud._summary_toggle_button.tooltip_text = "Battle Report · Tab"
@@ -295,4 +301,10 @@ func build() -> void:
 	_hud._input_feedback_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hud._input_feedback_label.visible = false
 	StyleScript.place(input_feedback_layout, _hud._input_feedback_label, Rect2(0.0, 0.0, 608.0, 24.0))
+	if _hud.compact:
+		for carrier: Control in [top_bar, action_card, input_feedback_card]:
+			carrier.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		input_feedback_card.add_theme_stylebox_override("panel", StyleScript.transparent_panel_style())
+		input_feedback_card.offset_left = 336
+		input_feedback_card.offset_right = 944
 	_hud.set_summary_visible(false)

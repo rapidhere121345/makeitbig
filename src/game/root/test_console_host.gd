@@ -54,7 +54,7 @@ func open_session_menu() -> void:
 func sync_route(route: String) -> void:
 	if session_menu != null:
 		session_menu.close_menu()
-		session_menu.set_route(route)
+		session_menu.set_route(route, _root.side_view)
 
 
 func ensure_session_menu() -> void:
@@ -75,7 +75,7 @@ func ensure_session_menu() -> void:
 	session_menu.menu_scale_requested.connect(_root.display_settings.set_menu_scale)
 	session_menu.render_quality_requested.connect(_root.display_settings.set_render_quality)
 	_root.display_settings.load_player_settings()
-	session_menu.set_route(_root.current_route)
+	session_menu.set_route(_root.current_route, _root.side_view)
 	session_menu.set_resolution_options(DisplayPolicyScript.menu_options(_root.display_settings.usable_display_size(), _root.display_settings.windowed_resolution), _root.display_settings.windowed_resolution)
 	session_menu.sync_settings(_root.display_settings.windowed_resolution, _root.get_window().mode == Window.MODE_FULLSCREEN, _root.display_settings.effects_volume)
 	session_menu.sync_accessibility(_root.display_settings.language_code, _root.display_settings.menu_scale, _root.display_settings.render_quality)

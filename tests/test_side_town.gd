@@ -1,6 +1,7 @@
 extends SceneTree
 ## Side-view town travel, route guards, dialogue receipts and keyboard access.
 
+const Glyph := preload("res://src/presentation/hud_glyph.gd")
 const Town := preload("res://src/presentation/side_town.gd")
 const Assert := preload("res://tests/helpers/assert.gd")
 const PROFILE := {"initial_class": "ranger", "progression": {"proxy_unlocked": false}}
@@ -48,6 +49,12 @@ func _run() -> void:
 	_expect(town.get_navigation_state("forge").reason == "Needs forge reward"
 		and town.get_navigation_state("proxy").reason == "First Colossus Kill", "one of the real facility gates was lost")
 
+	var board := town.get_landmark("contract") as Glyph
+	var journal := town.find_child("OpenStory", true, false) as Glyph
+	var prompt := town.find_child("TownProximityPrompt", true, false) as Button
+	_expect(board.active and board.text.is_empty() and not board.accessibility_name.is_empty(), "board icon missing name or selection")
+	_expect(journal.notified and journal.text.is_empty() and not journal.tooltip_text.is_empty(), "journal unread marker")
+	_expect((town.get_landmark("forge") as Glyph).locked and prompt.visible and "Contract Board" in prompt.text, "lock marker or nearby prompt")
 	_tap(KEY_E)
 	_tap(KEY_C)
 	_tap(KEY_J)
@@ -81,6 +88,8 @@ func _run() -> void:
 	_expect(town.get_hero_position() == Vector2(target_x, Town.FLOOR_Y)
 		and town.get_hero_position() != point_before, "ground click ignored the scrolled camera")
 
+	town.set_hero_position(Vector2(540, Town.FLOOR_Y))
+	_expect(not prompt.visible, "idle street retained a nearby prompt")
 	town.set_hero_position(town.get_world_feature_position("forge"))
 	_expect(not town.activate_nearby_feature() and _destinations.back() == "loadout", "locked forge opened")
 	town.set_hero_position(town.get_world_feature_position("proxy"))

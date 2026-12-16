@@ -219,9 +219,9 @@ func _button(text: String, node_name: String, parent: Node) -> Button:
 	return button
 
 
-func set_route(route: String) -> void:
+func set_route(route: String, in_world_controls := false) -> void:
 	_arena = route == "arena"
-	_launcher.visible = route in ["title", "base", "arena"]
+	_launcher.visible = route == "title" or (not in_world_controls and route in ["base", "arena"])
 	_launcher.text = "Pause Esc" if _arena else "Settings F1"
 	if _arena:
 		preload("res://src/presentation/arena_hud/hud_style.gd").utility_button(_launcher)

@@ -124,6 +124,8 @@ static func outcome_color(outcome: String) -> Color:
 static func reading_text(key: String, source: Dictionary) -> String:
 	match key:
 		"outcome":
+			if source.get("expedition", false) and source.get("outcome") == "final_victory":
+				return "Act I complete"
 			return outcome_text(String(source.get("outcome", "unknown")).to_lower())
 		"elapsed":
 			return elapsed_text(source)
@@ -145,6 +147,8 @@ static func metric_color(key: String, outcome: String) -> Color:
 ## The run time in seconds, or empty when the settlement reports none.
 static func elapsed_text(source: Dictionary) -> String:
 	var value: Variant = reported_number(source, ["elapsed_seconds", "elapsed", "time"])
+	if value != null and source.get("expedition", false):
+		return "%d:%02d" % [int(value) / 60, int(value) % 60]
 	return "%.2f s" % float(value) if value != null else ""
 
 
@@ -173,6 +177,8 @@ static func reported_number(source: Dictionary, keys: Array) -> Variant:
 ## "Completed / Total" from the two authoritative fields, or empty when the payload does
 ## not carry them: no room count is claimed that was not reported.
 static func rooms_text(source: Dictionary) -> String:
+	if source.get("expedition", false):
+		return ""
 	var has_completed := source.has("rooms_completed")
 	var has_total := source.has("room_count")
 	if has_completed and has_total:
@@ -183,6 +189,8 @@ static func rooms_text(source: Dictionary) -> String:
 
 
 static func room_results(result: Dictionary) -> Array:
+	if result.get("expedition", false):
+		return []
 	var value: Variant = result.get("room_results", [])
 	return value if value is Array else []
 

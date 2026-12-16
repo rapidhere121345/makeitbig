@@ -13,7 +13,7 @@ const EXPECTED_COUNTS := {
 	"elite_rules": 2,
 	"bosses": 1,
 	"fixed_nodes": 8,
-	"repeatable_templates": 2,
+	"repeatable_templates": 4,
 }
 const FIXED_KINDS: Array[String] = [
 	"tutorial", "mainline", "mainline", "mainline", "mainline", "mainline", "boss", "auto_certification",
@@ -310,7 +310,7 @@ func _validate_nodes(values: Array, templates: bool, catalogs: Dictionary, all_n
 			all_nodes[id] = node
 		if not (node.get("unlock_prerequisites", null) is Array):
 			failures.append("node %s: unlock_prerequisites must be an array" % id)
-		_validate_string_references(node.get("first_reward_tags", null), catalogs.get("reward_tags", {}), "node %s first_reward_tags" % id, true, failures)
+		_validate_string_references(node.get("first_reward_tags", null), catalogs.get("reward_tags", {}), "node %s first_reward_tags" % id, not templates, failures)
 		_validate_string_references(node.get("drop_tags", null), catalogs.get("drop_tags", {}), "node %s drop_tags" % id, true, failures)
 		_validate_modes(node, id, templates, failures)
 		if templates:

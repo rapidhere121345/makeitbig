@@ -38,8 +38,8 @@ func _test_shipped_contract(failures: Array[String]) -> void:
 			_expect(not String(layout.get(field, "")).strip_edges().is_empty(), "layout %s is missing readable %s" % [String(layout.get("id", "")), field], failures)
 	_expect(data.normal_enemies.size() == 3 and data.elite_rules.size() == 2 and data.bosses.size() == 1,
 		"catalog: expected exactly 3 normal enemies, 2 elite rules, and 1 boss", failures)
-	_expect(data.fixed_nodes.size() == 8 and data.repeatable_templates.size() == 2,
-		"nodes: expected exactly 8 fixed nodes and 2 repeatable templates", failures)
+	_expect(data.fixed_nodes.size() == 8 and data.repeatable_templates.size() == 4,
+		"nodes: expected exactly 8 fixed nodes and 4 repeatable templates", failures)
 	var kinds := {"tutorial": 0, "mainline": 0, "boss": 0, "auto_certification": 0}
 	var problem_ids := {}
 	for node_value in data.fixed_nodes:

@@ -308,6 +308,42 @@
       "drop_tags": ["piercing_probability", "shared_lifetime", "projectile_speed", "targeting_distance", "turn_time", "inscribe_tally", "rewrite_tally", "refine_tally"],
       "allowed_modes": ["Manual", "Auto"],
       "repeatable": true
+    },
+    {
+      "id": "stonechannel_ironfall",
+      "kind": "side_template",
+      "unlock_prerequisites": ["auto_certification"],
+      "room_template": {
+        "room_count": 3,
+        "layout_ids": ["snowbound_road", "river_crossing", "ruined_village", "quarry_pass", "colossus_approach"],
+        "objective_ids": ["hunt_elite"],
+        "hazard_ids": [""],
+        "enemy_ids": ["melee_pursuer", "charging_raider"],
+        "elite_rule_ids": ["summon_reinforcements"],
+        "drop_tags": ["equipment_general"]
+      },
+      "first_reward_tags": [],
+      "drop_tags": ["equipment_general"],
+      "allowed_modes": ["Manual", "Auto"],
+      "repeatable": true
+    },
+    {
+      "id": "stonechannel_prism",
+      "kind": "side_template",
+      "unlock_prerequisites": ["auto_certification"],
+      "room_template": {
+        "room_count": 3,
+        "layout_ids": ["snowbound_road", "river_crossing", "ruined_village", "quarry_pass", "colossus_approach"],
+        "objective_ids": ["hunt_elite"],
+        "hazard_ids": [""],
+        "enemy_ids": ["fan_ranged", "melee_pursuer"],
+        "elite_rule_ids": ["periodic_barrier"],
+        "drop_tags": ["equipment_general"]
+      },
+      "first_reward_tags": [],
+      "drop_tags": ["equipment_general"],
+      "allowed_modes": ["Manual", "Auto"],
+      "repeatable": true
     }
   ]
 }

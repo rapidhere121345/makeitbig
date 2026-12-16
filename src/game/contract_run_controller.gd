@@ -124,18 +124,23 @@ func _prepare_rooms(expected_count: int) -> Dictionary:
 
 
 func _start_room(index: int, emit_change: bool, continued_input: RefCounted = null) -> Dictionary:
-	var runtime := _make_room_runtime()
+	var runtime := _current_runtime if _current_runtime != null else _make_room_runtime()
 	if runtime == null:
 		return _error(ERROR_ROOM_RUNTIME_FACTORY_FAILED)
 	if not runtime is ArenaRunNode or not runtime.has_signal("completed") or not runtime.has_signal("abandoned"):
 		runtime.queue_free()
 		return _error(ERROR_ROOM_RUNTIME_API_UNAVAILABLE)
 
+	var continuing := runtime == _current_runtime
+	if continuing:
+		runtime.disconnect(&"completed", Callable(self, "_on_runtime_completed").bind(runtime, _current_room_index))
+		runtime.disconnect(&"abandoned", Callable(self, "_on_runtime_abandoned").bind(runtime, _current_room_index))
 	_current_room_index = index
 	_current_runtime = runtime
 	runtime.connect(&"completed", Callable(self, "_on_runtime_completed").bind(runtime, index))
 	runtime.connect(&"abandoned", Callable(self, "_on_runtime_abandoned").bind(runtime, index))
-	add_child(runtime)
+	if not continuing:
+		add_child(runtime)
 
 	var room_config := _current_config.duplicate(true)
 	room_config["room_index"] = index
@@ -189,9 +194,10 @@ func _on_runtime_completed(result: Dictionary, runtime: Node, index: int) -> voi
 					return
 				_apply_room_commit_to_context(committed as Dictionary)
 			var continued_input: RefCounted = null
-			if String(_current_config.get("mode", "")) == "Manual" and runtime is ArenaRunNode:
-				continued_input = runtime.take_continuous_manual_input() as RefCounted
-			_retire_current_runtime()
+			if not runtime.continues_in_place():
+				if String(_current_config.get("mode", "")) == "Manual":
+					continued_input = runtime.take_continuous_manual_input() as RefCounted
+				_retire_current_runtime()
 			var next_started := _start_room(index + 1, true, continued_input)
 			if not bool(next_started.get("ok", false)):
 				_room_results.append({
@@ -298,6 +304,11 @@ func _build_summary(outcome: String) -> Dictionary:
 		},
 		"room_results": _room_results.duplicate(true),
 	}
+	if _current_runtime is ArenaRunNode and _current_runtime.continues_in_place():
+		summary["expedition"] = true
+		var plan: Dictionary = _current_config.get("room_plan", {})
+		if plan.has("hunt_rank"):
+			summary["hunt_rank"] = plan.hunt_rank
 	if not room_loot_settlements.is_empty():
 		summary["room_loot_settlements"] = room_loot_settlements.duplicate(true)
 		summary["room_loot_items"] = room_loot_items.duplicate(true)

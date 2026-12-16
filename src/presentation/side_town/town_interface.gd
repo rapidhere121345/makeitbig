@@ -17,10 +17,8 @@ const COPPER_EDGE := Color("785c41")
 const PANEL_FILL := Color("14191cee")
 const QUIET_FILL := Color("13171be6")
 const DESIGN_WIDTH := 1280.0
-const SIGN_WIDTH := 222.0
-const SIGN_HEIGHT := 38.0
-const FACILITY_SIGN_Y := 270.0
-const RESIDENT_SIGN_Y := 365.0
+const Glyph := preload("res://src/presentation/hud_glyph.gd")
+const SIGN_Y := {"contract": 285, "loadout": 275, "forge": 247, "training": 309, "proxy": 265}
 const EDGE_INSET := 24.0
 
 var stops: Dictionary = {}
@@ -28,8 +26,8 @@ var header_buttons: Dictionary = {}
 var profile: Label
 var objective: Label
 var prompt: Button
-var left: Button
-var right: Button
+var left: Glyph
+var right: Glyph
 var news: Control
 var news_close: Button
 var news_objective: Label
@@ -48,83 +46,69 @@ func build(canvas: Control, stop_rows: Array) -> void:
 
 
 func _build_header(canvas: Control) -> void:
-	var header := PanelContainer.new()
+	Glyph.shade(canvas, 126)
+	var header := HBoxContainer.new()
 	header.name = "TownHeader"
 	header.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	header.position = Vector2(16, 12)
-	header.size = Vector2(1248, 76)
-	var style := _surface(PANEL_FILL, COPPER_EDGE, Vector4(14, 6, 14, 6))
-	style.set_border_width_all(0)
-	style.border_width_bottom = 1
-	header.add_theme_stylebox_override("panel", style)
 	canvas.add_child(header)
-
-	var row := HBoxContainer.new()
-	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.add_theme_constant_override("separation", 12)
-	header.add_child(row)
+	header.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	header.offset_left = 30
+	header.offset_right = -20
+	header.offset_top = 15
+	header.add_theme_constant_override("separation", 10)
 	var identity := VBoxContainer.new()
 	identity.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	identity.custom_minimum_size.x = 132.0
-	identity.add_theme_constant_override("separation", -2)
-	row.add_child(identity)
-	var town := _label("Hearthside", "TownIdentity", 19, GOLD)
-	town.theme_type_variation = "DisplayLabel"
+	identity.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	identity.add_theme_constant_override("separation", 0)
+	header.add_child(identity)
+	var town := _label("Hearthside", "TownIdentity", 24, GOLD)
+	town.add_theme_font_override("font", ShellTheme.ui_font())
 	identity.add_child(town)
-	profile = _label("", "TownProfile", 18, ShellTheme.NEUTRAL)
-	identity.add_child(profile)
-
-	objective = _label("", "TownObjective", 21)
-	objective.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	objective.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	objective.add_theme_constant_override("line_spacing", -6)
-	objective.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	row.add_child(objective)
-
-	for spec in [["talents", "Talents C", "OpenCharacter"], ["journal", "Journal J", "OpenStory"], ["news", "News", "TownNews"]]:
-		var button := _button(spec[1], spec[2])
-		button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	objective = _label("", "TownObjective", 19)
+	objective.clip_text = true
+	objective.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	objective.mouse_filter = Control.MOUSE_FILTER_PASS
+	identity.add_child(objective)
+	for spec in [["talents", "Talents C", "OpenCharacter"], ["journal", "Journal J", "OpenStory"], ["news", "News", "TownNews"], ["settings", "Settings F1", "StreetSettings"]]:
+		var button := Glyph.new(spec[0], spec[2])
+		button.describe(spec[1])
+		button.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 		header_buttons[spec[0]] = button
-		row.add_child(button)
+		header.add_child(button)
 	header_buttons.talents.pressed.connect(func(): character_requested.emit())
 	header_buttons.journal.pressed.connect(func(): story_requested.emit())
 	header_buttons.news.pressed.connect(func(): news_toggled.emit())
-	var settings_space := Control.new()
-	settings_space.custom_minimum_size.x = 120
-	settings_space.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.add_child(settings_space)
+	header_buttons.settings.pressed.connect(func(): settings_requested.emit())
+
+
+func set_shortcuts(points: int, unread: int) -> void:
+	header_buttons.talents.describe("Talents C", tr("Talents C · %d") % points if points > 0 else "", points > 0)
+	header_buttons.journal.describe("Journal J", tr("Journal J · %d") % unread if unread > 0 else "", unread > 0)
 
 
 func _build_signs(canvas: Control, rows: Array) -> void:
 	for row: Dictionary in rows:
 		var id := String(row.id)
-		var sign := _button("", "TownStop_" + id.replace(":", "_"))
-		if not id.begins_with("npc:"):
-			sign.add_theme_font_override("font", ShellTheme.ui_font())
-			sign.add_theme_font_size_override("font_size", ShellTheme.MIN_FONT_SIZE)
-		sign.size = Vector2(SIGN_WIDTH, SIGN_HEIGHT)
-		sign.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		var sign := Glyph.new("talk" if id.begins_with("npc:") else id, "TownStop_" + id.replace(":", "_"))
 		sign.pressed.connect(func(): stop_pressed.emit(id))
 		canvas.add_child(sign)
 		stops[id] = sign
 
 
-func set_sign(id: String, text: String, tooltip: String, available: bool, active: bool) -> void:
-	var sign: Button = stops[id]
-	sign.text = text
-	sign.tooltip_text = tooltip
+func set_sign(id: String, title: String, tooltip: String, available: bool, active: bool, locked: bool) -> void:
+	var sign: Glyph = stops[id]
 	sign.disabled = not available
-	sign.add_theme_stylebox_override("normal", _surface(QUIET_FILL, GOLD if active else COPPER_EDGE, Vector4(10, 4, 10, 4)))
-	sign.add_theme_color_override("font_color", GOLD if active else ShellTheme.BONE)
+	sign.locked = locked
+	sign.active = active
+	sign.describe(title, tooltip)
 
 
 func place_sign(id: String, screen_x: float) -> void:
-	var sign: Button = stops[id]
-	var resident := id.begins_with("npc:")
-	var width := 136.0 if resident else SIGN_WIDTH
-	sign.position = Vector2(roundf(screen_x - width * 0.5), RESIDENT_SIGN_Y if resident else FACILITY_SIGN_Y)
-	sign.size = Vector2(width, SIGN_HEIGHT)
-	sign.visible = sign.position.x >= EDGE_INSET and sign.position.x + width <= DESIGN_WIDTH - EDGE_INSET
+	var sign: Glyph = stops[id]
+	var y := int(SIGN_Y.get(id, 360))
+	sign.position = Vector2(roundf(screen_x - 24), y)
+	sign.size = Vector2(48, 48)
+	sign.visible = not sign.disabled and sign.position.x >= EDGE_INSET and sign.position.x + sign.size.x <= DESIGN_WIDTH - EDGE_INSET
 
 
 func sign_visible(id: String) -> bool:
@@ -133,24 +117,26 @@ func sign_visible(id: String) -> bool:
 
 func _build_navigation(canvas: Control) -> void:
 	prompt = _button("", "TownProximityPrompt")
-	prompt.position = Vector2(380, 651)
-	prompt.size = Vector2(520, 42)
+	Glyph.clear_chrome(prompt)
+	prompt.add_theme_font_size_override("font_size", 23)
+	prompt.add_theme_color_override("font_color", Color("ffe0a5"))
+	prompt.add_theme_color_override("font_disabled_color", ShellTheme.BONE)
+	prompt.add_theme_color_override("font_outline_color", Color("070f1b"))
+	prompt.add_theme_constant_override("outline_size", 5)
 	prompt.focus_mode = Control.FOCUS_NONE
 	prompt.pressed.connect(func(): prompt_pressed.emit())
 	canvas.add_child(prompt)
-
-	left = _button("", "TownPreviousStop")
-	left.position = Vector2(24, 651)
-	left.size = Vector2(224, 42)
-	left.hide()
+	prompt.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	prompt.position = Vector2(380, 622)
+	prompt.size = Vector2(520, 52)
+	left = Glyph.new("left", "TownPreviousStop")
+	right = Glyph.new("right", "TownNextStop")
 	left.pressed.connect(func(): walk_pressed.emit(left_id))
-	canvas.add_child(left)
-	right = _button("", "TownNextStop")
-	right.position = Vector2(1032, 651)
-	right.size = Vector2(224, 42)
-	right.hide()
 	right.pressed.connect(func(): walk_pressed.emit(right_id))
-	canvas.add_child(right)
+	for edge: Glyph in [left, right]:
+		edge.hide()
+		canvas.add_child(edge)
+		edge.position = Vector2(28 if edge == left else 1204, 624)
 
 
 func set_edges(previous_id: String, previous_text: String, next_id: String, next_text: String) -> void:
@@ -158,12 +144,15 @@ func set_edges(previous_id: String, previous_text: String, next_id: String, next
 	right_id = next_id
 	left.visible = not previous_id.is_empty()
 	right.visible = not next_id.is_empty()
-	left.text = previous_text
-	right.text = next_text
+	if left.caption != previous_text:
+		left.describe(previous_text)
+	if right.caption != next_text:
+		right.describe(next_text)
 
 
 func set_prompt(text: String, clickable: bool) -> void:
 	prompt.text = text
+	prompt.visible = not text.is_empty()
 	prompt.disabled = not clickable
 	prompt.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if clickable else Control.CURSOR_ARROW
 
@@ -206,6 +195,7 @@ func _build_news(canvas: Control) -> void:
 	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	content.add_theme_constant_override("separation", 14)
 	scroll.add_child(content)
+	profile = _news_line(content, "TownProfile")
 	news_objective = _news_line(content, "TownNewsObjective", GOLD)
 	news_status = _news_line(content, "TownNewsStatus")
 	news_story = _news_line(content, "TownNewsStory")

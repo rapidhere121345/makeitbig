@@ -3,6 +3,9 @@
 The retained records describe historical runs, not the current checkout's test
 status. Consult logs and run fresh checks before making a new acceptance claim.
 
+- [Stonechannel](STONECHANNEL_20261216.md) covers both Act II hunts, three ranks, save reload, the campaign digest and desktop content checks.
+- [Continuous expeditions and Contract Results](SIDE_EXPEDITIONS_20261215.md) covers the nine scripted routes, bilingual reward panels, desktop builds and Linux replay.
+- [Town and combat HUD](SIDE_HUD_20261215.md) covers the new icons, bilingual captures, interaction checks, desktop exports and Linux replays.
 - [Side-view cast and equipment](SIDE_CAST_20261215.md) covers the redraw, gameplay captures, 240 passing checks and desktop package verification.
 - [Ranger typography](TYPOGRAPHY_20261215.md) covers the approved fonts, bilingual visual checks, narrow results layout, 239 passing checks, package contents and Linux replays.
 - [Ranger side-view chapter](SIDE_VIEW_20261215.md) covers the street, combat timing, visual checks, 239 passing checks, both replays and Linux export validation.

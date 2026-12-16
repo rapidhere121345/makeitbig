@@ -1,6 +1,8 @@
 extends RefCounted
 ## One world unit is two logical screen pixels. Positions, collision, windups
 ## and pickups all share the same horizontal axis and 30 Hz clock.
+const Hunts := preload("res://src/systems/stonechannel.gd")
+const Journey := preload("res://src/game/expedition.gd")
 const Skills := preload("res://src/content/ranger_skill_rules.gd")
 const Profiles := preload("res://src/content/early_enemy_profile_registry.gd")
 const Loot := preload("res://src/game/combat_room_loot.gd")
@@ -20,9 +22,16 @@ const LABELS := {"melee_pursuer":"Melee Pursuer", "fan_ranged":"Fan Ranged", "ch
 const WINDUPS := ["slam", "sweep", "lane"]
 
 class Placement extends RoomLootPlacementPort:
+	var limit := LENGTH
 	func is_position_clear(position: Vector2, radius: float) -> bool:
-		return position.is_finite() and position.y == 0 and position.x >= radius and position.x <= LENGTH - radius
+		return position.is_finite() and position.y == 0 and position.x >= radius and position.x <= limit - radius
 
+var expedition: Journey
+var right_edge := LENGTH - EDGE
+var _authored_waves: Array = []
+var _start_shots := 0
+var _start_hits := 0
+var _start_defeated := 0
 var config: Dictionary
 var room: Dictionary
 var build: Dictionary
@@ -76,10 +85,12 @@ var boss_room := false
 var event_id := 0
 var loot_queued := false
 var bonus_time := false
+var hunt_rank := 0
 
 func start(data: Dictionary) -> Dictionary:
 	config = data.duplicate(true)
 	room = config.get("room", {})
+	hunt_rank = int(config.get("room_plan", {}).get("hunt_rank", 0))
 	var context: Dictionary = config.get("framework_context", {})
 	build = context.get("resolved_build", {})
 	if not Build.is_valid_resolved_build(build) or config.get("mode") not in ["Manual", "Auto"]:
@@ -91,7 +102,14 @@ func start(data: Dictionary) -> Dictionary:
 	talents = build.get("talent_capabilities", {})
 	skills = context.active_build.get("skills", [])
 	maximum = float(stats.max_health)
-	hp = maximum
+	hp = maximum if expedition == null else minf(hp, maximum)
+	_start_shots = shots
+	_start_hits = hits
+	_start_defeated = defeated
+	outcome = ""
+	bonus_time = false
+	loot.reset()
+	drops.clear()
 	auto = config.mode == "Auto"
 	smoke_driver = bool(config.get("automation_smoke",false))
 	if auto:
@@ -105,28 +123,43 @@ func start(data: Dictionary) -> Dictionary:
 				prioritise = true
 	var seed_value := int(config.get("seed", 1))
 	rng.seed = seed_value + int(config.get("room_index", 0)) * 101
+	if config.has("room_plan") and expedition == null:
+		expedition = Journey.new()
+		right_edge = 1000000.0
 	if room.has("loot_slots"):
 		var items := Items.new()
 		if not items.load_all().is_empty():
 			return {"ok":false, "error":"loot_item_registry_unavailable"}
-		var loaded := loot.configure(room, room.room_id, seed_value, items, Placement.new())
+		var placement := Placement.new()
+		placement.limit = right_edge + EDGE
+		var loaded := loot.configure(room, room.room_id, seed_value, items, placement)
 		if not loaded.ok:
 			return loaded
 	boss_room = room.get("boss_id", "") == BOSS
+	_authored_waves.clear()
 	var authored: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://content/rooms/combat/encounter_waves.json"))
 	for wave in authored.rooms.get(room.room_id, {}).get("waves", []):
 		var kinds := []
 		for spawn in wave.spawns:
 			for _index in int(spawn.count):
 				kinds.append(spawn.archetype_id)
-		waves.append({"kinds":kinds, "delay":int(wave.next_wave_delay_ticks)})
-	if waves.is_empty():
-		waves.append({"kinds":[BOSS] if boss_room else room.enemy_ids, "delay":0})
-	_spawn_wave()
+		_authored_waves.append({"kinds":kinds, "delay":int(wave.next_wave_delay_ticks)})
+	if _authored_waves.is_empty():
+		_authored_waves.append({"kinds":[BOSS] if boss_room else room.enemy_ids, "delay":0})
+	if expedition != null:
+		expedition.begin_leg(self)
+		if not expedition.traveling:
+			expedition.prepare_encounter(self)
+			_spawn_wave()
+	else:
+		waves = _authored_waves.duplicate(true)
+		_spawn_wave()
 	return {"ok":true}
 
 var wave_delay := 0
 func _spawn_wave() -> void:
+	if expedition != null and waves.is_empty():
+		waves = _authored_waves.duplicate(true)
 	var wave: Dictionary = waves.pop_front()
 	wave_delay = wave.delay
 	next_wave = -1
@@ -134,14 +167,22 @@ func _spawn_wave() -> void:
 		var offset: float = [183.0, -218.0, 277.0][i % 3] + floori(i / 3.0) * 48
 		if x < 180.0 or x > LENGTH - 180.0:
 			offset = (1 if x < 180 else -1) * (154 + i * 60)
-		_spawn(wave.kinds[i], x + offset, i == 0 and not room.elite_rule_ids.is_empty())
+		var elite: bool = not room.elite_rule_ids.is_empty()
+		if expedition != null:
+			offset = expedition.spawn_offset(i)
+			elite = expedition.rare or (expedition.finale() and (elite or not boss_room))
+		_spawn(wave.kinds[i], x + offset, i == 0 and elite)
 
 func _spawn(kind: String, at: float, elite: bool) -> void:
 	last_id += 1
 	var boss := kind == BOSS
 	var profile = null if boss else profiles.resolve(kind).value
 	var health: float = 54000.0 if boss else profile.resolved_health(elite)
-	foes.append({"id":last_id, "kind":kind, "x":clampf(at, EDGE, LENGTH-EDGE), "dir":-1 if at>x else 1,
+	if expedition != null and not boss:
+		health *= 1.0 + 0.32 * float(expedition.cleared) / expedition.total
+		if hunt_rank > 0:
+			health *= 1.0 + 0.18 * hunt_rank + (0.6 if elite else 0.0)
+	foes.append({"id":last_id, "kind":kind, "x":clampf(at, EDGE, right_edge), "dir":-1 if at>x else 1,
 		"hp":health, "max":health, "profile":profile, "elite":elite, "boss":boss, "phase":1,
 		"next":tick + (26 if boss else 9), "cycle":0, "action":"", "until":0, "flash":0, "moving":false,
 		"charge_end":0, "charge_to":0.0, "summoned":false, "hit":false})
@@ -176,6 +217,8 @@ func _auto_intent() -> Dictionary:
 	var action := {}
 	var t := target()
 	if t.is_empty():
+		if expedition != null and expedition.traveling and drops.is_empty():
+			action.move = 1.0
 		if not drops.is_empty():
 			action.move = signf(drops[0].position.x - x)
 			action.pickup = true
@@ -184,7 +227,7 @@ func _auto_intent() -> Dictionary:
 	var dist := absf(dx)
 	if dist > stats.d * 0.88:
 		action.move = signf(dx)
-	elif dist < stats.d * band and x > EDGE+15 and x < LENGTH-EDGE-15:
+	elif dist < stats.d * band and x > EDGE+15 and x < right_edge-15:
 		action.move = -signf(dx)
 	action.attack = true
 	action.mark = prioritise
@@ -202,6 +245,8 @@ func _auto_intent() -> Dictionary:
 			return action
 	var soonest := 2147483647
 	for a in attacks:
+		if a.start > tick:
+			continue
 		var remaining: int = a.due - tick
 		var offset: float = x - a.x
 		if a.kind == "charge" or remaining >= soonest or absf(offset) > a.radius + WALK_STEP:
@@ -213,7 +258,7 @@ func _auto_intent() -> Dictionary:
 		if dir == 0.0:
 			dir = -1.0 if x > LENGTH*0.5 else 1.0
 		var exit_x: float = a.x + dir * (a.radius + WALK_STEP)
-		if exit_x < EDGE or exit_x > LENGTH-EDGE:
+		if exit_x < EDGE or exit_x > right_edge:
 			dir = -dir
 		action.move = dir
 		action.dodge = counters.dodge == 0
@@ -235,20 +280,38 @@ func step(input: Dictionary) -> void:
 		counters[key] = maxi(0, counters[key] - 1)
 	if tick >= mark_end or by_id(marked).is_empty():
 		marked = 0
-	var action := _auto_intent() if auto or smoke_driver else input
+	var action := _auto_intent() if auto or smoke_driver else input.duplicate()
 	if action.has("aim"):
 		aim_id = action.aim
 	if by_id(aim_id).is_empty():
 		aim_id = 0
+	if expedition != null and not auto and not smoke_driver and action.get("attack", false) and action.get("move", 0) == 0:
+		# Held fire carries the Ranger through a cleared stretch. A directional
+		# input always overrides it, including when returning for a drop.
+		if expedition.traveling or (outcome == "victory" and expedition.cleared < expedition.total):
+			action.move = 1.0
 	_player(action)
+	if outcome == "" and expedition != null and expedition.traveling:
+		expedition.advance(self, action)
+		if not expedition.traveling:
+			_spawn_wave()
+		_pickup(action.get("pickup", false))
+		return
 	if outcome == "":
 		if tick == next_wave:
 			_spawn_wave()
 		_flight()
-		if room.objective_id == "hunt_elite" and "periodic_barrier" in room.elite_rule_ids and not foes.any(func(f): return f.elite):
+		if (expedition == null or expedition.finale()) and room.objective_id == "hunt_elite" and "periodic_barrier" in room.elite_rule_ids and not foes.any(func(f): return f.elite):
 			foes.clear()
 		if foes.is_empty() and next_wave < 0:
 			if waves.is_empty():
+				if expedition != null:
+					attacks.clear()
+					arrows.clear()
+					draw_id = 0
+					if not expedition.cleared_pack(self):
+						_pickup(action.get("pickup", false))
+						return
 				_end("victory")
 			else:
 				next_wave = tick + maxi(wave_delay, 1)
@@ -297,10 +360,10 @@ func _player(action: Dictionary) -> void:
 			facing = dir
 			break
 	if motion_left > 0:
-		x = clampf(x + velocity, EDGE, LENGTH-EDGE)
+		x = clampf(x + velocity, EDGE, right_edge)
 		motion_left -= 1
 		return
-	x = clampf(x + move * WALK_STEP, EDGE, LENGTH-EDGE)
+	x = clampf(x + move * WALK_STEP, EDGE, right_edge)
 	if outcome != "":
 		return
 	var t := target()
@@ -336,6 +399,8 @@ func _release(foe: Dictionary) -> void:
 	var crit := rng.randf() < float(stats.get("critical_chance", 0.0))
 	var payload := float(stats.damage) * (1.5 if crit else 1.0) + reserve
 	reserve = 0.0
+	if expedition != null and expedition.charges > 0:
+		payload *= Journey.MIGHT
 	var extra := 0
 	if crit and first_critical:
 		first_critical = false
@@ -419,7 +484,7 @@ func _kill(foe: Dictionary) -> void:
 	effects.append({"x":foe.x,"kind":"death","start":tick,"life":24 if foe.boss else 14,
 		"actor":foe.kind,"facing":foe.dir,"elite":foe.elite,"boss":foe.boss})
 	_sound("death_applied")
-	if loot.enabled():
+	if loot.enabled() and (expedition == null or expedition.finale()):
 		loot.spawn_for_source(tick, "enemy_death", foe.id, Vector2(foe.x,0))
 		_refresh_drops()
 
@@ -477,7 +542,7 @@ func _enemies() -> void:
 				for offset in [-74,0,74]:
 					_warn(foe.id, kind, x+offset, 22, warning, action.damage)
 			"charge":
-				foe.charge_to = clampf(foe.x+dir*245, EDGE, LENGTH-EDGE)
+				foe.charge_to = clampf(foe.x+dir*245, EDGE, right_edge)
 				_warn(foe.id, kind, (foe.charge_to+foe.x)*0.5, absf(foe.charge_to-foe.x)*0.5, warning, action.damage)
 
 func _boss_attack(foe: Dictionary) -> void:
@@ -497,10 +562,37 @@ func _boss_attack(foe: Dictionary) -> void:
 				_warn(foe.id,kind,x+offset,32,warning,16)
 
 func _warn(source: int, kind: String, center: float, radius: float, delay: int, damage: float) -> void:
-	attacks.append({"source":source,"kind":kind,"x":center,"radius":radius,"start":tick,"due":tick+delay,"damage":damage})
+	var start := tick + maxi(0, delay - 27) if kind in ["ironfall", "prism"] else tick
+	attacks.append({"source":source,"kind":kind,"x":center,"radius":radius,"start":start,"due":tick+delay,"damage":damage})
+
+# Lock all strike positions when the warning begins. An Ironfall impact
+# breaks outwards. A prism volley sweeps the gaps in the previous row.
+func _hunt_pattern() -> void:
+	var period := 124 - 8 * hunt_rank
+	if (tick - expedition.encounter_tick) % period != 8:
+		return
+	if config.contract_id == Hunts.IRON:
+		_warn(0, "ironfall", x, 53, 27, 10)
+		if hunt_rank >= 2:
+			for side in [-1, 1]:
+				_warn(0, "ironfall", x + side * 101, 42, 45, 8)
+		if hunt_rank == 3:
+			_warn(0, "ironfall", x, 40, 65, 8)
+	else:
+		for lane in [-1, 0, 1]:
+			_warn(0, "prism", x + lane * 138, 27, 24, 8)
+		if hunt_rank >= 2:
+			for gap in [-69, 69]:
+				_warn(0, "prism", x + gap, 26, 46, 8)
+		if hunt_rank == 3:
+			for lane in [-1, 0, 1]:
+				_warn(0, "prism", x + lane * 138, 26, 68, 8)
+
 
 func _threats() -> void:
-	if tick % Director.HAZARD_CYCLE_TICKS == 22:
+	if hunt_rank > 0:
+		_hunt_pattern()
+	elif tick % Director.HAZARD_CYCLE_TICKS == 22:
 		for hazard in room.hazard_ids:
 			_warn(0,hazard,x,39,Director.HAZARD_WARNING_TICKS,8)
 	for a in attacks.duplicate():
@@ -514,9 +606,12 @@ func _threats() -> void:
 			source.charge_end = tick + source.profile.action("charge").active_ticks + 1
 			source.hit = false
 			continue
-		_effect(a.x,"strike",8,"",a.radius)
+		_effect(a.x, a.kind if a.kind in ["ironfall", "prism"] else "strike", 8, "", a.radius)
 		if absf(x - a.x) <= a.radius:
+			var before := hp
 			_hurt(a.damage, a.kind if source.is_empty() else source.kind)
+			if a.kind == "ironfall" and hp < before:
+				x = clampf(x + (32 if x > a.x else -32), EDGE, right_edge)
 
 func _hurt(amount: float, source: String) -> void:
 	if mobility == "dodge" or tick-last_damage < 8:
@@ -526,6 +621,10 @@ func _hurt(amount: float, source: String) -> void:
 	damage_source = source
 	_effect(x, "hurt", 18, "-%d" % roundi(amount))
 	_sound("damage_applied", "ranger")
+
+func show_recovery(label: String, boost := false) -> void:
+	_effect(x, "boost" if boost else "heal", 34, label)
+
 
 func _effect(at: float, kind: String, life: int, label: String = "", radius: float = 0.0) -> void:
 	# Resolve overlapping hits as one readable total per impact cluster.
@@ -563,23 +662,25 @@ func _end(result: String) -> void:
 	arrows.clear()
 	draw_id = 0
 	if result == "victory":
-		bonus_time = room.objective_id == "timed_break" and tick <= Director.TIMED_BREAK_BONUS_TICKS
+		var encounter_time := tick - expedition.encounter_tick if expedition != null else tick
+		bonus_time = room.objective_id == "timed_break" and encounter_time <= Director.TIMED_BREAK_BONUS_TICKS
 		if loot.enabled():
 			loot.spawn_for_source(tick,"wave_clear",0,Vector2(x,0))
 			_refresh_drops()
 
-func finish() -> Dictionary:
-	if outcome == "":
+func finish(abandon := false) -> Dictionary:
+	if abandon or outcome == "":
 		_end("abandoned")
 	var receipt := loot.settle(outcome)
 	if not receipt.ok:
 		return {"outcome":"error","error":receipt.error}
 	var rules := preload("res://src/game/combat_room_rules.gd").new()
 	rules.reset_for_room(room,true,config.mode,config.seed,{})
+	var ticks := end_tick - expedition.leg_start_tick if expedition != null else end_tick
 	if outcome != "abandoned":
-		rules.project_terminal(outcome=="victory",bonus_time,float(end_tick)/RATE,shots,defeated)
+		rules.project_terminal(outcome=="victory",bonus_time,float(ticks)/RATE,shots-_start_shots,defeated-_start_defeated)
 	var state := rules.snapshot()
-	return Result.build(config, {"sim_tick":end_tick, "elapsed":float(end_tick)/RATE,
-		"shots":shots, "arrow_hits":hits, "defeated":defeated, "last_damage_source_id":damage_source,
+	return Result.build(config, {"sim_tick":ticks, "elapsed":float(ticks)/RATE,
+		"shots":shots-_start_shots, "arrow_hits":hits-_start_hits, "defeated":defeated-_start_defeated, "last_damage_source_id":damage_source,
 		"last_damage_tick":last_damage, "room_loot_settlement":receipt.settlement,
 		"battle_report":state.report,"room_reward_snapshot":state.room_reward_snapshot}, outcome)
