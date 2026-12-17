@@ -45,6 +45,8 @@ func _run() -> void:
 	root.size = Vector2i(1280,720)
 	_boot()
 	await _play()
+	if captures:
+		await create_timer(1.2).timeout
 	game.free()
 	if captures:
 		await process_frame
@@ -314,6 +316,7 @@ func _farther() -> void:
 		return
 	_expect(game.application_state.profile.inventory.equipment == predicted, "same slot and tier after conversion")
 	await _shot("everlife")
+	await _shot("spire-entry")
 	if not _save_and_reload("permanent choice"):
 		return
 	game.open_facility("immortality")
@@ -333,6 +336,7 @@ func _farther() -> void:
 		if not game.patrol.active():
 			break
 	_expect(game.patrol.items == 3 and game.Roads.retire_health(game.application_state.profile.inventory.equipment).is_empty(), "new health drops retired")
+	await _spire()
 
 
 func _check_stonechannel_lock() -> bool:
@@ -587,3 +591,101 @@ func _manual(sim) -> Dictionary:
 		action.move = signf(sim.drops[0].position.x-sim.x)
 		action.pickup = true
 	return action
+
+const Spire := preload("res://src/systems/spire_path.gd")
+
+func _spire() -> void:
+	var initial := Spire.state(game.application_state.profile)
+	_expect(initial.study == 1 and "twin" in initial.owned,"immortal patrol supplies Spire research and a clasp")
+	if not _expect(game.open_spire(), "open Spire after Everlife"):
+		return
+	var inventory: int = game.application_state.profile.inventory.equipment.size()
+	if not _expect(game.start_spire("archive"), "leave a Spire fight"):
+		return
+	game.current_screen.request_abandon()
+	var aborted := Spire.state(game.application_state.profile)
+	_expect(aborted.wins.is_empty() and aborted.study == initial.study and game.application_state.profile.inventory.equipment.size() == inventory,"no rewards for abandoning")
+	_expect(not game.start_spire("zero") and not game.spire_choice("equip","order"), "no unearned parts")
+	await _shot("spire-first")
+	if captures:
+		_expect(game.current_screen.find_child("Challenge",true,false).get_global_rect().end.y <= 720, "start control in view")
+	var parts := {"archive":[],"loom":["echo"],"kiln":["crown"],"vault":["script","fold"],"gauge":[],"zero":["order"]}
+	for id in Spire.ROADS:
+		if id == "loom":
+			_expect(game.spire_choice("auto"),"enable Auto")
+		if id == "zero":
+			if not _save_and_reload("before Spire Zero"):
+				return
+			game.open_facility("immortality")
+			if not _expect(game.open_spire(), "return to Spire"):
+				return
+		for part in parts[id]:
+			_expect(game.spire_choice("equip",part),"fit "+part)
+		if id == "zero":
+			await _shot("spire-bench")
+			if captures:
+				_expect(game.current_screen.find_child("Challenge",true,false).get_global_rect().end.y <= 720,"English Zero in view")
+			if captures:
+				Locale.select("zh_CN")
+				await _shot("spire-bench-zh")
+				_expect(game.current_screen.find_child("Challenge",true,false).get_global_rect().end.y <= 720,"Chinese Zero in view")
+				Locale.select("en")
+		var before: int = game.application_state.profile.inventory.equipment.size()
+		if not _expect(game.start_spire(id),"challenge "+id):
+			return
+		var fight = game.current_screen
+		fight.set_process(false)
+		var sim = fight.battle
+		for tick in 5500:
+			var action: Dictionary = {} if sim.auto else _manual(sim)
+			fight.step_tick(action,captures and tick%6==0)
+			if fight.finished:
+				break
+			if id == "zero" and tick == 1030:
+				await _shot("spire-zero")
+			if id == "zero" and tick == 1270 and captures:
+				Locale.select("zh_CN")
+				await _shot("spire-zero-zh")
+				Locale.select("en")
+		print("SPIRE ",sim.spire.report(sim.end_tick))
+		var data := Spire.state(game.application_state.profile)
+		if not _expect(fight.finished and data.wins.has(id) and data.last.won and game.application_state.profile.inventory.equipment.size()==before+1,"resolve "+id):
+			return
+		if id == "zero":
+			_expect(Spire.N.restore(data.best).label()=="g64" and data.last.loops >= 65,"earned Graham hit")
+	for i in 5:
+		await _shot("spire-ending-"+str(i))
+		if captures:
+			Locale.select("zh_CN")
+			await _shot("spire-ending-zh-"+str(i))
+			Locale.select("en")
+		if i == 1:
+			if not _save_and_reload("socket"):
+				return
+			game.open_facility("immortality")
+			_expect(game.open_spire() and game.application_state.profile.spire.ending==2,"resume ending")
+		_expect(game.spire_choice("advance"),"advance ending")
+	_expect(game.application_state.profile.spire.ending==6 and game.spire_choice("kit"),"play after ending")
+	_expect(game.start_spire("zero"),"review with starter kit")
+	var retry = game.current_screen
+	retry.set_process(false)
+	for i in 5450:
+		retry.step_tick({},false)
+		if retry.finished:
+			break
+	var final := Spire.state(game.application_state.profile)
+	_expect(not final.last.won and final.wins.zero==1 and final.last.tick==5400,"records never become damage")
+	for part in ["prism","echo","crown","order","twin"]:
+		_expect(game.spire_choice("equip",part),"alternate "+part)
+	if not _expect(game.start_spire("zero"),"different order source"):
+		return
+	retry = game.current_screen
+	retry.set_process(false)
+	for i in 5450:
+		retry.step_tick({},false)
+		if retry.finished:
+			break
+	final = Spire.state(game.application_state.profile)
+	print("ALTERNATE ",final.last)
+	_expect(final.last.won and final.wins.zero==2 and Spire.N.restore(final.best).compare(Spire.goal("zero"))>0,"alternate solution without Fold")
+	_expect(game.spire_choice("recall"),"review ending")

@@ -2,11 +2,11 @@
 
 Hearthside is losing heat. Take a Ranger onto the old road, bring back gear and find out how one arrow can produce a whole family of arrows before its time runs out.
 
-**Make It Big** is a dark-fantasy loot RPG about discovering how numbers grow. Fight, collect, experiment and take your own solution back into battle. The long-term goal is to build up to Graham’s number through ordinary skills and equipment, with a very human reason to come home.
+**Make It Big** is a dark-fantasy loot RPG about discovering how numbers grow. Fight, collect, experiment and take your own solution back into battle. Build up to Graham’s number through ordinary skills and equipment, with a very human reason to come home.
 
 [Download the game](https://github.com/rapidhere121345/makeitbig/releases/latest) · [Roadmap](docs/ROADMAP.md) · [How growth works](docs/SYSTEMS_DESIGN.md) · [Story with spoilers](docs/narrative/README.md)
 
-**v0.5.0 · Farther Along** brings the Ranger into Chapter 2. Take the first road by hand. Once the Threshold Colossus falls, your proxy can hunt while you experiment in town. Four survival proofs let you choose permanent Immortality. Other classes and higher-order growth are still ahead.
+**v1.0.0 · The Silent Spire** completes the Ranger’s story in side view. Learn the roads by hand, send a proxy to hunt, earn permanent Immortality and put a theory to the test against Spire Zero. The Ranger is the only playable class.
 
 ## The First Breakthrough
 
@@ -19,7 +19,7 @@ Compare a real drop in **Loadout**, take it on the road, then open **Battle Repo
 To play the released source with Godot 4.7.2, run
 
 ```bash
-git clone --branch v0.5.0 https://github.com/rapidhere121345/makeitbig.git
+git clone --branch v1.0.0 https://github.com/rapidhere121345/makeitbig.git
 cd makeitbig
 godot --path .
 ```
@@ -94,7 +94,19 @@ Finish Auto certification, return to Hearthside and open the Contract Board. A c
 | Ironfall | Falling presses knock you back. Higher ranks add outward strikes and a second hit in the middle. | Maximum Health |
 | Prism Ford | Beams hit three lanes. Higher ranks sweep the gaps before lighting the original lanes again. | Piercing Arrow Continuation Chance |
 
-Each victory grants 220 XP and three gear rolls. Rank I guarantees one focused roll, Rank II guarantees two and Rank III guarantees all three. Each hunt advances independently on victory. Rank III remains replayable. The town counter counts the six ranks cleared across both hunts.
+Each victory grants 220 XP and three gear rolls. Rank I guarantees one focused roll, Rank II guarantees two and Rank III guarantees all three. Each hunt advances independently on victory. Rank III remains replayable. The town counter tracks the six ranks until Everlife changes the focus to the Spire.
+
+## Chapters 3 and 4 · The Silent Spire
+
+After Everlife, stop your patrol. Open **P → The Silent Spire**. Your road equipment still matters. Each of two saved Spire kits changes how the Ranger turns hits into a result. Use **Switch kit** to keep a working setup while you experiment with another.
+
+1. Choose a guardian. Its target and time limit appear under the picture. The first asks for 10^100.
+2. Pick Manual or Auto. In Manual, move within bow range and hold **Space + Q + E**. Piercing Arrow charges Mark. Mark can spend a result immediately or seal it for Dash. Only Dodge protects the handoff. Watch for violet pulses and blue beams.
+3. The top bar counts down. Compare the best sequence with the target. After the fight, check the first result, the peak and any interruptions. The next run starts with empty hands.
+4. Win Spire fights for equipment, XP and new parts. After Everlife, cleared side hunts and Spire victories also give study points. Spend two after the Loom to learn a missing part. Patrols count.
+5. The Loom opens a direct challenge to Zero. The longer route teaches folds and returns. Defeat Zero, finish the repair, then revisit the fights or replay the ending.
+
+The [growth rules](docs/SYSTEMS_DESIGN.md) explain the notation and example builds with spoilers.
 
 ## Other modes and settings
 

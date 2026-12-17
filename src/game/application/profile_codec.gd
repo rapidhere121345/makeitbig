@@ -149,6 +149,8 @@ static func is_valid_profile(candidate: Dictionary) -> bool:
 		return false
 	if not preload("res://src/systems/farther_along.gd").valid(immortality):
 		return false
+	if candidate.has("spire") and (not immortality.unlocked or not preload("res://src/systems/spire_path.gd").valid(candidate.spire)):
+		return false
 	var progression: Variant = candidate.get("progression", null)
 	if not (progression is Dictionary) or not ProfileRules.is_non_negative_integer((progression as Dictionary).get("contract_wins", null)):
 		return false

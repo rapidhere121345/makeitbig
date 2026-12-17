@@ -229,6 +229,10 @@ func _apply_presentation() -> void:
 			attained += mini(Hunts.MAX_RANK, int(counts.get(hunt, 0)))
 		_ui.objective.text = tr("Stonechannel  ·  %d/6") % attained
 		_ui.objective.tooltip_text = tr("Contract Board · Stonechannel hunts")
+	if _profile.get("immortality",{}).get("unlocked",false):
+		var ending := int(_profile.get("spire",{}).get("ending",0))
+		_ui.objective.text = tr("Outer heating restored" if ending > 5 else "The Silent Spire")
+		_ui.objective.tooltip_text = tr("Leia takes the watch. Mira has a seat by the door." if ending > 5 else "Farther Along")
 	_ui.news_objective.text = "Current Target: %s" % _ui.objective.text
 	var points := int(_character_snapshot.get("points_available", 0))
 	var unread := 0

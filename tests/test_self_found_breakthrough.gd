@@ -176,6 +176,34 @@ func _breakthrough(baseline: Dictionary) -> void:
 		print("MANUAL PROOF ",site," ",fight.battle.outcome," ",fight.battle.hp," ",fight.battle.earned)
 		_expect(fight.finished and game.Roads.complete(game.application_state.profile.immortality.proofs,site), "manual proof earned " + site)
 	_expect(game.confirm_everlife() and game.application_state.profile.progression.auto_contract_wins == 0, "self-found Manual Everlife")
+	if not _expect(game.open_spire(),"self-found Spire"):
+		return
+	# Stay on the same custom gear. Hold the three skills and reserve
+	# dodge for the pulses that can still interrupt an immortal Ranger.
+	var route := {"archive":[],"loom":["echo"],"kiln":["crown"],
+		"vault":["fold","script"],"gauge":[],"zero":["order"]}
+	for id in route:
+		for part in route[id]:
+			_expect(game.spire_choice("equip",part),"self-found "+part)
+		if not _expect(game.start_spire(id),"Manual "+id):
+			return
+		var fight = game.current_screen
+		fight.set_process(false)
+		var sim = fight.battle
+		for i in 5500:
+			var action := _manual(sim)
+			action.dash = true
+			action.dodge = false
+			for pulse in sim.attacks:
+				if pulse.kind in ["silence","prism"] and pulse.due - sim.tick <= 2 and absf(sim.x-pulse.x) <= pulse.radius:
+					action.dodge = true
+			fight.step_tick(action,false)
+			if fight.finished:
+				break
+		print("SELF FOUND ",id," ",sim.spire.report(sim.end_tick))
+		if not _expect(fight.finished and not sim.auto and game.application_state.profile.spire.wins.has(id), "self-found victory " + id):
+			return
+	_expect(game.application_state.profile.spire.ending == 1 and game.application_state.profile.spire.best == [0,0,64,4],"Manual Graham hit")
 
 
 func _colossus_with_starter() -> Dictionary:

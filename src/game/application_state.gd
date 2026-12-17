@@ -466,6 +466,57 @@ func accept_everlife() -> bool:
 	return true
 
 
+const SpirePath := preload("res://src/systems/spire_path.gd")
+const SpireDrops := preload("res://src/systems/equipment_drop_generator.gd")
+
+
+func spire_choice(key: String, choice := "") -> bool:
+	if not has_profile() or not _profile.immortality.unlocked or not _active_session.is_empty():
+		return false
+	var data := SpirePath.state(_profile)
+	if not SpirePath.change(data,key,choice) or not SpirePath.valid(data):
+		return false
+	_profile.spire = data
+	return true
+
+
+func settle_spire(fight, summary: Dictionary) -> bool:
+	if not has_profile() or not _profile.immortality.unlocked or not _active_session.is_empty():
+		return false
+	var data := SpirePath.state(_profile)
+	var live = fight.battle
+	var run = live.spire
+	if run == null or not fight.finished or not SpirePath.available(data,run.id):
+		return false
+	if live.outcome not in ["victory","timeout","abandoned"] or run.report(live.end_tick) != summary:
+		return false
+	if run.ledger.won != (live.outcome == "victory"):
+		return false
+	data.last = summary.duplicate(true)
+	var comparison: int = run.ledger.peak.compare(SpirePath.N.restore(data.best))
+	if comparison > 0 or (comparison == 0 and data.best_half and not run.ledger.peak_half):
+		data.best = run.ledger.peak.record()
+		data.best_half = run.ledger.peak_half
+	if run.ledger.won:
+		var first: bool = not data.wins.has(run.id)
+		data.wins[run.id] = 1 + int(data.wins.get(run.id,0))
+		for part in SpirePath.REWARDS[run.id]:
+			SpirePath.grant(data,part)
+		if first and run.id == "zero":
+			data.ending = 1
+		var registry = ProfileRules.loaded_item_registry()
+		var generator := SpireDrops.new(registry)
+		var item := generator.generate_drop(52969 + int(data.wins[run.id]), "spire_" + run.id, 0, ["equipment_general","quality_3"])
+		if item.is_empty() or not registry.validate_item_instance(item).is_empty():
+			return false
+		Roads.convert_health(item)
+		_profile.inventory.equipment.append(item)
+		data.study += 1
+		_apply_experience(400 if first else 180)
+	_profile.spire = data
+	return true
+
+
 func prepare_contract(config: Dictionary) -> Dictionary:
 	if not has_profile():
 		return CoreResult.failure("profile_required")
@@ -585,6 +636,7 @@ func complete_session(result: Dictionary) -> Dictionary:
 		Roads.retire_health(_last_result.rewards.equipment_drops)
 	var xp := 0
 	if String(_last_result.get("outcome", "")) in ["victory", "final_victory"]:
+		SpirePath.road_drop(_profile, String(_active_session.get("contract_id", "")))
 		xp = CharacterProgressionScript.contract_experience(String(_active_session.get("contract_id", "")), first_clear)
 	_last_result["character_growth"] = _apply_experience(xp)
 	BossDiagnosis.attach_defeat_diagnosis(_active_session, _last_result)

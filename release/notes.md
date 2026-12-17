@@ -1,15 +1,15 @@
-## Farther Along
+## The Silent Spire
 
-Mira has always kept a dose of medicine aside for you. What would she put in that pouch if you never needed it again?
+A single arrow can start a family of arrows. Can you make the result of one sequence change what the next one does?
 
-Defeat the Threshold Colossus in Chapter 1, then press **P** in Hearthside. An existing save past the Colossus can start here.
+**The Ranger campaign now reaches Graham’s number.** Take the first road by hand. After the Threshold Colossus, press **P** in Hearthside. Existing Rangers can continue from their saves.
 
-- **Send your proxy hunting.** Choose a cleared side road for one run, three runs or continuous patrol. A stop option watches for tier III or better Piercing Arrow Continuation Chance. Keep the game open and work on your next build in town.
-- **Keep control of your gear.** Each hunt uses the build you had at departure. Changes take effect on the next run. You decide what to equip, forge or salvage. Completed runs save automatically. There are no offline gains.
-- **Earn four proofs.** Face knockback, prism beams, blight and silence in any order. Each guardian kill and each eight-second interval counts separately. Failed attempts keep the progress you earned. Manual players can finish all four without Auto certification.
-- **Choose Everlife.** Review the altar before committing. Permanent Immortality ends health deaths in side view. Maximum Health rolls convert on the same item at full tier, for free. A mistimed hit can still break your sequence.
+- **Give your proxy a job.** Send it along a cleared road while you compare gear in town. Keep the game open. You decide what to equip or salvage.
+- **Choose Everlife.** Complete four survival proofs, review the health rolls that will change, then decide whether to become permanently immortal. Impacts can still interrupt you.
+- **Try a theory in the Silent Spire.** Stop the patrol and enter through Farther Along. Fit two different kits. Charge a seal with arrow hits, spend the result with Mark or pass it to Dash. Try feeding a result back into the next round.
+- **Beat Zero and bring something home.** Every attempt starts from fresh hits. Your best result stays in the record. You can keep playing after the story ends.
 
-Available in English and Simplified Chinese.
+Play in English or Simplified Chinese. In the Spire, hold **Space + Q + E** in range to repeat the sequence. Use **Shift** to dodge interrupting pulses, or choose Auto before departure.
 
 ## Installation
 

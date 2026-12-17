@@ -98,6 +98,9 @@ var loot_queued := false
 var bonus_time := false
 var hunt_rank := 0
 const Roads := preload("res://src/systems/farther_along.gd")
+const Sequence := preload("res://src/systems/spire_sequence.gd")
+const SpirePath := preload("res://src/systems/spire_path.gd")
+var spire: Sequence
 var immortal := false
 var site := ""
 var earned: Array[String] = []
@@ -121,6 +124,9 @@ func start(data: Dictionary) -> Dictionary:
 	stats = build.final_parameters
 	talents = build.get("talent_capabilities", {})
 	skills = context.active_build.get("skills", [])
+	if context.has("spire_site"):
+		if not immortal or not boss_setup(context):
+			return {"ok":false, "error":"invalid_spire_setup"}
 	maximum = float(stats.max_health)
 	hp = maximum if expedition == null else minf(hp, maximum)
 	_start_shots = shots
@@ -180,6 +186,16 @@ func start(data: Dictionary) -> Dictionary:
 		waves = _authored_waves.duplicate(true)
 		_spawn_wave()
 	return {"ok":true}
+
+func boss_setup(context: Dictionary) -> bool:
+	var id := String(context.spire_site)
+	var data: Dictionary = context.get("spire", {})
+	if room.get("boss_id") != BOSS or not SpirePath.valid(data) or not SpirePath.available(data,id):
+		return false
+	spire = Sequence.new(id, data.kits[int(data.active)], stats.T)
+	# The three endgame skill branches are fitted together on the Spire screen.
+	skills = ["piercing_arrow","hunter_mark","dash"]
+	return true
 
 var wave_delay := 0
 func _spawn_wave() -> void:
@@ -265,6 +281,11 @@ func _auto_intent() -> Dictionary:
 		action.move = -signf(dx)
 	action.attack = true
 	action.mark = prioritise
+	if spire != null:
+		action.mark = spire.can_mark(tick)
+		action.dash = spire.sealed != null and dist <= stats.d
+		if action.dash:
+			action.move = signf(dx)
 	if motion_left > 0:
 		return action
 	# A charge warning marks the start of movement, not a damage event.
@@ -277,6 +298,23 @@ func _auto_intent() -> Dictionary:
 			action.dodge = counters.dodge == 0
 			action.move = -foe.dir if action.dodge else foe.dir
 			return action
+	# In an immortal run, preserve Dodge for interruptions. Do not start
+	# Dash through a warning the Ranger cannot clear before it lands.
+	if spire != null:
+		for pulse in attacks:
+			var wait: int = pulse.due - tick
+			if pulse.kind not in ["silence","prism"] or pulse.start > tick or wait > 9:
+				continue
+			action.dash = false
+			action.move = 0
+			if absf(x-pulse.x) <= pulse.radius:
+				var escape := signf(x-pulse.x)
+				if escape == 0 or x + escape*85 < EDGE or x + escape*85 > right_edge:
+					escape = 1.0 if x < LENGTH*0.5 else -1.0
+				action.move = escape
+				action.dodge = wait <= 2 and counters.dodge == 0
+				return action
+		return action
 	var soonest := 2147483647
 	for a in attacks:
 		if a.start > tick:
@@ -299,7 +337,7 @@ func _auto_intent() -> Dictionary:
 	return action
 
 func step(input: Dictionary) -> void:
-	if outcome == "defeat" or outcome == "abandoned":
+	if outcome in ["defeat","abandoned","timeout"]:
 		return
 	tick += 1
 	# Commit at the next tick boundary, before a new movement input can
@@ -314,6 +352,8 @@ func step(input: Dictionary) -> void:
 		counters[key] = maxi(0, counters[key] - 1)
 	if tick >= mark_end or by_id(marked).is_empty():
 		marked = 0
+	if spire != null and outcome == "":
+		spire.advance(tick)
 	var action := _auto_intent() if auto or smoke_driver else input.duplicate()
 	if action.has("aim"):
 		aim_id = action.aim
@@ -324,7 +364,27 @@ func step(input: Dictionary) -> void:
 		# input always overrides it, including when returning for a drop.
 		if expedition.traveling or (outcome == "victory" and expedition.cleared < expedition.total):
 			action.move = 1.0
+	if spire != null:
+		if spire.sealed == null or action.get("dodge",false):
+			action.erase("dash")
+			pending.erase("dash")
+		elif action.get("dash",false):
+			var foe := target()
+			if not foe.is_empty():
+				action.move = 1.0 if foe.x >= x else -1.0
 	_player(action)
+	if spire != null and outcome == "":
+		if spire.dash_target != 0 and motion_left == 0:
+			var receiver := by_id(spire.dash_target)
+			if not receiver.is_empty() and absf(receiver.x-x) <= stats.d:
+				spire.dash(tick)
+			else:
+				spire.dash_target = 0
+		if spire.ledger.won and not foes.is_empty():
+			_kill(foes[0])
+		elif tick >= spire.limit:
+			_end("timeout")
+			return
 	if outcome == "" and expedition != null and expedition.traveling:
 		expedition.advance(self, action)
 		if not expedition.traveling:
@@ -393,6 +453,10 @@ func _player(action: Dictionary) -> void:
 				counters.dash = Skills.DASH_COOLDOWN_TICKS
 				motion_left = maxi(1,roundi(Skills.DASH_DURATION_TICKS * (1.0 + float(talents.get("dash_duration_multiplier",0)))))
 				velocity = dir * Skills.DASH_TOTAL_DISTANCE / motion_left
+				if spire != null:
+					spire.dash_target = marked
+					counters.dash = 17 if "spring" in spire.kit else 26
+					velocity = dir * 64.0 / motion_left
 				rhythm = 3 if rhythm == 2 else 0
 			if draw_id != 0:
 				draw_id = 0
@@ -412,10 +476,15 @@ func _player(action: Dictionary) -> void:
 			if _technique(key, t):
 				t = target()
 				break
+	if spire != null and not spire.can_mark(tick):
+		action.erase("mark")
 	if action.get("mark", false) and "hunter_mark" in skills and counters.mark == 0 and not t.is_empty() and absf(t.x - x) <= stats.d * Skills.HUNTER_MARK_RANGE_MULTIPLIER:
 		marked = t.id
 		mark_end = tick + roundi(Skills.HUNTER_MARK_DURATION_TICKS * (1.0 + float(talents.get("hunter_mark_duration_multiplier", 0))))
 		counters.mark = Skills.HUNTER_MARK_COOLDOWN_TICKS
+		if spire != null:
+			spire.mark(tick)
+			counters.mark = 14
 		rhythm = 2 if rhythm == 1 else 0
 	if draw_id != 0:
 		var locked := by_id(draw_id)
@@ -477,7 +546,14 @@ func _technique(key: String, aim: Dictionary) -> bool:
 func _damage_target(foe: Dictionary, power: float, count: int, critical: bool) -> void:
 	var multiplier := Skills.HUNTER_MARK_DAMAGE_MULTIPLIER if foe.id == marked else 1.0
 	var amount := power * multiplier * count
-	foe.hp = maxf(0, foe.hp - amount)
+	if spire == null:
+		foe.hp = maxf(0, foe.hp - amount)
+	else:
+		# A whole arrow group multiplied by an integer power is a
+		# finite decimal coefficient, even when the product exceeds int64.
+		spire.ledger.ordinary(roundi(power * multiplier), count)
+		if spire.ledger.won:
+			foe.hp = 0
 	foe.flash = tick + 3
 	hits = _add_impact_counts(hits, count)
 	var displayed := MAX_COUNTER if amount >= float(MAX_COUNTER) else roundi(amount)
@@ -542,6 +618,8 @@ func _flight() -> void:
 		arrow_trace.hits = _add_impact_counts(arrow_trace.hits, landed)
 		arrow_trace.peak = maxi(arrow_trace.peak, landed)
 		arrow_trace.generation = maxi(arrow_trace.generation, arrow.generation)
+		if spire != null:
+			spire.contact(arrow.damage, landed, arrow.generation, arrow.crit, stats.v, moving)
 		_damage_target(foe, arrow.damage, landed, arrow.crit)
 		# Equal-position descendants share one flight and one integer count.
 		var offspring := 2 if build.R > stats.p else 1
@@ -652,13 +730,21 @@ func _enemies() -> void:
 
 func _boss_attack(foe: Dictionary) -> void:
 	var kind: String = WINDUPS[foe.cycle % 3]
-	if site != "":
+	if spire != null:
+		var patterns := {"archive":["slam","lane"], "loom":["sweep","lane","lane"],
+			"kiln":["slam","sweep"], "vault":["lane","slam","lane"],
+			"gauge":["lane","sweep"], "zero":["slam","lane","sweep","lane"]}
+		var rotation: Array = patterns[spire.id]
+		kind = rotation[foe.cycle % rotation.size()]
+	elif site != "":
 		kind = {"iron":"slam","prism":"lane","blight":"sweep","hush":"lane"}[site]
 	var warning := Director.BOSS_WINDUP_TICKS - (5 if foe.phase == 2 else 0)
 	foe.action = kind
 	foe.cycle += 1
 	foe.until = tick + warning
 	foe.next = foe.until + Director.BOSS_RECOVERY_TICKS - (6 if foe.phase == 2 else 0)
+	if spire != null:
+		foe.next = foe.until + (41 if spire.id in ["zero","gauge"] else 58)
 	match kind:
 		"slam":
 			_warn(foe.id,kind,x,56,warning,18)
@@ -728,7 +814,14 @@ func _proof_pattern() -> void:
 
 
 func _threats() -> void:
-	if site != "":
+	if spire != null:
+		var period := 156 if spire.id == "zero" else 211
+		if tick % period == 55:
+			_warn(0, "silence", x, 76, 26, 0)
+			if spire.id in ["vault","gauge","zero"]:
+				for side in [-1,1]:
+					_warn(0, "prism", x + 112 * side, 34, 45, 0)
+	elif site != "":
 		_proof_pattern()
 	elif hunt_rank > 0:
 		_hunt_pattern()
@@ -752,7 +845,13 @@ func _threats() -> void:
 			_hurt(a.damage, a.kind if source.is_empty() else source.kind)
 			if site == "prism" and a.kind == "prism" and mobility != "dodge":
 				missed = true
-			if a.kind == "silence" and mobility != "dodge":
+			if spire != null and a.kind in ["silence","prism"] and mobility != "dodge":
+				spire.struck(tick)
+				if spire.silence_until > tick:
+					draw_id = 0
+					marked = 0
+					counters.attack = maxi(17,counters.attack)
+			elif a.kind == "silence" and mobility != "dodge":
 				draw_id = 0
 				marked = 0
 				rhythm = 0

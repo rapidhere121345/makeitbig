@@ -185,6 +185,10 @@ func _process(delta: float) -> void:
 		action.move = 0.0 if input_suspended else move
 		if held:
 			action.attack = true
+		if battle.spire != null and not battle.auto and not input_suspended:
+			for key in ["skill_2","skill_3"]:
+				if Input.is_action_pressed(key):
+					action[CONTROLS[key]] = true
 		step_tick(action, false)
 	if not finished:
 		_refresh()
@@ -207,7 +211,7 @@ func step_tick(action: Dictionary = {}, repaint := true) -> void:
 		var through := battle.drops.is_empty()
 		if not through and not battle.auto and not battle.loot_queued:
 			through = battle.drops.all(func(drop): return battle.x - drop.position.x > Battle.Loot.CACHE_LEFT_BEHIND)
-		if battle.outcome == "defeat":
+		if battle.outcome in ["defeat","timeout"]:
 			_refresh()
 			_finish()
 		elif through and (not _last_leg() or battle.tick - battle.end_tick >= 26):
@@ -241,6 +245,9 @@ func _finish(abandon := false) -> void:
 	set_process_input(false)
 	var result := battle.finish(abandon and not _last_leg())
 	result["arrow_trace"] = battle.arrow_trace.duplicate()
+	if battle.spire != null:
+		result["spire"] = battle.spire.report(battle.end_tick)
+		result.outcome = battle.outcome
 	if result.outcome=="abandoned":
 		abandoned.emit(result)
 	else:
@@ -329,4 +336,25 @@ func _refresh() -> void:
 		snapshot.journey_progress = float(road.cleared) / road.total
 		if road.charges > 0:
 			snapshot.resource_state = "+40%  " + "◆".repeat(road.charges)
+	if battle.spire != null:
+		var run := battle.spire
+		var clock := maxi(0,run.limit-battle.tick)
+		var phase := "E" if run.sealed != null else ("Q" if run.ready() else "Space")
+		var term := run.ledger.peak.label() + (" / 2" if run.ledger.peak_half else "")
+		var prompt := Locale.text("Charge  %d/%d") % [run.charge,run.cost()]
+		if run.sealed != null:
+			prompt = Locale.text("Sealed") + "  %.1fs" % (maxi(0,run.deadline-battle.tick)/30.0)
+		if not battle.auto:
+			prompt = phase + "   " + prompt
+		if run.last_notice != "" and battle.tick-run.notice_tick < 25:
+			prompt = Locale.text(run.last_notice)
+		snapshot.guardian = Battle.SpirePath.ROUTES[run.id][1]
+		snapshot.attack_target_label = snapshot.guardian
+		snapshot.marked_target_label = snapshot.guardian
+		snapshot.boss_ratio = float(clock)/run.limit
+		snapshot.spire_clock = "%ds" % ceili(clock/30.0)
+		snapshot.boss_remaining = term
+		snapshot.boss_maximum = run.ledger.target.label()
+		snapshot.damage = term
+		snapshot.boss_cue = "%s     ·     %s → %s" % [prompt,term,snapshot.boss_maximum]
 	hud.present(snapshot)

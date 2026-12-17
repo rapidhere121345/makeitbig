@@ -1,5 +1,6 @@
 extends Control
 ## Scrolling field. Draw coordinates are in the fixed 1280 × 720 combat stage.
+const Guardian := preload("res://src/presentation/spire_guardian.gd")
 const Pixels := preload("res://src/presentation/hud_pixel_art.gd")
 const Art := preload("res://src/presentation/side_art.gd")
 const Actors := preload("res://src/presentation/side_actors.gd")
@@ -233,7 +234,10 @@ func _fallen(fx: Dictionary) -> void:
 	var feet := Vector2(screen_x(fx.x),FLOOR_Y)
 	var height := 285.0 if fx.boss else (139.0 if fx.elite else 101.0)
 	Ground.draw_contact(self,feet-Vector2(0,3),Vector2(height,height*0.1),0.5*opacity)
-	Actors.draw(self,fx.actor,feet,height,fx.facing,"dead",age/30.0,0.0,opacity)
+	if fx.boss and battle.spire != null:
+		Guardian.draw(self,battle.spire,feet,battle.tick,float(age)/fx.life)
+	else:
+		Actors.draw(self,fx.actor,feet,height,fx.facing,"dead",age/30.0,0.0,opacity)
 	if fx.boss:
 		Fx.boss_embers(self,feet,float(age)/fx.life,int(fx.start))
 
@@ -267,7 +271,12 @@ func _enemy(foe: Dictionary, selected: bool, time: float) -> void:
 			var point := center + Vector2.from_angle(time * 0.42 + i * PI / 4.0) * (h * 0.47)
 			draw_rect(Rect2(point.round()-Vector2(5,5),Vector2(10,10)), Color(tint,0.4))
 			draw_rect(Rect2(point.round()-Vector2(2,2),Vector2(4,4)), tint)
-	Actors.draw(self,kind,feet,h,foe.dir,pose,clock,0.14 if foe.boss and foe.flash>battle.tick else (0.48 if foe.flash>battle.tick else 0),1.0,tint)
+	if foe.boss and battle.spire != null:
+		Guardian.draw(self,battle.spire,feet,battle.tick)
+		if battle.spire.last_term != "":
+			_text(battle.spire.last_term + (" / 2" if battle.spire.pending != null else ""),feet-Vector2(0,335),AMBER)
+	else:
+		Actors.draw(self,kind,feet,h,foe.dir,pose,clock,0.14 if foe.boss and foe.flash>battle.tick else (0.48 if foe.flash>battle.tick else 0),1.0,tint)
 	# Reserve the full rearing height throughout the charge so the bar stays put.
 	var top := h*1.25 if foe.kind=="charging_raider" else h
 	var bar := feet-Vector2(0,roundf(top)+20)
@@ -327,6 +336,8 @@ func _effect(fx: Dictionary) -> void:
 			Fx.impact(self,fx.kind,p-Vector2(0,63),t,seed)
 
 func _effect_label(fx: Dictionary) -> void:
+	if battle.spire != null and fx.kind in ["hit","critical"]:
+		return
 	var t: float = float(battle.tick-fx.start)/fx.life
 	var p := _effect_point(fx)
 	var label: String = fx.get("label","")

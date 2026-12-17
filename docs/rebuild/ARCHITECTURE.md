@@ -9,6 +9,8 @@ and [SideRoom](../../src/game/side_room.gd) for the drill and contracts.
 [SideBattle](../../src/game/side_battle.gd) resolves combat, and
 [SideField](../../src/presentation/side_field.gd) draws the result.
 
+After Everlife, [SpireScreen](../../src/presentation/spire_screen.gd) sends kit and challenge requests to GameRoot. SideBattle supplies live contact, Mark, Dash and interruption events to [SpireSequence](../../src/systems/spire_sequence.gd). ApplicationState settles a finished fight against its actual result and saves the kits, rewards and record. The optional profile section keeps older saves readable. A new fight always constructs a fresh sequence.
+
 The shell and dependency rules below apply to both routes. The spatial room
 pipeline, terrain navigation, occlusion and modular town sections describe
 the retained `--classic` route. Use [side-view playtests](../playtest/README.md)

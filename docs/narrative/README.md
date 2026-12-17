@@ -2,6 +2,8 @@
 
 *Full story outline, including the ending.* [Roadmap](../ROADMAP.md) · [Playable chapter](../../content/chapter_one_story.json)
 
+The Ranger campaign uses [chapter-one dialogue](../../content/chapter_one_story.json), four proof encounters and [six Spire sites with five ending scenes](../../src/systems/spire_path.gd). The longer manuscript also describes optional stories and future classes outside this release.
+
 Winterwatch Tower still gives off heat. One evening, it stops reaching the door of Hearth Hall. Leia moves a stool closer to the tower. Mira asks the Wanderer to close the door.
 
 That is why we leave.

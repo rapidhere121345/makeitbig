@@ -820,6 +820,7 @@ func _show_chapter(message := "") -> void:
 	screen.stop_requested.connect(_stop_patrol)
 	screen.proof_requested.connect(start_proof)
 	screen.confirmed.connect(confirm_everlife)
+	screen.spire_requested.connect(open_spire)
 	_mount_screen(screen)
 	screen.present(application_state.profile, patrol.snapshot(), message)
 
@@ -864,6 +865,10 @@ func confirm_everlife() -> bool:
 func start_proof(site: String, auto: bool) -> bool:
 	if not _current_screen is FartherScreen or patrol.active() or not Roads.SITES.has(site):
 		return false
+	return _start_guardian(site, auto, false)
+
+
+func _start_guardian(site: String, auto: bool, spire: bool) -> bool:
 	var plan := contract_flow.plan_run({"contract_id":"threshold_colossus","mode":"Manual","seed":52969})
 	if not plan.ok:
 		return false
@@ -875,13 +880,17 @@ func start_proof(site: String, auto: bool) -> bool:
 			return false
 		setup.mode = "Auto"
 		setup.framework_context.resolved_proxy_build = proxy.resolved_proxy_build
-	var location: Array = Roads.SITES[site]
+	var location: Array = SpirePath.ROUTES[site] if spire else Roads.SITES[site]
 	var room: Dictionary = setup.room_plan.rooms.back().duplicate(true)
 	setup.erase("room_plan")
-	setup.framework_context.proof_site = site
+	if spire:
+		setup.framework_context.spire_site = site
+		setup.framework_context.spire = SpirePath.state(application_state.profile)
+	else:
+		setup.framework_context.proof_site = site
 	setup.room_count = 1
 	setup.room_index = 0
-	room.room_id = "proof_" + site
+	room.room_id = ("spire_" if spire else "proof_") + site
 	room.layout_id = location[2]
 	room.layout = location[2]
 	room.display_name = location[0]
@@ -895,9 +904,13 @@ func start_proof(site: String, auto: bool) -> bool:
 	var fight := SideRoomScript.new()
 	_current_screen = fight
 	_mount_screen(fight)
-	fight.proof_earned.connect(_record_proof)
-	fight.completed.connect(_proof_result.bind(site))
-	fight.abandoned.connect(_proof_result.bind(site))
+	if spire:
+		fight.completed.connect(_spire_result.bind(fight))
+		fight.abandoned.connect(_spire_result.bind(fight))
+	else:
+		fight.proof_earned.connect(_record_proof)
+		fight.completed.connect(_proof_result.bind(site))
+		fight.abandoned.connect(_proof_result.bind(site))
 	if not fight.start_session(setup).ok:
 		_show_chapter("Check your proxy and equipment.")
 		return false
@@ -924,3 +937,60 @@ func _proof_result(result: Dictionary, site: String) -> void:
 	if persist("", "base") != "":
 		note = "Save failed. Try again."
 	_show_chapter(note)
+
+
+const SpireScreen := preload("res://src/presentation/spire_screen.gd")
+const SpirePath := preload("res://src/systems/spire_path.gd")
+
+
+func open_spire() -> bool:
+	if not _current_screen is FartherScreen or patrol.active() or not application_state.profile.immortality.unlocked:
+		return false
+	_show_spire()
+	return true
+
+
+func _show_spire(message := "") -> void:
+	_retire_current_screen()
+	test_console_host.sync_route("immortality")
+	_apply_presentation_policy("immortality")
+	var screen := SpireScreen.new()
+	_current_screen = screen
+	screen.back.connect(_show_chapter)
+	screen.choice.connect(spire_choice)
+	screen.depart.connect(start_spire)
+	_mount_screen(screen)
+	screen.present(SpirePath.state(application_state.profile), message)
+
+
+func spire_choice(key: String, value := "") -> bool:
+	if not _current_screen is SpireScreen:
+		return false
+	var prior: Dictionary = application_state.persistent_payload("base")
+	if not application_state.spire_choice(key,value):
+		return false
+	var note := persist("", "base")
+	if note != "":
+		application_state.restore_persistent_payload(prior)
+	_current_screen.present(SpirePath.state(application_state.profile), note)
+	return note == ""
+
+
+func start_spire(id: String) -> bool:
+	if not _current_screen is SpireScreen or patrol.active() or not application_state.profile.immortality.unlocked:
+		return false
+	var data := SpirePath.state(application_state.profile)
+	if not SpirePath.available(data,id) or (data.ending > 0 and data.ending <= SpirePath.SCENES.size()):
+		return false
+	return _start_guardian(id,data.auto,true)
+
+
+func _spire_result(result: Dictionary, fight: Node) -> void:
+	if _current_screen != fight:
+		return
+	var prior: Dictionary = application_state.persistent_payload("base")
+	if not application_state.settle_spire(fight, result.get("spire",{})) or persist("","base") != "":
+		application_state.restore_persistent_payload(prior)
+		_show_spire("Save failed. Try again.")
+		return
+	_show_spire()

@@ -329,6 +329,11 @@ func _present_target_card(snapshot: Dictionary, has_boss: bool, objective_label:
 	else:
 		_boss_state_label.text = "Targets Remaining  %d" % int(snapshot.get("living_targets", 0))
 		_boss_state_label.add_theme_color_override("font_color", COLOR_NEUTRAL)
+	if snapshot.has("spire_clock"):
+		_boss_hp_label.text = snapshot.spire_clock
+		_boss_value_label.text = snapshot.boss_cue
+		_boss_ratio_label.text = tr("Time left") + "  " + snapshot.spire_clock
+		_boss_damage_label.text = tr("Best hit  %s") % snapshot.damage
 	_boss_state_label.tooltip_text = ("Current Target  " if not has_boss and has_live_attack_target else "") + _boss_state_label.text
 	if compact:
 		_boss_name_label.visible = has_boss
