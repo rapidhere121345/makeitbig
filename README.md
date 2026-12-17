@@ -1,41 +1,41 @@
-# Make It Big · The First Breakthrough
+# Make It Big · The Silent Spire
 
-How many arrows can one shot become? Hunt for gear, test an idea and keep the road to Hearthside open.
+Start with one arrow. Build up to Graham’s number. Bring the heat back to Hearthside.
 
-## Desktop downloads · v0.4.0
+## Desktop downloads · v1.0.0
 
 | Platform | Download | Installation |
 | --- | --- | --- |
-| Windows 64-bit | [Windows ZIP · 140.7 MB](https://github.com/rapidhere121345/makeitbig/releases/download/v0.4.0/make-it-big-windows-x86_64.zip) | Extract and run `make-it-big.exe`. |
-| macOS Universal | [Mac ZIP · 163.2 MB](https://github.com/rapidhere121345/makeitbig/releases/download/v0.4.0/make-it-big-macos-universal.zip) | Unzip and move Make It Big.app to Applications. |
-| Linux x86-64 | [Linux TAR.GZ · 131.0 MB](https://github.com/rapidhere121345/makeitbig/releases/download/v0.4.0/make-it-big-linux-x86_64.tar.gz) | Extract and run `./make-it-big.x86_64`. |
+| Windows 64-bit | [Windows ZIP · 140.8 MB](https://github.com/rapidhere121345/makeitbig/releases/download/v1.0.0/make-it-big-windows-x86_64.zip) | Extract and run `make-it-big.exe`. |
+| macOS Universal | [Mac ZIP · 163.3 MB](https://github.com/rapidhere121345/makeitbig/releases/download/v1.0.0/make-it-big-macos-universal.zip) | Unzip and move Make It Big.app to Applications. |
+| Linux x86-64 | [Linux TAR.GZ · 131.1 MB](https://github.com/rapidhere121345/makeitbig/releases/download/v1.0.0/make-it-big-linux-x86_64.tar.gz) | Extract and run `./make-it-big.x86_64`. |
 
-[Release notes](https://github.com/rapidhere121345/makeitbig/releases/download/v0.4.0/RELEASE_NOTES.md) · [SHA-256 checksums](https://github.com/rapidhere121345/makeitbig/releases/download/v0.4.0/SHA256SUMS) · [Previous stable release · v0.3.0](https://github.com/rapidhere121345/makeitbig/releases/tag/v0.3.0)
+[Release notes](https://github.com/rapidhere121345/makeitbig/releases/download/v1.0.0/RELEASE_NOTES.md) · [SHA-256 checksums](https://github.com/rapidhere121345/makeitbig/releases/download/v1.0.0/SHA256SUMS) · [Previous stable release · v0.4.0](https://github.com/rapidhere121345/makeitbig/releases/tag/v0.4.0)
 
 Press **F1** for English or Simplified Chinese. Windows and Linux builds are unsigned. The Mac app requires macOS 13+ on Apple Silicon or macOS 11+ on Intel. It uses an ad-hoc signature without Apple notarization.
 
 ## What’s new
 
-### Iven’s workbench
+### Let your proxy hunt
 
-Run a Training Trial. Try different combinations of continuation, speed and lifetime without spending a thing.
+Send a proxy along a cleared road while you compare gear in town. Four survival proofs open the way to permanent Immortality.
 
-![Training estimates with three experimental changes selected](breakthrough-trial.png)
+![The patrol and the four Everlife proofs in Hearthside](spire-entry.png)
 
-### Before you equip
+### Earn your first seal
 
-Compare a drop with your current gear. A faster bow can fit more turns into the same flight.
+Build charge with Piercing Arrow. Spend it through Hunter’s Mark or carry the result into Dash.
 
-![An Ash Longbow changes the projected number of generations from 80 to 98](breakthrough-gear.png)
+![Initial Ranger kit and Twin-Seal Archive](spire-first.png)
 
-### A new record
+### Build a feedback loop
 
-Groups can now grow beyond 128 arrows. Check which shots landed and where your chains stopped.
+Keep one working kit while experimenting with another. A returned result can change what the next sequence does.
 
-![A battle report with a peak group of 24 arrows and 552 total arrow hits](breakthrough-report.png)
+![Spire kit with the Crown of Return](spire-bench.png)
 
-### Coming home
+### Face Spire Zero
 
-Iven remembers the biggest group you landed. Open Town News after a hunt to read what he noticed.
+A record in town cannot win this fight for you. Keep the sequence alive through each pulse and take the result home.
 
-![Iven’s notes about the record in Hearthside Town News](breakthrough-news.png)
+![A Ranger approaching Zero between two prism beams](spire-zero.png)
