@@ -158,6 +158,7 @@ func _draw() -> void:
 	var font := _font()
 	if font == null:
 		return
+	draw_rect(Rect2(Vector2.ZERO,size),Color("0a121bee"))
 	var baseline := size.y - PAD_BOTTOM
 	var ceiling := PAD_TOP
 	if baseline <= ceiling:

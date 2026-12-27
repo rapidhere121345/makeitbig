@@ -2068,5 +2068,16 @@
   "skill not ready": "技能未就绪",
   "this skill": "该技能",
   "⚠ Critical": "⚠ 危急",
-  "⚠ Critical · Key Status  %s": "⚠ 生命垂危 · 关键状态  %s"
+  "⚠ Critical · Key Status  %s": "⚠ 生命垂危 · 关键状态  %s",
+  "Try more continuation": "试试提高续射概率",
+  "Try longer flight time": "试试延长飞行时间",
+  "Try a denser pack": "试试更密集的敌群",
+  "Watch for the shield to open": "留意护盾消失的时机",
+  "Last hunt  ·  %d hits  ·  %s": "上次狩猎  ·  命中 %d 次  ·  %s",
+  "Equipment +1  ·  Study +1  ·  XP +%d": "装备 +1  ·  研习点 +1  ·  经验 +%d",
+  "DMG +40%": "伤害 +40%",
+  "Compare a saved build": "对比已保存的构筑",
+  "Saved build to compare": "选择要对比的已保存构筑",
+  "Saved record %d · R %s · Generation %d": "保存记录 %d · R %s · 代数 %d",
+  "A (saved record %d) vs B (current)\nSuccessors R: A %s · B %s\nGeneration: A %d · B %d\nExpected hits: A %s · B %s\nThese are expected values, not measured damage.": "A（保存记录 %d）对比 B（当前）\n后继箭数 R：A %s · B %s\n代数：A %d · B %d\n预计命中：A %s · B %s\n以上为期望值，并非实测伤害。"
 }

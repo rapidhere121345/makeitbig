@@ -114,7 +114,7 @@ func _fit_canvas() -> void:
 
 func _draw() -> void:
 	material.set_shader_parameter("street_scroll",_camera_left)
-	SideArt.draw_town(self, size, _camera_left, _hero_x, _facing, _walking, STOPS, _time)
+	SideArt.draw_town(self, size, _camera_left, _hero_x, _facing, _walking, STOPS, _time, int(_profile.get("spire",{}).get("ending",0)) > 5)
 
 
 func _process(delta: float) -> void:

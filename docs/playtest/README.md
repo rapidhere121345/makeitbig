@@ -8,6 +8,7 @@ implementation. The records below are listed newest first in each section.
 
 ## Current side-view records
 
+- [Ranger field and Hearthside review](RANGER_REFINEMENT_20261227.md) covers First Hunt variety across 36 runs, arrow timing and growth, bilingual comparisons, desktop exports and replay checks.
 - [The Silent Spire](SILENT_SPIRE_20261217.md) covers the self-found Manual route, two Auto solutions, interrupted hits, the ending and bilingual checks.
 
 - [Farther Along](FARTHER_ALONG_20261216.md) covers background patrols, four proof fights, Manual progression, the irreversible altar decision and bilingual review.

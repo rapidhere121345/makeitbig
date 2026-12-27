@@ -24,7 +24,8 @@ func _run() -> void:
 				# Facility workspaces, detail readers and dropdowns expose long
 				# content with visible scroll affordances. Other passive layout
 				# fallbacks retain their quiet chrome.
-				var is_reader := String(scroll.name) in ["FacilityCardsScroll", "SkillDetailScroll", "ItemDetailScroll"] or _inside_popup_menu(scroll)
+				var is_reader := (String(scroll.name) in ["FacilityCardsScroll", "SkillDetailScroll", "ItemDetailScroll"]
+					or String(scroll.name).begins_with("CandidateFactsRow_") or _inside_popup_menu(scroll))
 				var rail := scroll.get_v_scroll_bar().get_theme_stylebox("scroll")
 				if is_reader and rail is StyleBoxEmpty:
 					failures.append("%s %s active reader or dropdown lost visible scrollbar chrome" % [route, str(size)])
@@ -203,9 +204,7 @@ func _check_loadout_composition(screen: Control, size: Vector2) -> void:
 			var cell := raw_cell as Control
 			if cell != null and not _inside(cell,screen):
 				failures.append("%s: the open slot cell %s is clipped out of the first screen (%s)" % [tag,cell.name,str(cell.get_global_rect())])
-	# The compact backpack owns one icon per item. Long candidate/current-item copy
-	# must not be instantiated until hover or keyboard focus asks for the single
-	# shared detail surface.
+	# The backpack keeps icons compact and shows just one replacement on entry.
 	var backpack := screen.find_child("EquipmentBackpack",true,false) as Control
 	var candidate_cell := screen.backpack_cell("loot:bow/2") as Control
 	var candidate_button := screen.find_child("BackpackItem_loot_bow_2",true,false) as Control
@@ -216,11 +215,11 @@ func _check_loadout_composition(screen: Control, size: Vector2) -> void:
 		for node: Control in [backpack,candidate_cell,candidate_button]:
 			if not _inside(node,screen):
 				failures.append("%s: %s is clipped out of the first screen (%s)" % [tag,node.name,str(node.get_global_rect())])
-		if detail.visible:
-			failures.append("%s: equipment detail is visible before hover/focus" % tag)
-	for retired: String in ["CandidateCell_loot_bow_2","CandidateName_loot_bow_2","Equip_loot_bow_2"]:
-		if screen.find_child(retired,true,false) != null:
-			failures.append("%s: long candidate node %s was instantiated before inspection" % [tag,retired])
+		if not detail.visible or screen.find_children("CandidateCell_*", "Control", true, false).size() != 1:
+			failures.append("%s: expected one visible replacement preview on entry" % tag)
+		for pattern: String in ["CandidateCell_*", "CandidateName_*", "Equip_*"]:
+			if detail.find_child(pattern, true, false) == null:
+				failures.append("%s: missing %s in the shared preview" % [tag,pattern])
 
 
 ## The forge keeps its compact target summary and icon backpack in the first column.

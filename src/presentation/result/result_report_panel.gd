@@ -221,7 +221,7 @@ func build(parent: Control) -> void:
 	illustration.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	illustration.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	illustration.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	illustration.modulate = Color(0.84, 0.80, 0.75)
+	illustration.modulate = Color(0.67, 0.63, 0.61)
 	illustration.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_report_illustration.add_child(illustration)
 	var frame := Engraving.new(Engraving.Kind.FRAME)
@@ -314,7 +314,7 @@ func apply_locale(result: Dictionary, contract: Dictionary) -> void:
 	_growth_label.text = String(TranslationServer.translate("XP +%d   %s" % [earned_xp, level]))
 	for rule: Dictionary in RangerSkillRules.TECHNIQUES.values():
 		if level_before < rule.level and level_after >= rule.level:
-			_growth_label.text += "   ✦ %s  [%s]" % [tr(rule.title), rule.key]
+			_growth_label.text += "   · %s  [%s]" % [tr(rule.title), rule.key]
 	var talent_points := int(growth.get("talent_points_delta", 0))
 	if talent_points > 0:
 		_growth_label.text += String(TranslationServer.translate("   Talent Points +%d" % talent_points))

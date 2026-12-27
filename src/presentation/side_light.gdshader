@@ -31,7 +31,9 @@ void fragment() {
 		vec4 pixel = texture(TEXTURE, UV);
 		if (!actor) {
 			// Average four taps per cell, locked to the art as the camera pans.
-			vec2 step_uv = max((abs(dx) + abs(dy)) / size * 2.0, TEXTURE_PIXEL_SIZE);
+			// Foreground props share the actor grid. Distant scenery stays quieter.
+			float brush = stall ? 1.0 : 2.0;
+			vec2 step_uv = max((abs(dx) + abs(dy)) / size * brush, TEXTURE_PIXEL_SIZE);
 			vec2 sample_uv = (floor(UV / step_uv) + 0.5) * step_uv;
 			vec2 d = step_uv * 0.21;
 			pixel = (texture(TEXTURE, sample_uv - d) + texture(TEXTURE, sample_uv + d)

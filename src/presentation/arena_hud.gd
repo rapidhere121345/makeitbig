@@ -46,6 +46,7 @@ var _boss_hp_label: Label
 var _boss_state_label: Label
 var _boss_value_label: Label
 var _boss_health_bar: ProgressBar
+var _showing_clock := false
 var _boss_ratio_label: Label
 var _boss_damage_label: Label
 var _encounter_heading: Label
@@ -329,6 +330,9 @@ func _present_target_card(snapshot: Dictionary, has_boss: bool, objective_label:
 	else:
 		_boss_state_label.text = "Targets Remaining  %d" % int(snapshot.get("living_targets", 0))
 		_boss_state_label.add_theme_color_override("font_color", COLOR_NEUTRAL)
+	if _showing_clock != snapshot.has("spire_clock"):
+		_showing_clock = snapshot.has("spire_clock")
+		StyleScript.style_progress(_boss_health_bar, Color("a69bec") if _showing_clock else COLOR_WARNING)
 	if snapshot.has("spire_clock"):
 		_boss_hp_label.text = snapshot.spire_clock
 		_boss_value_label.text = snapshot.boss_cue

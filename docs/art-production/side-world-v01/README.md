@@ -53,3 +53,25 @@ Generated on 2026-12-16 using OpenAI image_gen with a transparent background. Th
 ### Generation prompt
 
 Original transparent sprite for Make It Big, a premium dark-fantasy 2D pixel art side-scrolling loot RPG. Single asset isolated on fully transparent background, near-square canvas. A snowy medieval mountain village's modest OPEN town gate, front-facing 2D orthographic elevation, perfectly symmetrical horizontal floor, freestanding entrance with a snow-covered steep triangular gable, thick dark carved oak beams, medieval iron studs, blue-grey stone masonry piers, twin ornate lanterns hanging on the posts that glow warm golden amber and light up the timber. Two small muted-red hanging pennants, antler crest in gable. Full silhouette including peak and both stone footings with small snow caps, generous open archway between them for the player to walk through. Clear see-through alpha inside the arch and all around the gate. Large central arch at least half the gate width. No door blocking the way. No scenery, no road, no other houses, no text, no people, no border, no ground plane. Crisp and atmospheric handcrafted 16-bit pixel clusters, dark indigo outlines, cold blue moonlight with warm golden accents, snow lit by moon, rich contrast with dark recesses, an inviting lantern-lit passage. Large, centered and uncropped.
+
+## Hearth Hall
+
+The two closing Hearth Hall scenes in `src/presentation/spire_screen.gd` use
+`art/production/p1/side_world_v01/hearth_hall.png` directly. The original
+1983 × 793 RGB PNG is retained with its Godot lossless import settings.
+Generated with OpenAI image_gen using the v1.0.0 side-view Hearthside street
+at the starting position as the Ranger and Mira costume reference.
+
+SHA-256 `af5ee9f52011768229b3db4c55b0009b087512586ac4ba14e565f75fbe131e48`
+
+### Generation prompt
+
+Create ONE original finished, dramatic, wide 2.5:1 horizontal 2D RPG pixel art ending illustration in the spirit of the attached gameplay shot, inside the timber house on the left of that street. Use attached screenshot only as palette and character reference. No interface, no words, no frames, no logos. Render as beautiful meticulous hand-placed 16-bit clusters, chunky pixels like 480x192, crisp jagged stair-steps, no blurry strokes. Intimate winter scene in Hearth Hall. This is the final scene after a long quest to bring back heat, unassuming and humane. IMPORTANT all key content in the middle horizontal strip of the image, top and bottom 20 percent will be cropped by the game. On the left, seated in profile facing right, a gracious elderly woman Mira silver hair in a bun wearing a burgundy dress, white fur collar and ivory apron matching the old woman in reference at x230. She sits warmed by a softly glowing iron heater. Center foreground low rustic wood table with two bowls of golden vegetable soup and clearly visible curling white pixel wisps of steam, a heel of bread, a stubby candle. On right seated in rear three-quarter view facing left towards Mira, the adult slim Ranger in their distinctive hooded dark teal cloak with elaborate gold edging and mustard gold scarf, matching archer at x375 in reference. Longbow and quiver propped aside. A small empty handmade wooden stool by the door, sliver of snow beneath. Behind the table leaded window, blue moonlit snowy village outside with golden lit windows under the mountains. Deep navy shadowed beams and rafters. Strong warm pools of copper, honey orange and gold local firelight against cold sapphire and moonlit cyan snow. Beautiful warm rim lighting on the two silhouettes. Focus on the moment of quiet relief. All horizontal composition, from a low, nearly side-on viewpoint.
+
+### Road and town details
+
+The deterministic brushes in `src/presentation/road_surface.gd` generate the
+two-pixel paving, banks and debris once per route. The palettes, fixed seed
+and wrap width live in that script. The lamp bases, workshop props, stool
+and hot bowl are drawn by `src/presentation/side_town/street_lights.gd`.
+Neither brush consumes combat randomness.

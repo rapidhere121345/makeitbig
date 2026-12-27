@@ -132,6 +132,7 @@ func _play() -> void:
 		var previous_x: float = sim.x
 		var previous_tick := 0
 		var caches := {}
+		var lessons := {}
 		for i in 30000:
 			if sim.boss_room and not sim.foes.is_empty() and sim.foes[0].phase==2 and sim.attacks.any(func(a): return a.source>0):
 				phase_two = true
@@ -142,6 +143,10 @@ func _play() -> void:
 			if captures and not sim.drops.is_empty():
 				await _shot("pickup")
 			room.step_tick({} if sim.auto else _manual(sim), captures and i % 6 == 0)
+			if id == Chapter[0] and sim.expedition.cleared < 4:
+				for unit in sim.foes:
+					if unit.kind != "melee_pursuer":
+						lessons[unit.kind] = true
 			for drop in sim.drops:
 				if String(drop.slot_id).begins_with("cache_"):
 					caches["%d/%s" % [sim.config.room_index, drop.loot_entity_id]] = true
@@ -154,6 +159,8 @@ func _play() -> void:
 			previous_tick = sim.tick
 			if room.finished:
 				break
+		if id == Chapter[0]:
+			_expect(lessons.has_all(["charging_raider","fan_ranged"]), "first hunt introduces both threats by pack four")
 		chapter_caches += caches.size()
 		print("SIDE ",sim.room.room_id," ",sim.outcome," ticks=",sim.tick," hp=",sim.hp," shots=",sim.shots," hits=",sim.hits," caches=",caches.size(),
 			" drops=",game.application_state.last_result.get("rewards",{}).get("equipment_drop_count",0) if room.finished else 0)
@@ -251,6 +258,7 @@ func _farther() -> void:
 		if not game.patrol.active():
 			break
 	print("PATROL ", game.patrol.snapshot())
+	_expect(game.patrol.snapshot().last_trace.get("hits",0) > 0, "patrol keeps the last completed hunt for comparison")
 	_expect(game.current_route == "training" and game.patrol.cleared == 3 and game.patrol.items == 9 and not game.patrol.active(), "patrol settled three trips")
 	_expect(_repeatable_completions("stonechannel_prism") == 6, "tracked three real clears")
 	game.application_state.select_ranger_build("exponential")

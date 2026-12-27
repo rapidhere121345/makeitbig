@@ -149,6 +149,8 @@ func _road(col: VBoxContainer) -> void:
 			for i in [1,2,4]:
 				steps.append(tr(Path.NAMES[last.kit[i]][0]))
 			_line(col,"%s   ·   %s → %s" % ["  /  ".join(steps),last.first,Path.reading(last.peak,last.half)],16,JADE)
+		if last.won:
+			_line(col,tr("Equipment +1  ·  Study +1  ·  XP +%d") % (400 if int(_data.wins.get(last.id,0)) == 1 else 180),17,JADE)
 		_line(col,tr(Path.LINES[last.id] if last.won else last.note),18)
 	_space(col)
 	_line(col,tr("Hold Space + Q + E. Dodge the violet pulses with Shift.") if not _data.auto else tr("Auto uses your sequence and dodges incoming pulses."),17)
@@ -166,7 +168,7 @@ func _space(parent: Control) -> void:
 
 func _scene(parent: Control, location: String, height: int) -> void:
 	var art := TextureRect.new()
-	art.texture = Art.PLATES[location][0]
+	art.texture = preload("res://art/production/p1/side_world_v01/hearth_hall.png") if location == "hearth_hall" else Art.PLATES[location][0]
 	art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	art.custom_minimum_size.y = height
@@ -176,7 +178,8 @@ func _scene(parent: Control, location: String, height: int) -> void:
 
 func _ending(i: int) -> void:
 	var scene: Array = Path.SCENES[i]
-	_scene(_page,"colossus_approach" if i < 2 else "town",192)
+	var location := "colossus_approach" if i < 2 else ("town" if i == 2 else "hearth_hall")
+	_scene(_page,location,192)
 	var panel := _column(_page,1.0,i >= 2)
 	panel.get_parent().custom_minimum_size.y = 220
 	var top := _row(panel)

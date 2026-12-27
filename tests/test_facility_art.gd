@@ -349,7 +349,9 @@ func _test_screen_glyphs(failures: Array[String]) -> void:
 
 	var snapshot: Dictionary = _real_loadout_snapshot()
 	screen.present("loadout", {}, {}, "", snapshot)
-	_expect(not screen.backpack_detail().visible, "facility screen: equipment detail is visible before hover/focus", failures)
+	var preview: Control = screen.backpack_detail()
+	_expect(preview != null and preview.visible and preview.find_child("CandidateCell_loot_bow_2", true, false) != null,
+		"facility screen: the first replacement bow is missing from the initial preview", failures)
 	_focus_backpack(screen, "equipped_main")
 	var text: String = screen.get_visible_text()
 	# The real equip/lock actions survive the art pass untouched.

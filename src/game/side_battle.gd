@@ -531,7 +531,7 @@ func _technique(key: String, aim: Dictionary) -> bool:
 		power *= Journey.MIGHT
 	for foe in targets:
 		if shielded(foe):
-			_effect(foe.x, "block", 12)
+			_effect(foe.x, "block", 12, "", 0.0, foe.id)
 			continue
 		if frost and not foe.boss and not foe.elite:
 			attacks = attacks.filter(func(a): return a.source != foe.id)
@@ -557,7 +557,7 @@ func _damage_target(foe: Dictionary, power: float, count: int, critical: bool) -
 	foe.flash = tick + 3
 	hits = _add_impact_counts(hits, count)
 	var displayed := MAX_COUNTER if amount >= float(MAX_COUNTER) else roundi(amount)
-	_effect(foe.x, "critical" if critical else "hit", 18, str(displayed))
+	_effect(foe.x, "critical" if critical else "hit", 18, str(displayed), 0.0, foe.id, count)
 	_sound("damage_applied")
 	if foe.hp == 0:
 		_kill(foe)
@@ -581,7 +581,7 @@ func _release(foe: Dictionary) -> void:
 	if crit and first_critical:
 		first_critical = false
 		extra = int(talents.get("first_critical_bonus_generations", 0))
-	arrows.append({"x":x, "target":foe.id, "start":tick, "expiry":tick+roundi(stats.T*RATE),
+	arrows.append({"origin":x, "x":x, "target":foe.id, "start":tick, "expiry":tick+roundi(stats.T*RATE),
 		"bonus":extra, "damage":payload, "crit":crit, "count":1, "dir":facing, "generation":0})
 	_sound("projectile_spawned")
 
@@ -598,7 +598,10 @@ func _flight() -> void:
 				arrow_trace.lost += 1
 				continue
 			arrow.target = foe.id
+			arrow.origin = arrow.x
+			arrow.redirect = true
 		if tick > arrow.expiry and arrow.bonus <= 0:
+			_effect(arrow.x, "expire", 6)
 			arrow_trace.expired += 1
 			reserve = maxf(reserve, arrow.damage * float(talents.get("expiry_payload_retention",0)))
 			continue
@@ -609,9 +612,12 @@ func _flight() -> void:
 		if absf(dx) > speed + (32 if foe.boss else 9):
 			keep.append(arrow)
 			continue
+		if arrow.generation == 0 and arrow.start == tick:
+			# A point-blank projectile may land before its first render.
+			_effect(foe.x, "release", 3, "", foe.x - arrow.origin)
 		if shielded(foe):
 			arrow_trace.blocked += 1
-			_effect(foe.x, "block", 12)
+			_effect(foe.x, "block", 12, "", 0.0, foe.id)
 			_sound("attack_resolved", "", "blocked")
 			continue
 		var landed: int = arrow.count
@@ -645,11 +651,16 @@ func _flight() -> void:
 		arrow.generation += 1
 		arrow.target = next.id
 		arrow.x = foe.x
+		arrow.contact = foe.x
+		arrow.turn_tick = tick
+		arrow.source_boss = foe.boss
+		arrow.redirect = false
 		arrow.start = tick + maxi(1,ceili(stats.turn*RATE))
 		if next.id == foe.id:
 			# A returning arrow has to cover the build's full generation
 			# distance. Repeated contact must not bypass shared flight time.
 			arrow.x -= arrow.dir * float(stats.d)
+		arrow.origin = arrow.x
 		keep.append(arrow)
 	arrows = keep
 
@@ -875,18 +886,18 @@ func show_recovery(label: String, boost := false) -> void:
 	_effect(x, "boost" if boost else "heal", 34, label)
 
 
-func _effect(at: float, kind: String, life: int, label: String = "", radius: float = 0.0) -> void:
+func _effect(at: float, kind: String, life: int, label: String = "", radius: float = 0.0,
+		target_id := 0, group := 1) -> void:
 	# Resolve overlapping hits as one readable total per impact cluster.
 	if kind in ["hit", "critical"]:
 		for fx in effects:
-			if fx.kind in ["hit","critical"] and absf(fx.x-at)<30 and tick-fx.start<12:
+			if fx.kind == kind and fx.get("target_id",0) == target_id and absf(fx.x-at)<30 and tick-fx.start<12:
 				fx.label = str(_add_impact_counts(int(fx.label), int(label)))
 				fx.start = tick
 				fx.x = at
-				if kind=="critical":
-					fx.kind = kind
+				fx.group = maxi(fx.group, group)
 				return
-	effects.append({"x":at,"kind":kind,"start":tick,"life":life,"label":label,"radius":radius})
+	effects.append({"target_id":target_id,"group":group,"x":at,"kind":kind,"start":tick,"life":life,"label":label,"radius":radius})
 
 func _sound(kind: String, target_id: String = "", result: String = "") -> void:
 	event_id += 1

@@ -63,6 +63,12 @@ func _test_large_landed_group() -> void:
 	var foe := _start(battle, setup)
 	if foe.is_empty():
 		return
+	var field := preload("res://src/presentation/side_field.gd").new()
+	field.battle = battle
+	field.camera_left = roundf(foe.x*2) - 500
+	Assert.expect(field.target_at(Vector2(500,400)) == foe.id and field.target_at(Vector2(500,92)) == 0,
+		"body selection ignores clicks above a target", failures)
+	field.free()
 	var initial_health: float = foe.hp
 	var reference := RandomNumberGenerator.new()
 	reference.seed = SEED
@@ -74,6 +80,10 @@ func _test_large_landed_group() -> void:
 	Assert.expect(battle.arrow_trace.shots == 1 and battle.arrow_trace.hits == 1
 		and battle.arrow_trace.peak == 1 and battle.arrow_trace.generation == 0,
 		"the first landed group is the root from one player shot", failures)
+	if not battle.arrows.is_empty():
+		var returning := battle.arrows[0]
+		Assert.expect(returning.contact == foe.x and returning.origin != foe.x and returning.turn_tick == battle.tick,
+			"same-target turn retains its contact and origin for the return trace",failures)
 	for _tick in 8:
 		battle.step({})
 	Assert.expect(foe.hp == initial_health - 511 * power and battle.hits == 511,

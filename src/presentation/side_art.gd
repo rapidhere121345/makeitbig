@@ -164,11 +164,12 @@ static func stand(c: CanvasItem, index: int, x: float, floor_y: float, height: f
 		Ground.draw_pool(c,feet,base_width*0.82,Ground.ARCANE if index==4 else Ground.AMBER,0.26)
 	c.draw_texture_rect_region(STALLS,Rect2((feet - Vector2(height*0.5,height*0.935)).round(),Vector2.ONE*height),src)
 
-static func draw_town(canvas: CanvasItem, size: Vector2, camera_left: float, hero_x: float, facing: int, walking: bool, stops: Array, time: float) -> void:
+static func draw_town(canvas: CanvasItem, size: Vector2, camera_left: float, hero_x: float, facing: int, walking: bool, stops: Array, time: float, restored := false) -> void:
 	canvas.draw_set_transform(Vector2.ZERO,0,size/Vector2(1280,720))
 	backdrop(canvas,"town",camera_left,time)
 	Street.draw(canvas, camera_left, time, stops.back().x, PLATES.snowbound_road[0])
 	stand(canvas,5,98-camera_left,503,242)
+	Street.hearth(canvas, 155-camera_left, time, restored)
 	for stop in stops:
 		var x := roundf(stop.x-camera_left)
 		if x < -150 or x>1430:
@@ -177,11 +178,14 @@ static func draw_town(canvas: CanvasItem, size: Vector2, camera_left: float, her
 			continue
 		var index := STOPS.find(stop.id)
 		if index >= 0:
+			if stop.id == "training":
+				x += 48
 			stand(canvas,index,x,504,HEIGHTS[index])
+			Street.workplace(canvas,index,Vector2(x,504))
 		else:
 			var feet := Vector2(x,504)
 			Ground.draw_contact(canvas,feet-Vector2(0,5),Vector2(66,13),0.58)
-			Actors.draw(canvas,stop.id.trim_prefix("npc:"),feet,96,1 if hero_x > stop.x else -1,"idle",time+x*0.01)
+			Actors.draw(canvas,stop.id.trim_prefix("npc:"),feet,96,1 if hero_x > stop.x else -1,"idle",time+stop.x*0.01)
 	var hero := Vector2(roundf(hero_x-camera_left),524)
 	Ground.draw_contact(canvas,hero-Vector2(0,4),Vector2(76,13),0.56)
 	Actors.draw(canvas,"ranger",hero,114,facing,"walk" if walking else "town",time)

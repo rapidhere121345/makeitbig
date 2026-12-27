@@ -145,6 +145,23 @@ func update_status(data: Dictionary) -> void:
 	if data.road != "":
 		_status.text += "\n" + tr("%d clears  ·  %d items  ·  Peak %d") % [data.cleared, data.items, data.peak]
 
+	var trace: Dictionary = data.get("last_trace", {})
+	if not trace.is_empty():
+		var causes := {
+			"failed":"Try more continuation",
+			"expired":"Try longer flight time",
+			"lost":"Try a denser pack",
+			"blocked":"Watch for the shield to open",
+		}
+		var cause := ""
+		var most := 0
+		for key in causes:
+			if trace.get(key,0) > most:
+				most = trace[key]
+				cause = causes[key]
+		if most > 0:
+			_status.text += "\n" + tr("Last hunt  ·  %d hits  ·  %s") % [int(trace.hits), tr(cause)]
+
 func _proofs(box: VBoxContainer) -> void:
 	var record: Dictionary = _profile.immortality
 	var header := _row(box)

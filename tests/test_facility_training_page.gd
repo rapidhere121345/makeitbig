@@ -367,6 +367,22 @@ func _run() -> void:
 	var isolation_before := isolation_snapshot.duplicate(true)
 	screen.present("training", {}, {}, "", isolation_snapshot)
 	_expect(isolation_snapshot == isolation_before, "facility: presenting training mutated the caller's snapshot", failures)
+	var comparison := verified_training.duplicate(true)
+	var records: Dictionary = comparison.training.reports_by_fingerprint
+	records[stale_fingerprint] = _training_report(stale_fingerprint)
+	records[stale_fingerprint].R = 0.87
+	records[stale_fingerprint].g = 4.0
+	records["bad"] = records[stale_fingerprint]
+	screen.present("training", {}, {}, "", comparison)
+	var compare := screen.find_child("SavedBuildToggle",true,false) as Button
+	var selector := screen.find_child("SavedBuildSelector",true,false) as OptionButton
+	var reading := screen.find_child("SavedBuildReading",true,false) as Label
+	_expect(compare != null and selector != null and selector.item_count == 1,
+		"training should exclude mismatched and active records from comparison",failures)
+	if compare != null and reading != null:
+		compare.button_pressed = true
+		_expect(reading.is_visible_in_tree() and reading.text.contains("0.87") and reading.text.contains("1.22")
+			and not reading.text.contains(stale_fingerprint),"training comparison shows the saved and current ratios",failures)
 	root.remove_child(screen)
 	screen.free()
 	for child in root.get_children():

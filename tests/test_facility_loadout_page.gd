@@ -27,11 +27,12 @@ func _run() -> void:
 		select_button.pressed.emit()
 	var real_snapshot := _real_loadout_snapshot()
 	screen.present("loadout", {}, {}, "", real_snapshot)
-	var hidden_detail: Control = screen.backpack_detail()
+	var initial_detail: Control = screen.backpack_detail()
 	_expect(screen.find_child("EquipmentBackpack", true, false) != null
 		and screen.backpack_cell("loot:bow/2") != null
-		and hidden_detail != null and not hidden_detail.visible,
-		"facility: compact backpack names or initial hidden-detail contract changed", failures)
+		and initial_detail != null and initial_detail.visible
+		and initial_detail.find_child("CandidateCell_*", true, false) != null,
+		"facility: initial comparison must show an available replacement", failures)
 	var hover_button := screen.find_child("BackpackItem_loot_bow_2", true, false) as Button
 	if hover_button != null:
 		hover_button.mouse_entered.emit()

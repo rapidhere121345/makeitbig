@@ -17,6 +17,26 @@ static func draw(canvas: CanvasItem, run, feet: Vector2, tick: int, death := 0.0
 	var flash := maxf(0,1.0-(tick-int(run.notice_tick))/13.0)
 	var radius := scale*(114+flash*9)
 	var sides := stage+5
+	# A segmented basalt casing floats around the polished mechanism.
+	for i in sides:
+		var angle := time*0.22 + i*TAU/sides
+		var length := radius*(1.04 + 0.10*sin(time*1.8+i))
+		var half := 2.15/sides
+		var sector := PackedVector2Array()
+		for point in [Vector2(-half,0.83),Vector2(-half,1.08),Vector2(-half*0.54,1.16),
+				Vector2(half*0.46,1.16),Vector2(half,1.09),Vector2(half,0.83)]:
+			sector.append((center+Vector2.from_angle(angle+point.x)*length*point.y).round())
+		if length < 12.0:
+			continue
+		canvas.draw_colored_polygon(sector,Color("362a40"))
+		canvas.draw_colored_polygon(PackedVector2Array([sector[0],sector[1],sector[2],sector[3]]),Color("80524b"))
+		canvas.draw_line(sector[1],sector[2],Color("bb794e"),5)
+		canvas.draw_line(sector[2],sector[3],RIM,3)
+		var axis := Vector2.from_angle(angle)
+		for j in [-1,1]:
+			var stud: Vector2 = center + axis*length*1.035 + axis.orthogonal()*j*length*half*0.65
+			canvas.draw_rect(Rect2(stud.round()-Vector2(4,4),Vector2(8,8)),INK)
+			canvas.draw_rect(Rect2(stud.round()-Vector2(2,2),Vector2(4,4)),tint)
 	for i in range(6,0,-1):
 		canvas.draw_circle(center,radius*(1+i*0.09),Color(tint,0.038))
 	for i in 36:
@@ -25,6 +45,8 @@ static func draw(canvas: CanvasItem, run, feet: Vector2, tick: int, death := 0.0
 		canvas.draw_rect(Rect2(point.round(),Vector2(3,6)),Color(tint,sin(t*PI)*scale))
 	for ring in 2:
 		var r := radius*(1.0 if ring == 0 else 0.76)
+		if r < 10.0:
+			continue
 		var angle := time*(0.22 if ring == 0 else -0.32)
 		var polygon := PackedVector2Array()
 		for i in sides+1:

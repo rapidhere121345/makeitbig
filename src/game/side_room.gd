@@ -159,13 +159,7 @@ func _input(event: InputEvent) -> void:
 		if hud != null and hud.is_pointer_over_interface(event.position):
 			return
 		if event.button_index == MOUSE_BUTTON_LEFT and field != null:
-			var closest := 85.0
-			pending.aim = 0
-			for foe in battle.foes:
-				var distance := absf(field.screen_x(foe.x)-event.position.x)
-				if distance < closest:
-					closest = distance
-					pending.aim = foe.id
+			pending.aim = field.target_at(field.get_global_transform_with_canvas().affine_inverse() * event.position)
 	for action in CONTROLS:
 		if event.is_action_pressed(action):
 			input_suspended = false
@@ -191,7 +185,7 @@ func _process(delta: float) -> void:
 					action[CONTROLS[key]] = true
 		step_tick(action, false)
 	if not finished:
-		_refresh()
+		_refresh(elapsed * Battle.RATE)
 
 func step_tick(action: Dictionary = {}, repaint := true) -> void:
 	if finished:
@@ -253,10 +247,10 @@ func _finish(abandon := false) -> void:
 	else:
 		completed.emit(result)
 
-func _refresh() -> void:
+func _refresh(fraction := 1.0) -> void:
 	if field==null:
 		return
-	field.follow()
+	field.follow(fraction)
 	var t := battle.target()
 	var distance := INF if t.is_empty() else absf(t.x-battle.x)
 	var marked := battle.by_id(battle.marked)
@@ -335,7 +329,7 @@ func _refresh() -> void:
 	if road != null:
 		snapshot.journey_progress = float(road.cleared) / road.total
 		if road.charges > 0:
-			snapshot.resource_state = "+40%  " + "◆".repeat(road.charges)
+			snapshot.resource_state = tr("DMG +40%") + "  " + "◆".repeat(road.charges)
 	if battle.spire != null:
 		var run := battle.spire
 		var clock := maxi(0,run.limit-battle.tick)

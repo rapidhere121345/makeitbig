@@ -61,8 +61,9 @@ func _run_layout_checks(failures: Array[String]) -> void:
 				and backpack.find_child("BackpackPreviousPage", true, false) != null
 				and backpack.find_child("BackpackNextPage", true, false) != null,
 				"facility layout %s: a 60-item icon backpack is not reachable through fixed paging" % label, failures)
-		_expect(detail_region != null and not detail_region.visible,
-			"facility layout %s: equipment detail was visible before hover/focus" % label, failures)
+		_expect(detail_region != null and detail_region.visible and detail_region.get_global_rect().has_area()
+			and detail_region.find_child("CandidateCell_*", true, false) != null,
+			"facility layout %s: missing initial replacement preview" % label, failures)
 		_focus_backpack_item(screen, "loot:bow/2")
 		await _settle_frames()
 		var report := screen.layout_report()

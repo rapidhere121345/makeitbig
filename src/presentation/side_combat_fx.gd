@@ -14,8 +14,6 @@ const TEAL := Color("4fe3d6")
 const TEAL_LIGHT := Color("c8fff6")
 const ICE := Color("9fe8ff")
 const DEEP_ICE := Color("3a7bd5")
-const ARC_HEIGHT := 26.0
-const ARC_SPAN := 300.0
 
 
 static func hash01(i: int, seed: int) -> float:
@@ -143,19 +141,53 @@ static func mark(c: CanvasItem, feet: Vector2, height: float, remaining: float, 
 
 # --- Arrows ----------------------------------------------------------------
 
-## Height above the flat flight line for a remaining distance in px.
-static func arc_lift(remaining: float) -> float:
-	return ARC_HEIGHT * sin(PI * 0.5 * clampf(remaining / ARC_SPAN, 0.0, 1.0))
+## Open diamonds travel along the hollow leg. Only the outbound strike
+## carries an arrowhead. Bound all work independently of group multiplicity.
+static func return_thread(c: CanvasItem, source: Vector2, origin: Vector2, progress: float, age: int) -> void:
+	var fade := 1.0 if age < 0 else (0.52 if age == 0 else 0.24)
+	var steps := clampi(ceili(source.distance_to(origin)/8.0), 8, 92)
+	var last := source
+	for i in range(1, steps+1):
+		var u := progress * i / steps
+		var point := source.lerp(origin,u)
+		point.y -= 76.0 * sin(PI*u)
+		point = point.round()
+		if i % 3 != 0:
+			c.draw_line(last,point,Color(OUTLINE,fade*0.6),4)
+			c.draw_line(last,point,Color(MINT,fade*(0.32+0.55*u)),2)
+		if i % 5 == 0:
+			px(c,point-Vector2(0,4),2,Color(TEAL_LIGHT,fade))
+		last = point
+	for j in 4:
+		var d := Vector2.from_angle(j*PI/2.0)
+		c.draw_line(last+6*d,last+6*d.orthogonal(),Color(MINT,fade),2)
 
 
-## Normal: amber with a short ember trail. Critical: white-hot core, long trail
-## and a tip glint. Chain (count > 1): mint with sibling shafts per branch.
 static func arrow(c: CanvasItem, tip: Vector2, dir: int, slope: float, crit: bool, count: int, age: int) -> void:
-	var chain := count > 1
-	var siblings := mini(count, 3) if chain else 1
+	var forward := Vector2(dir, slope).normalized()
+	var normal := Vector2(-forward.y,forward.x)
+	if count >= 4:
+		var large := count >= 16
+		var reach := 112 if large else 78
+		for signum in [-1,1]:
+			var prev := tip
+			for j in range(1,19):
+				var u := j / 18.0
+				var spread := sin(u*TAU*1.4-age*0.55) * sin(u*PI) * (18 if large else 10)
+				var at: Vector2 = (tip - forward*reach*u + normal*signum*spread).round()
+				c.draw_line(prev,at,Color(OUTLINE,0.55),5)
+				c.draw_line(prev,at,Color(MINT if signum > 0 else ICE,1-u*0.7),3 if large else 2)
+				if large and j % 4 == 0:
+					px(c,at,5,WHITE)
+				prev = at
+		if large:
+			c.draw_line(tip-forward*74,tip,Color(TEAL,0.45),13)
+			c.draw_line(tip-forward*63,tip,TEAL_LIGHT,7)
+			px(c,tip,11,MINT)
+	var siblings := mini(count,3)
 	for s in siblings:
-		var offset := Vector2(-dir * s * 10, (s - (siblings - 1) * 0.5) * 9).round()
-		_shaft(c, tip + offset, dir, slope, crit, chain, age, s == 0)
+		var offset := (-forward*s*9 + normal*(s-(siblings-1)*0.5)*8).round()
+		_shaft(c,tip+offset,dir,slope,crit,count>1,age,s==0)
 
 
 static func _shaft(c: CanvasItem, tip: Vector2, dir: int, slope: float, crit: bool, chain: bool, age: int, lead: bool) -> void:
@@ -165,13 +197,13 @@ static func _shaft(c: CanvasItem, tip: Vector2, dir: int, slope: float, crit: bo
 	var tail := tip + back * 42
 	var edge := MINT if chain else (WHITE if crit else AMBER)
 	var trail_color := MINT if chain else (HOT if crit else EMBER)
-	var trail := 9 if crit else (6 if chain else 4)
+	var trail := mini(2 * age, 9 if crit else (6 if chain else 4))
 	for i in trail:
 		var k := float(i + 1) / (trail + 1)
 		var at := tail + back * (6 + i * 9) + side * (sin(age * 1.3 + i) * (2 if crit else 1))
 		px(c, at.round(), (5.0 if crit else 4.0) * (1.0 - k * 0.6), Color(trail_color, (0.85 if lead else 0.5) * (1.0 - k)))
 	c.draw_line(tail, tip + back * 4, OUTLINE, 5 if crit else 4)
-	c.draw_line(tail, tip + back * 4, WHITE if crit else AMBER, 2)
+	c.draw_line(tail, tip + back * 4, WHITE if crit else edge, 2)
 	for s in [-1, 1]:
 		var o: Vector2 = side * s * 3
 		c.draw_line(tail + back * 3 + o, tail - back * 7 + o, edge, 2)
@@ -236,13 +268,13 @@ static func hunt_impact(c: CanvasItem, kind: String, floor_at: Vector2, half_wid
 
 ## Boss phase change: double shock ring and a light pillar.
 static func phase(c: CanvasItem, center: Vector2, t: float) -> void:
-	var fade := 1.0 - t
+	var fade := (1.0 - t) * (1.0 - t)
 	c.draw_rect(Rect2(center.x - 22 * fade, 0, 44 * fade, center.y + 151), Color(AMBER, 0.35 * fade))
-	for ring in [[t * 340.0, AMBER], [t * 240.0, WHITE]]:
+	for ring in [[65.0 + t * 280.0, AMBER], [52.0 + t * 190.0, WHITE]]:
 		var r: float = ring[0]
 		for i in 40:
 			var dot: Vector2 = center + Vector2.from_angle(i * TAU / 40) * Vector2(r, r * 0.6)
-			outlined_px(c, dot.round(), 6, Color(ring[1], fade))
+			px(c, dot.round(), 4, Color(ring[1], fade))
 
 
 ## Boss collapse: embers rising from the fallen silhouette.

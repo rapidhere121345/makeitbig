@@ -12,6 +12,7 @@ var until_found := false
 var cleared := 0
 var items := 0
 var peak := 0
+var last_trace := {}
 var reason := ""
 var _elapsed := 0.0
 var _host: GameRoot
@@ -34,6 +35,7 @@ func start(id: String, count: int, seek: bool) -> bool:
 	cleared = 0
 	items = 0
 	peak = 0
+	last_trace = {}
 	_elapsed = 0.0
 	return _depart()
 
@@ -81,7 +83,7 @@ func stop(message := "Patrol stopped.") -> void:
 
 func snapshot() -> Dictionary:
 	return {"active":active(), "road":road, "reason":reason, "limit":limit, "seek":until_found,
-		"cleared":cleared, "items":items, "peak":peak,
+		"cleared":cleared, "items":items, "peak":peak, "last_trace":last_trace.duplicate(),
 		"packs":room.battle.expedition.cleared if active() else 0,
 		"total":room.battle.expedition.total if active() else 0}
 
@@ -100,7 +102,8 @@ func _settle(result: Dictionary) -> void:
 		return
 	var drops: Array = receipt.result.rewards.equipment_drops
 	items += drops.size()
-	peak = maxi(peak, int(receipt.result.get("arrow_run", {}).get("peak", 0)))
+	last_trace = receipt.result.get("arrow_run", {}).duplicate()
+	peak = maxi(peak, int(last_trace.get("peak", 0)))
 	if result.outcome == "victory":
 		cleared += 1
 	if _host.persist("saved","base") != "saved":

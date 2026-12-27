@@ -5,6 +5,7 @@ extends RefCounted
 const MELEE := "melee_pursuer"
 const RAIDER := "charging_raider"
 const ARCHER := "fan_ranged"
+const FIRST_HUNT := "mainline_01_first_hunt"
 const ROUTES := ["snowbound_road", "river_crossing", "ruined_village", "quarry_pass"]
 const PACKS := 18
 const SHRINE_REACH := 86.0
@@ -76,17 +77,36 @@ func near_shrine(x: float) -> bool:
 	return traveling and absf(x - shrine_x) <= SHRINE_REACH
 
 
+func _first_hunt(sim) -> bool:
+	return String(sim.config.contract_id) == FIRST_HUNT
+
+
+func _apply_first_hunt_pack(kinds: Array) -> void:
+	# Introduce charge and fan separately. Later groups ask for both.
+	var roles: Array = [[RAIDER], [ARCHER], [MELEE], [ARCHER], [RAIDER], [RAIDER, ARCHER]]
+	var index := cleared-2 if cleared < 4 else 2 + (cleared-4)%4
+	var front: Array = roles[index]
+	for i in kinds.size():
+		if i < front.size():
+			kinds[i] = front[i]
+		elif kinds[i] in front:
+			kinds[i] = MELEE
+
+
 func _depart(sim) -> void:
 	traveling = true
 	_crossing_start = sim.x
 	_frontier = maxf(_frontier, sim.x)
-	next_x = _frontier + rng.randi_range(360, 500)
-	_frontier = next_x
+	var gap := rng.randi_range(360, 500)
 	var part := mini(_leg_layouts.size()-1, leg_cleared * _leg_layouts.size() / leg_size)
 	destination = _leg_layouts[part]
 	blend = 0.0
 	treasure = rare or rng.randf() < 0.16
 	shrine_x = sim.x + 168.0 if treasure or cleared % 3 == 0 or sim.boss_room else INF
+	if _first_hunt(sim) and not is_finite(shrine_x) and sim.drops.is_empty():
+		gap = 350 + roundi((gap - 360) * 40.0 / 140.0)
+	next_x = _frontier + gap
+	_frontier = next_x
 
 
 func prepare_encounter(sim) -> void:
@@ -111,8 +131,14 @@ func prepare_encounter(sim) -> void:
 		if i > 0 and kind != MELEE and kind in kinds:
 			kind = MELEE
 		kinds.append(kind)
+	var pick := -1
 	if cleared > 2 and cleared % 3 == 1:
-		kinds[0] = RAIDER if rng.randi_range(0, 1) else ARCHER
+		pick = rng.randi_range(0, 1)
+	if _first_hunt(sim):
+		if cleared >= 2:
+			_apply_first_hunt_pack(kinds)
+	elif pick >= 0:
+		kinds[0] = RAIDER if pick else ARCHER
 	sim.waves.append({"kinds": kinds, "delay": 0})
 
 

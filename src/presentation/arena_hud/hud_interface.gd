@@ -97,7 +97,7 @@ func build() -> void:
 	_hud._hero_status_label = _style.named_label("HeroStatusLabel")
 	_hud._hero_status_label.add_theme_font_size_override("font_size", 18)
 	_hud._hero_status_label.clip_text = true
-	StyleScript.place(hero_layout, _hud._hero_status_label, Rect2(84, 48, 121, 25))
+	StyleScript.place(hero_layout, _hud._hero_status_label, Rect2(84, 48, 100 if _hud.compact else 121, 25))
 	_hud._hero_status_label.mouse_filter = Control.MOUSE_FILTER_PASS
 	# A non-empty authoritative resource line is a real combat state, so it belongs to the
 	# default screen beside the key status, not behind the summary toggle.
@@ -108,7 +108,7 @@ func build() -> void:
 	_hud._resource_label.visible = false
 	_hud._resource_label.autowrap_mode = TextServer.AUTOWRAP_OFF
 	_hud._resource_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	StyleScript.place(hero_layout, _hud._resource_label, Rect2(206, 48, 130, 25))
+	StyleScript.place(hero_layout, _hud._resource_label, Rect2(186, 48, 150, 25) if _hud.compact else Rect2(206, 48, 130, 25))
 
 	# Openable detail carrier (ART_BIBLE 12): the raw totals, the layout metadata and
 	# the mode/proxy explanation that the sparse default strip deliberately drops live

@@ -459,6 +459,8 @@ func _refresh_candidate_results() -> void:
 	if not _screen.loadout_backpack_pinned_id.is_empty() and _screen.inventory_item_by_id(_screen.loadout_backpack_items, _screen.loadout_backpack_pinned_id).is_empty():
 		_screen.loadout_backpack_pinned_id = ""
 	_screen.loadout_backpack_selection = _screen.loadout_review_instance_id if not _screen.inventory_item_by_id(_screen.loadout_backpack_items, _screen.loadout_review_instance_id).is_empty() else _screen.loadout_backpack_pinned_id
+	if _screen.loadout_backpack_selection.is_empty() and not alternatives.is_empty():
+		_screen.loadout_backpack_selection = String(alternatives[0].instance_id)
 	var backpack_row: HBoxContainer = FacilityWidgets.make_row("CandidateBackpackRow")
 	# Keep pointer travel from an icon into its shared action pane continuous.
 	backpack_row.add_theme_constant_override("separation", 0)

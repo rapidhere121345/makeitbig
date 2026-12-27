@@ -60,9 +60,14 @@ func _check_backpack_hover_and_activation_persistence() -> void:
 	await _settle_frames()
 	var button := screen.find_child("BackpackItem_loot_bow_2", true, false) as Button
 	var detail := screen.backpack_detail() as Control
-	_expect(button != null and detail != null and not detail.visible,
-		"detail state: loadout detail was not quiet before hover/focus")
+	_expect(button != null and detail != null and detail.visible
+		and screen.get_action_button("Equip_loot_bow_2") != null and screen.loadout_backpack_pinned_id.is_empty(),
+		"detail state: loadout should preview the replacement without pinning it")
 	if button != null and detail != null:
+		detail.mouse_entered.emit()
+		detail.mouse_exited.emit()
+		await _settle_frames()
+		_expect(not detail.visible, "detail state: the opening preview stayed pinned after pointer exit")
 		button.mouse_entered.emit()
 		await _settle_frames()
 		_expect(detail.visible, "detail state: plain hover did not reveal the shared detail pane")

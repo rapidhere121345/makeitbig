@@ -2,6 +2,7 @@ extends Control
 ## Scrolling field. Draw coordinates are in the fixed 1280 × 720 combat stage.
 const Guardian := preload("res://src/presentation/spire_guardian.gd")
 const Pixels := preload("res://src/presentation/hud_pixel_art.gd")
+const Surface := preload("res://src/presentation/road_surface.gd")
 const Art := preload("res://src/presentation/side_art.gd")
 const Actors := preload("res://src/presentation/side_actors.gd")
 const Ground := preload("res://src/presentation/grounding_effects.gd")
@@ -17,6 +18,11 @@ const MINT := Color("70fbd4")
 var battle
 var camera_left := 0.0
 var death_time := 0.0
+var _walk_distance := 0.0
+var _last_x := INF
+var _step_x := 0.0
+var _step_tick := -1
+var _hero_x := 0.0
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -29,23 +35,56 @@ func _process(delta: float) -> void:
 		death_time += delta
 		queue_redraw()
 
-func follow() -> void:
+func follow(fraction := 1.0) -> void:
+	if battle.moving and battle.mobility.is_empty() and is_finite(_last_x):
+		_walk_distance += minf(24, absf(battle.x - _last_x)*2.0)
+	if battle.tick != _step_tick:
+		_step_x = _last_x if is_finite(_last_x) else battle.x
+		_step_tick = battle.tick
+	_last_x = battle.x
+	_hero_x = battle.x
 	var center := 640.0
 	if battle.boss_room and not battle.foes.is_empty():
 		center -= clampf((battle.foes[0].x-battle.x)*0.52,-115,115)
 	var road = battle.expedition
 	if road != null:
+		# Smooth only safe crossings. The instant a pack spawns the hero
+		# and all warnings use the exact current simulation coordinates.
+		if road.traveling and absf(_step_x-battle.x) < 12.0:
+			_hero_x = lerpf(_step_x,battle.x,clampf(fraction,0,1))
 		var a: Array = Art.SKY_LIGHT[road.layout]
 		var b: Array = Art.SKY_LIGHT[road.destination]
 		material.set_shader_parameter("sky", Color(a[0]).lerp(Color(b[0]), road.blend))
 		material.set_shader_parameter("key", Color(a[1]).lerp(Color(b[1]), road.blend))
-		camera_left = maxf(roundf(battle.x*2-center), 0)
+		camera_left = maxf(roundf(_hero_x*2-center), 0)
 	else:
 		camera_left = clampf(roundf(battle.x*2-center),0,battle.LENGTH*2-1280)
 	queue_redraw()
 
 func screen_x(value: float) -> float:
 	return roundf(value*2)-camera_left
+
+func target_at(point: Vector2) -> int:
+	var nearest := INF
+	var selected := 0
+	for foe in battle.foes:
+		if foe.hp <= 0:
+			continue
+		var height := _height(foe)
+		var center := Vector2(screen_x(foe.x), FLOOR_Y - height * 0.5)
+		var extent := Vector2(height * 0.45, height * 0.5)
+		var visible_body := Rect2(center - extent, extent * 2).intersection(Rect2(0, 0, 1280, 720))
+		if visible_body.has_area() and visible_body.grow(0.5).has_point(point):
+			var distance := point.distance_squared_to(visible_body.get_center())
+			if distance < nearest:
+				nearest = distance
+				selected = foe.id
+	return selected
+
+
+func _height(foe: Dictionary) -> float:
+	return 285.0 if foe.boss else (139.0 if foe.elite else 101.0)
+
 
 func _draw() -> void:
 	if battle == null:
@@ -54,12 +93,16 @@ func _draw() -> void:
 	var road = battle.expedition
 	if road != null:
 		Art.expedition_backdrop(self, road.layout, road.destination, road.blend, camera_left, time)
+		Surface.draw(self, road.layout, camera_left, 1.0-road.blend if road.layout != road.destination else 1.0)
+		if road.layout != road.destination:
+			Surface.draw(self,road.destination,camera_left,road.blend)
 		if is_finite(road.shrine_x):
 			_wayside(screen_x(road.shrine_x), road.treasure, time)
 		if road.traveling:
 			_trail(time)
 	else:
 		Art.backdrop(self,battle.room.layout_id,camera_left,time)
+		Surface.draw(self,battle.room.layout_id,camera_left,1.0)
 	for a in battle.attacks:
 		if a.start > battle.tick:
 			continue
@@ -90,10 +133,11 @@ func _draw() -> void:
 	var current: Dictionary = battle.target()
 	for foe in battle.foes:
 		_enemy(foe,current.get("id",0)==foe.id,time)
-	var feet := Vector2(screen_x(battle.x),FLOOR_Y)
+	var feet := Vector2(screen_x(_hero_x),FLOOR_Y)
 	var close: bool = battle.foes.any(func(foe): return absf(foe.x-battle.x) < 56.0)
 	var pose := "run" if battle.moving else ("guard" if close else "idle")
-	var clock := time
+	var stride := _walk_distance / 92.0
+	var clock := stride/3.0 if battle.moving else time
 	if battle.outcome=="defeat":
 		pose = "dead"
 		clock = death_time
@@ -102,6 +146,9 @@ func _draw() -> void:
 		clock = 0.0 if battle.motion_left >= 3 else 0.08
 		# E Dash: long amber, unprotected streak. Shift Dodge: short teal shell.
 		var dashing: bool = battle.mobility == "dash"
+		if dashing:
+			pose = "run"
+			clock = 0.25
 		var total := float(Rules.DASH_DURATION_TICKS if dashing else Rules.DODGE_DURATION_TICKS)
 		var progress := clampf(1.0-float(battle.motion_left)/maxf(total,float(battle.motion_left)),0.0,1.0)
 		if dashing:
@@ -117,34 +164,83 @@ func _draw() -> void:
 	elif battle.tick-battle.last_damage < 5:
 		pose = "hurt"
 	Ground.draw_contact(self,feet-Vector2(0,4),Vector2(82,14),0.58)
+	if battle.moving and pose in ["run","shoot","quick"]:
+		Surface.footfall(self,feet,battle.facing,stride,road.layout if road != null else battle.room.layout_id)
 	Actors.draw(self,"ranger",feet,114,battle.facing,pose,clock,0.65 if battle.tick-battle.last_damage<3 else 0)
 	if battle.mobility == "dodge":
 		var spent := clampf(1.0-float(battle.motion_left)/Rules.DODGE_DURATION_TICKS,0.0,1.0)
 		Fx.dodge(self,feet,battle.facing,spent)
 	for drop in battle.drops:
-		Gear.draw_drop(self,drop,Vector2(screen_x(drop.position.x),FLOOR_Y),battle.tick)
+		Gear.draw_drop(self,drop,Vector2(screen_x(drop.position.x),FLOOR_Y),battle.tick,
+			absf(drop.position.x-battle.x) <= drop.pickup_radius)
 	for arrow in battle.arrows:
-		if arrow.start <= battle.tick:
-			var target: Dictionary = battle.by_id(arrow.target)
-			var age: int = battle.tick-arrow.start
-			var elevation := 63.0
-			if target.get("boss",false):
-				elevation += 110.0*smoothstep(0.0,6.0,float(age))
-			# Visual arc only: the shaft lands on the simulated impact height.
-			var slope := 0.0
-			if not target.is_empty():
-				var remaining := absf(screen_x(target.x)-screen_x(arrow.x))
-				var rise := smoothstep(0.0,4.0,float(age))
-				elevation += Fx.arc_lift(remaining)*rise
-				slope = (Fx.arc_lift(remaining+8)-Fx.arc_lift(remaining))/8.0*rise
-			Fx.arrow(self,Vector2(screen_x(arrow.x),FLOOR_Y-roundf(elevation)),arrow.dir,slope,arrow.get("crit",false),int(arrow.count),age)
+		_flight(arrow)
 	# Particles first, then every label, so numbers are never painted over.
 	for fx in battle.effects:
 		if fx.kind != "death":
 			_effect(fx)
+	# The very last edge marks are immune to particle and body occlusion.
+	for warning in battle.attacks:
+		if warning.start > battle.tick:
+			continue
+		var hunt: bool = warning.kind in ["ironfall","prism"]
+		var y := FLOOR_Y + (31 if hunt else 12)
+		for side in [-1,1]:
+			var x: float = screen_x(warning.x) + side * float(warning.radius) * 2
+			draw_line(Vector2(x,y),Vector2(x-side*9,y),Color("fff0bc"),2)
 	for fx in battle.effects:
 		if fx.kind != "death":
 			_effect_label(fx)
+
+# The simulation covers a full generation even for a return to the same
+# target. Thread the two world positions together during its non-damaging turn.
+func _flight(arrow: Dictionary) -> void:
+	var target: Dictionary = battle.by_id(arrow.target)
+	if target.is_empty():
+		return
+	var age: int = battle.tick - arrow.start
+	var origin := screen_x(arrow.origin)
+	var dest := screen_x(target.x)
+	var dir: int = arrow.dir
+	var initial: bool = arrow.generation == 0 and not arrow.get("redirect", false)
+	var returning: bool = arrow.has("contact") and arrow.contact != arrow.origin and not arrow.redirect
+	var end_y := _contact_height(target.boss)
+	var start_y := _contact_height(arrow.get("source_boss", false))
+	if returning:
+		start_y = 121.0
+		if age <= 1:
+			var turn := maxf(1.0, float(arrow.start - arrow.turn_tick))
+			var progress := clampf(1.0 + (age + 1) / turn, 0.0, 1.0)
+			Fx.return_thread(self, Vector2(screen_x(arrow.contact), FLOOR_Y-end_y),
+				Vector2(origin, FLOOR_Y-start_y), progress, age)
+	if age < 0:
+		return
+	var travel := absf(screen_x(arrow.x) - origin)
+	var remaining := absf(dest - screen_x(arrow.x))
+	var advance := minf(1.0, travel / maxf(1.0, travel + remaining))
+	if initial:
+		# The released sprite holds its grip at (+52, -81). The first
+		# simulation step has already elapsed when we see the projectile.
+		var step: float = 2.0 * battle.stats.v / battle.RATE
+		var grip := minf(55.0, absf(dest - origin))
+		origin += dir * grip
+		start_y = 81.0
+		advance = maxf(0, travel - step) / maxf(1, travel + remaining - step)
+	var span := absf(dest - origin)
+	var lift := minf(30.0, span * 0.056)
+	var altitude := lerpf(start_y, end_y, advance) + 4.0 * lift * advance * (1.0-advance)
+	var slope := (start_y-end_y - 4.0 * lift * (1.0-2.0*advance)) / maxf(1,span)
+	if initial and age == 0:
+		slope = 0
+	var tip := Vector2(lerpf(origin,dest,advance), FLOOR_Y-altitude).round()
+	Fx.arrow(self,tip,dir,slope,arrow.crit,arrow.count,age)
+
+
+func _contact_height(boss: bool) -> float:
+	if not boss:
+		return 63.0
+	return 157.0 + roundf(sin(battle.tick/15.0)*8) if battle.spire != null else 173.0
+
 
 # Read the same width, centre and warning clock as the ground stripes.
 # The hanging press and split crystal remain above the actor silhouettes.
@@ -243,7 +339,7 @@ func _fallen(fx: Dictionary) -> void:
 
 func _enemy(foe: Dictionary, selected: bool, time: float) -> void:
 	var feet := Vector2(screen_x(foe.x),FLOOR_Y)
-	var h := 285.0 if foe.boss else (139.0 if foe.elite else 101.0)
+	var h := _height(foe)
 	var margin := 272 if foe.boss else 140
 	if feet.x < -margin or feet.x > 1280 + margin:
 		_pointer(Vector2(clampf(feet.x,24,1256),440),RED)
@@ -251,7 +347,7 @@ func _enemy(foe: Dictionary, selected: bool, time: float) -> void:
 	var charging: bool = foe.charge_end > battle.tick
 	var attacking: bool = foe.until>0 and battle.tick < maxi(foe.until,foe.charge_end)+8
 	var pose := "walk" if foe.moving else "idle"
-	var clock := time
+	var clock: float = time + (int(foe.id) % 9) * 0.137
 	if charging:
 		pose = "charge"
 		clock = float(battle.tick-foe.until)/30.0
@@ -278,7 +374,7 @@ func _enemy(foe: Dictionary, selected: bool, time: float) -> void:
 	else:
 		Actors.draw(self,kind,feet,h,foe.dir,pose,clock,0.14 if foe.boss and foe.flash>battle.tick else (0.48 if foe.flash>battle.tick else 0),1.0,tint)
 	# Reserve the full rearing height throughout the charge so the bar stays put.
-	var top := h*1.25 if foe.kind=="charging_raider" else h
+	var top := h*1.46 if foe.kind=="charging_raider" else h
 	var bar := feet-Vector2(0,roundf(top)+20)
 	if not foe.boss:
 		var width := 110 if foe.elite else 80
@@ -308,8 +404,8 @@ func _text(value: String, p: Vector2, color: Color) -> void:
 
 func _effect_point(fx: Dictionary) -> Vector2:
 	var p := Vector2(screen_x(fx.x),FLOOR_Y)
-	if battle.boss_room and fx.kind in ["hit","critical","phase"]:
-		p.y -= 151
+	if battle.boss_room and fx.kind in ["hit","critical","block","phase"]:
+		p.y -= _contact_height(true) - 63.0
 	return p
 
 func _effect(fx: Dictionary) -> void:
@@ -325,11 +421,19 @@ func _effect(fx: Dictionary) -> void:
 				var base := p + Vector2((i-3)*fx.radius*0.58,4)
 				draw_line(base,base+Vector2(9,-105*t),Color(AMBER,1-t),5)
 		"phase":
-			Fx.phase(self,p,t)
+			Fx.phase(self,p-Vector2(0,63),t)
 		"volley":
 			Fx.volley(self,Vector2(p.x,FLOOR_Y),2*fx.radius,t,seed)
 		"frost":
 			Fx.frost(self,Vector2(p.x,FLOOR_Y),2*fx.radius,t,seed)
+		"release":
+			var origin := p - Vector2(fx.radius*2,81)
+			var end := p - Vector2(0,_contact_height(battle.boss_room))
+			draw_line(origin,end,Color(AMBER,0.66*(1-t)),3)
+		"expire":
+			for i in 5:
+				var pos := p - Vector2((i-2)*9*t, 63-(6+i*3)*t)
+				Fx.px(self,pos,3,Color(MINT,1-t))
 		"heal", "boost":
 			pass
 		_:
@@ -352,7 +456,6 @@ func _effect_label(fx: Dictionary) -> void:
 			_text(label, location, Color(AMBER if boost else MINT, 1.0-t*t))
 			return
 		"phase":
-			_text(Locale.text("Phase 2"),Vector2(clampf(p.x,95,1185),123),Color(AMBER,1.0-t*t))
 			return
 		"block":
 			label = Locale.text("Blocked")
@@ -363,5 +466,12 @@ func _effect_label(fx: Dictionary) -> void:
 		# Incoming and outgoing numbers need separate lanes at melee range.
 		_text(label,Vector2(clampf(p.x,58,1222),FLOOR_Y-147-31*t),Color(ink,maxf(0.48,1.0-t*t)))
 		return
+	if fx.get("group",1) >= 4 and t < 0.8:
+		var count := str(fx.group)
+		if count.length() > 6:
+			count = count[0] + "." + count.substr(1,2) + "e" + str(count.length()-1)
+		_text("×" + count,p-Vector2(0,116+32*t),Color(MINT,1.0-t))
+	if fx.kind == "critical":
+		p.y -= 26
 	var tint := AMBER if fx.kind=="critical" else Color.WHITE
 	_text(label,Vector2(clampf(p.x,58,1222),p.y-(170 if battle.boss_room else 207)-42*t),Color(tint,1.0-t*t))

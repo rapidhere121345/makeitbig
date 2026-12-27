@@ -23,25 +23,26 @@ static func icon(canonical_id: String) -> AtlasTexture:
 	_icons[id] = result
 	return result
 
-static func draw_drop(canvas: CanvasItem, drop: Dictionary, feet: Vector2, tick: int) -> void:
+static func draw_drop(canvas: CanvasItem, drop: Dictionary, feet: Vector2, tick: int, near := false) -> void:
 	var id := String(drop.item.base_item_id)
 	var sprite := icon(id)
 	if sprite == null:
 		return
 	var index := ITEMS.find(id)
 	var glow := Color(LIGHTS[index])
+	var age := tick - int(drop.spawned_tick)
+	var lift := (17.0 + roundf(2.0*sin(age*0.15))) if near else 0.0
 	var affix_count := (drop.item.get("affixes", []) as Array).size()
 	if affix_count >= 2:
 		glow = Color("ffbc52") if affix_count >= 3 else Color("71e1ff")
 		for i in affix_count:
-			var pip := feet + Vector2((2*i-affix_count+1)*6,-64)
+			var pip := feet + Vector2((2*i-affix_count+1)*6,-64-lift)
 			canvas.draw_rect(Rect2(pip-Vector2(4,4),Vector2(8,8)),Color("131629"))
 			canvas.draw_rect(Rect2(pip-Vector2(2,2),Vector2(4,4)),glow)
-	var age := tick - int(drop.spawned_tick)
 	var t := clampf(age / 10.0, 0.0, 1.0)
 	var rise := roundf(84.0 * t * (1.0-t))
-	var extent := 50.0 if index < 2 else 40.0
-	var p := feet - Vector2(0, rise)
+	var extent := 58.0 if near else (46.0 if index < 2 else 38.0)
+	var p := feet - Vector2(0, rise+lift)
 	Ground.draw_contact(canvas,feet-Vector2(0,2),Vector2(34,9),0.6)
 	Ground.draw_pool(canvas,feet,52,glow,0.45)
 	# Short, staggered motes keep thin items visible on high-contrast paving.
@@ -49,7 +50,12 @@ static func draw_drop(canvas: CanvasItem, drop: Dictionary, feet: Vector2, tick:
 		var u := posmod(age+i*12,36)/36.0
 		var mote := feet+Vector2(13*(i-1),-8-44*u)
 		canvas.draw_rect(Rect2(mote.round(),Vector2(2,4)),Color(glow.lightened(0.36),sin(u*PI)))
-	canvas.draw_texture_rect(sprite, Rect2((p-Vector2(extent*0.5,extent-3)).round(),Vector2.ONE*extent),false)
+	var rect := Rect2((p-Vector2(extent*0.5,extent-3)).round(),Vector2.ONE*extent)
+	if near:
+		Ground.draw_pool(canvas,feet-Vector2(0,35),52,glow,0.56)
+		for offset in [Vector2.LEFT,Vector2.RIGHT,Vector2.UP,Vector2.DOWN]:
+			canvas.draw_texture_rect(sprite,Rect2(rect.position+offset*2,rect.size),false,Color("121325"))
+	canvas.draw_texture_rect(sprite,rect,false,Color.WHITE if near else Color("d1d5e2"))
 	var glint := posmod(age+index*7,55)
 	if glint < 10:
 		var length := roundf(5.0*sin(glint*PI/10.0))

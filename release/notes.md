@@ -1,15 +1,13 @@
-## The Silent Spire
+## Follow the Arrow
 
-A single arrow can start a family of arrows. Can you make the result of one sequence change what the next one does?
+Watch a single Ranger shot turn into a swarm. A hollow arc shows the return path, solid arrows show the next strike, and a multiplier marks large groups.
 
-**The Ranger campaign now reaches Graham’s number.** Take the first road by hand. After the Threshold Colossus, press **P** in Hearthside. Existing Rangers can continue from their saves.
+- **Try First Hunt.** Meet a charging raider in the third pack and an archer in the fourth. Click a monster's body to target it.
+- **Compare two builds.** Run a Training Trial, change your gear and train again. Open **Compare a saved build** to compare expected successors per hit, generations and expected hits. Watch what happens when successors per hit cross 1.
+- **Inspect your loot.** Loadout previews the first available replacement. Hover to inspect another item or click to keep its comparison open.
+- **Follow the road home.** Look for snow banks, slate underfoot, lamps and workshop tools in Hearthside. The Silent Spire ending has a new Hearth Hall illustration.
 
-- **Give your proxy a job.** Send it along a cleared road while you compare gear in town. Keep the game open. You decide what to equip or salvage.
-- **Choose Everlife.** Complete four survival proofs, review the health rolls that will change, then decide whether to become permanently immortal. Impacts can still interrupt you.
-- **Try a theory in the Silent Spire.** Stop the patrol and enter through Farther Along. Fit two different kits. Charge a seal with arrow hits, spend the result with Mark or pass it to Dash. Try feeding a result back into the next round.
-- **Beat Zero and bring something home.** Every attempt starts from fresh hits. Your best result stays in the record. You can keep playing after the story ends.
-
-Play in English or Simplified Chinese. In the Spire, hold **Space + Q + E** in range to repeat the sequence. Use **Shift** to dodge interrupting pulses, or choose Auto before departure.
+Play in English or Simplified Chinese.
 
 ## Installation
 
@@ -19,4 +17,4 @@ Play in English or Simplified Chinese. In the Spire, hold **Space + Q + E** in r
 
 The Windows and Linux builds are unsigned. The macOS app is ad-hoc signed without Apple notarization.
 
-[Previous stable release · The First Breakthrough v0.4.0](https://github.com/rapidhere121345/makeitbig/releases/tag/v0.4.0)
+[Previous stable release · The Silent Spire v1.0.0](https://github.com/rapidhere121345/makeitbig/releases/tag/v1.0.0)
