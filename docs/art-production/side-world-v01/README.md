@@ -72,6 +72,10 @@ Create ONE original finished, dramatic, wide 2.5:1 horizontal 2D RPG pixel art e
 
 The deterministic brushes in `src/presentation/road_surface.gd` generate the
 two-pixel paving, banks and debris once per route. The palettes, fixed seed
-and wrap width live in that script. The lamp bases, workshop props, stool
-and hot bowl are drawn by `src/presentation/side_town/street_lights.gd`.
-Neither brush consumes combat randomness.
+and wrap width live in that script. The lamp bases, silver fir standards,
+pennants, workshop props and reflections are drawn by
+`src/presentation/side_town/street_lights.gd`. Cloth, smoke and lamp movement
+use the town clock. The impact brush in `src/presentation/side_combat_fx.gd`
+uses the contact tick, target ID, direction and group size. The pickup arc
+in `src/presentation/side_gear.gd` uses the original gear sheet. These effects
+consume no combat randomness.

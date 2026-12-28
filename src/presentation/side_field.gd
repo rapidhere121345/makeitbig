@@ -170,9 +170,11 @@ func _draw() -> void:
 	if battle.mobility == "dodge":
 		var spent := clampf(1.0-float(battle.motion_left)/Rules.DODGE_DURATION_TICKS,0.0,1.0)
 		Fx.dodge(self,feet,battle.facing,spent)
+	var ready: Dictionary = battle.pickup_in_reach()
 	for drop in battle.drops:
+		var height := Gear.clearance(drop.position.x,road.shrine_x,road.treasure) if road != null else 0
 		Gear.draw_drop(self,drop,Vector2(screen_x(drop.position.x),FLOOR_Y),battle.tick,
-			absf(drop.position.x-battle.x) <= drop.pickup_radius)
+			drop.loot_entity_id == ready.get("loot_entity_id", ""),height)
 	for arrow in battle.arrows:
 		_flight(arrow)
 	# Particles first, then every label, so numbers are never painted over.
@@ -426,6 +428,9 @@ func _effect(fx: Dictionary) -> void:
 			Fx.volley(self,Vector2(p.x,FLOOR_Y),2*fx.radius,t,seed)
 		"frost":
 			Fx.frost(self,Vector2(p.x,FLOOR_Y),2*fx.radius,t,seed)
+		"pickup":
+			var height := Gear.clearance(fx.x,fx.shrine_x,fx.treasure)
+			Gear.collect(self,fx.base_id,p-Vector2(0,43+height),Vector2(screen_x(_hero_x),FLOOR_Y-69),t)
 		"release":
 			var origin := p - Vector2(fx.radius*2,81)
 			var end := p - Vector2(0,_contact_height(battle.boss_room))
@@ -434,6 +439,15 @@ func _effect(fx: Dictionary) -> void:
 			for i in 5:
 				var pos := p - Vector2((i-2)*9*t, 63-(6+i*3)*t)
 				Fx.px(self,pos,3,Color(MINT,1-t))
+		"hit", "critical":
+			var contact := p - Vector2(0,63)
+			if fx.has("burst_tick"):
+				var age: int = battle.tick - fx.burst_tick
+				if age < 10:
+					Fx.arrow_hit(self, contact, fx.direction, fx.burst_size, fx.kind == "critical",
+						age / 10.0, int(fx.burst_tick)*31 + int(fx.target_id))
+			else:
+				Fx.impact(self,fx.kind,contact,t,seed)
 		"heal", "boost":
 			pass
 		_:

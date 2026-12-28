@@ -181,7 +181,7 @@ static func draw_town(canvas: CanvasItem, size: Vector2, camera_left: float, her
 			if stop.id == "training":
 				x += 48
 			stand(canvas,index,x,504,HEIGHTS[index])
-			Street.workplace(canvas,index,Vector2(x,504))
+			Street.workplace(canvas,index,Vector2(x,504),time)
 		else:
 			var feet := Vector2(x,504)
 			Ground.draw_contact(canvas,feet-Vector2(0,5),Vector2(66,13),0.58)

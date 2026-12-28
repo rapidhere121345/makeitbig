@@ -19,6 +19,7 @@ var hud: Hud
 var audio: Audio
 var pending := {}
 var held := false
+var gathering := false
 var elapsed := 0.0
 var finished := false
 var drill := false
@@ -105,6 +106,7 @@ func release_manual_controls() -> void:
 	pending.clear()
 	battle.pending.clear()
 	held = false
+	gathering = false
 	input_suspended = true
 
 func take_continuous_manual_input() -> RefCounted:
@@ -153,6 +155,8 @@ func _input(event: InputEvent) -> void:
 		elif battle.outcome == "victory" and not battle.loot_queued:
 			_finish()
 		return
+	if event.is_action_released("loot_pickup"):
+		gathering = false
 	if event.is_action_released("attack"):
 		held = false
 	if event is InputEventMouseButton and event.pressed:
@@ -166,6 +170,8 @@ func _input(event: InputEvent) -> void:
 			_queue(CONTROLS[action])
 			if action=="attack":
 				held = true
+			elif action == "loot_pickup":
+				gathering = true
 
 func _process(delta: float) -> void:
 	elapsed += minf(delta,0.25)
@@ -179,6 +185,8 @@ func _process(delta: float) -> void:
 		action.move = 0.0 if input_suspended else move
 		if held:
 			action.attack = true
+		if gathering:
+			action.gather = true
 		if battle.spire != null and not battle.auto and not input_suspended:
 			for key in ["skill_2","skill_3"]:
 				if Input.is_action_pressed(key):
@@ -267,13 +275,15 @@ func _refresh(fraction := 1.0) -> void:
 	var near := false
 	if not battle.auto and not battle.drops.is_empty():
 		var drop: Dictionary = battle.drops[0]
-		near = not battle.pickup_in_reach().is_empty()
+		var ready := battle.pickup_in_reach()
+		near = not ready.is_empty()
 		if near:
-			hint = "F  ·  Collect equipment"
+			var item_name := battle.loot.item_name(ready)
+			hint = "F  ·  " + Locale.text(item_name) if not item_name.is_empty() else "F  ·  Collect equipment"
 		elif battle.x > drop.position.x:
-			hint = "←  " + Locale.text("Loot to the left")
+			hint = "←  " + Locale.text("Hold F for gear")
 		else:
-			hint = Locale.text("Loot to the right") + "  →"
+			hint = Locale.text("Hold F for gear") + "  →"
 	var label := String(Battle.LABELS.get(t.get("kind",""),""))
 	var ratio := float(t.get("hp",0))/float(t.get("max",1))
 	var objective := String({"hunt_elite":"Hunt Elite","timed_break":"Timed Break"}.get(battle.room.objective_id,"Clear All Targets"))

@@ -46,7 +46,7 @@ restrictions.
 | Dodge | Shift / Ctrl / right mouse button |
 | Equipped skills | Q for Hunter's Mark and E for a long Dash. Only Dodge protects you during movement. |
 | Ranger techniques | R for Volley at level 3. X for Frost Ring at level 5. |
-| Collect | Approach a crystal and press F. Enter continues without any remaining drops. |
+| Collect | Tap F by equipment or hold F while passing it. Enter continues without any remaining drops. |
 | Hearthside | Click to walk, Tab to select a stop, Enter to approach and E to interact. C opens character, J opens the journal and P opens Farther Along after the Colossus. |
 | Menus | Esc to go back or pause, F1 for settings and Tab for the combat report |
 
@@ -66,7 +66,7 @@ Volley hits a group around your target every six seconds. Frost Ring hits nearby
 
 Rare pack leaders can drop bonus equipment on regular equipment routes. Two or three lights above a drop show its affix count. Later rewards favor higher tiers and combinations such as damage with critical chance. Stonechannel retains its three targeted reward rolls.
 
-For equipment drops, release Space and follow the loot arrow. Press F within reach to pick up the item. Going far enough east or pressing Enter leaves it behind. Auto collects available drops. Collected equipment goes to the backpack at settlement. Forge previews are free and confirming the forge spends Law Tokens.
+For equipment drops, follow the loot arrow and tap F within reach or hold F while running past. Holding F between drops leaves shrine choices to a fresh press. Going far enough east or pressing Enter leaves it behind. Auto collects available drops. Collected equipment goes to the backpack at settlement. Forge previews are free and confirming the forge spends Law Tokens.
 
 ## Chapter 2 · Farther Along
 

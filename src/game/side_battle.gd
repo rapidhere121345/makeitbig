@@ -343,7 +343,13 @@ func step(input: Dictionary) -> void:
 	# Commit at the next tick boundary, before a new movement input can
 	# carry the Ranger beyond a pickup accepted at the edge of its radius.
 	if loot_queued:
-		loot.process_pickups(tick,hp,Vector2(x,0),outcome!="",outcome=="victory")
+		var receipts := loot.process_pickups(tick,hp,Vector2(x,0),outcome!="",outcome=="victory")
+		for receipt in receipts:
+			if receipt.ok:
+				var fx := _effect(receipt.entity.position.x, "pickup", 15)
+				fx.base_id = receipt.item.base_item_id
+				fx.shrine_x = expedition.shrine_x if expedition != null else INF
+				fx.treasure = expedition != null and expedition.treasure
 		_refresh_drops()
 		loot_queued = false
 	effects = effects.filter(func(fx): return tick - fx.start < fx.life)
@@ -372,6 +378,9 @@ func step(input: Dictionary) -> void:
 			var foe := target()
 			if not foe.is_empty():
 				action.move = 1.0 if foe.x >= x else -1.0
+	# A held key can gather equipment while moving. Only the fresh pickup
+	# press is passed to the shrine as a choice to heal.
+	var collect := bool(action.get("pickup",false)) or bool(action.get("gather",false))
 	_player(action)
 	if spire != null and outcome == "":
 		if spire.dash_target != 0 and motion_left == 0:
@@ -389,7 +398,7 @@ func step(input: Dictionary) -> void:
 		expedition.advance(self, action)
 		if not expedition.traveling:
 			_spawn_wave()
-		_pickup(action.get("pickup", false))
+		_pickup(collect)
 		return
 	if outcome == "":
 		if tick == next_wave:
@@ -404,7 +413,7 @@ func step(input: Dictionary) -> void:
 					arrows.clear()
 					draw_id = 0
 					if not expedition.cleared_pack(self):
-						_pickup(action.get("pickup", false))
+						_pickup(collect)
 						return
 				_end("victory")
 			else:
@@ -420,7 +429,7 @@ func step(input: Dictionary) -> void:
 				missed = false
 				if site != "blight":
 					hp = minf(maximum, hp + maximum * 0.15)
-	_pickup(action.get("pickup",false))
+	_pickup(collect)
 
 func _player(action: Dictionary) -> void:
 	var move := clampf(float(action.get("move", 0)), -1.0, 1.0)
@@ -543,7 +552,7 @@ func _technique(key: String, aim: Dictionary) -> bool:
 	return true
 
 
-func _damage_target(foe: Dictionary, power: float, count: int, critical: bool) -> void:
+func _damage_target(foe: Dictionary, power: float, count: int, critical: bool, direction := 0) -> void:
 	var multiplier := Skills.HUNTER_MARK_DAMAGE_MULTIPLIER if foe.id == marked else 1.0
 	var amount := power * multiplier * count
 	if spire == null:
@@ -557,7 +566,17 @@ func _damage_target(foe: Dictionary, power: float, count: int, critical: bool) -
 	foe.flash = tick + 3
 	hits = _add_impact_counts(hits, count)
 	var displayed := MAX_COUNTER if amount >= float(MAX_COUNTER) else roundi(amount)
-	_effect(foe.x, "critical" if critical else "hit", 18, str(displayed), 0.0, foe.id, count)
+	var hit := _effect(foe.x, "critical" if critical else "hit", 18, str(displayed), 0.0, foe.id, count)
+	# The label accumulates continuously. Let each spark fan travel before
+	# restarting it, even when many groups land on consecutive ticks.
+	if direction != 0 and tick - int(hit.get("burst_tick", -4)) >= 4:
+		hit.burst_tick = tick
+		hit.direction = direction
+		hit.burst_size = count
+	elif direction != 0 and count > hit.burst_size:
+		# A bigger group may arrive while the previous sparks are in flight.
+		hit.burst_size = count
+		hit.direction = direction
 	_sound("damage_applied")
 	if foe.hp == 0:
 		_kill(foe)
@@ -626,7 +645,7 @@ func _flight() -> void:
 		arrow_trace.generation = maxi(arrow_trace.generation, arrow.generation)
 		if spire != null:
 			spire.contact(arrow.damage, landed, arrow.generation, arrow.crit, stats.v, moving)
-		_damage_target(foe, arrow.damage, landed, arrow.crit)
+		_damage_target(foe, arrow.damage, landed, arrow.crit, arrow.dir)
 		# Equal-position descendants share one flight and one integer count.
 		var offspring := 2 if build.R > stats.p else 1
 		var count := ArrowSampler.successes(landed, stats.p, rng) * offspring
@@ -887,7 +906,7 @@ func show_recovery(label: String, boost := false) -> void:
 
 
 func _effect(at: float, kind: String, life: int, label: String = "", radius: float = 0.0,
-		target_id := 0, group := 1) -> void:
+		target_id := 0, group := 1) -> Dictionary:
 	# Resolve overlapping hits as one readable total per impact cluster.
 	if kind in ["hit", "critical"]:
 		for fx in effects:
@@ -896,8 +915,10 @@ func _effect(at: float, kind: String, life: int, label: String = "", radius: flo
 				fx.start = tick
 				fx.x = at
 				fx.group = maxi(fx.group, group)
-				return
-	effects.append({"target_id":target_id,"group":group,"x":at,"kind":kind,"start":tick,"life":life,"label":label,"radius":radius})
+				return fx
+	var effect := {"target_id":target_id,"group":group,"x":at,"kind":kind,"start":tick,"life":life,"label":label,"radius":radius}
+	effects.append(effect)
+	return effect
 
 func _sound(kind: String, target_id: String = "", result: String = "") -> void:
 	event_id += 1

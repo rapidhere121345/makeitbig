@@ -217,6 +217,50 @@ static func _shaft(c: CanvasItem, tip: Vector2, dir: int, slope: float, crit: bo
 
 # --- Impacts ---------------------------------------------------------------
 
+## A chipped edge of light at entry, then splinters in the flight direction.
+## One bounded fan per target and damage type, even for saturated groups.
+static func arrow_hit(c: CanvasItem, at: Vector2, direction: int, count: int, critical: bool, t: float, seed: int) -> void:
+	var tier := 3 if count >= 16 else (2 if count >= 4 else (1 if count >= 2 else 0))
+	var hot := WHITE if critical else (TEAL_LIGHT if tier else AMBER)
+	var edge := MINT if tier else HOT
+	var core := (1.0 - smoothstep(0.0, 0.45, t))
+	var power := 1.0 + tier * 0.28 + (0.38 if critical else 0.0)
+	if core > 0:
+		var radius := roundf(12 * power * core)
+		for i in range(-3, 4):
+			var reach := radius * (1.0 - absf(i) * 0.25)
+			var y := at.y + 3 * i
+			bar(c, at.x - reach, at.x + reach, y, 3, Color(edge, 0.48 * core))
+		bar(c, at.x - direction * radius * 2.6, at.x + direction * radius, at.y, 4, Color(WHITE,core))
+		px(c, at, radius * 0.78, Color(WHITE,core))
+		if critical:
+			c.draw_line(at - Vector2(0, radius * 1.9), at + Vector2(0, radius * 1.9), Color(WHITE,core), 4)
+	var fade := 1.0 - smoothstep(0.28, 1.0, t)
+	# Crescent of displaced light on the far side of a large group.
+	if tier >= 2:
+		var wave := (14 + t * 41) * power
+		for i in range(-9,10):
+			var u := i / 9.0
+			var bend := 1.0 - 0.65 * u * u
+			var point := at + Vector2(direction * wave * bend, wave * u)
+			var length := (3 + tier * 2) * (1.0 - absf(u) * 0.8)
+			var tail := point.x - direction * length
+			bar(c, tail, point.x, point.y, 6, Color(TEAL, 0.46 * fade))
+			bar(c, tail, point.x, point.y, 3, Color(TEAL_LIGHT, 0.94 * fade))
+	for i in 7 + tier * 3:
+		var angle := (hash01(i, seed) - 0.5) * 2.6
+		var ray := Vector2(cos(angle) * direction, sin(angle))
+		if i % 4 == 0:
+			ray.x *= -0.75
+		var distance := (23 + 32 * hash01(i + 21, seed)) * power
+		var tip := at + ray * distance * (0.16 + 0.84 * sqrt(t)) + Vector2(0, 26 * t * t)
+		var tail := tip - ray * (4 + 8 * power) * (1.0 - t)
+		var hue := hot if i % 3 else edge
+		for j in 4:
+			var point := (tail.lerp(tip, j / 3.0) * 0.5).round() * 2.0
+			px(c, point, 2 if j < 2 else 4, Color(hue if j < 3 else WHITE, fade * (0.4 + 0.2 * j)))
+
+
 ## Hit / critical / hurt / block burst. Sparks only; labels are drawn later.
 static func impact(c: CanvasItem, kind: String, center: Vector2, t: float, seed: int) -> void:
 	var crit := kind == "critical"

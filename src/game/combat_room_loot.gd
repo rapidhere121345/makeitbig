@@ -21,6 +21,7 @@ const CACHE_RADIUS := 24.0
 const CACHE_LEFT_BEHIND := 365.0
 
 var _authority: TargetCombatRoomLoot = null
+var _base_items := {}
 var _bonus_only := false
 var _left_caches := {}
 
@@ -32,6 +33,7 @@ class CachePlacement extends PlacementPortScript:
 
 func reset() -> void:
 	_authority = null
+	_base_items = {}
 	_bonus_only = false
 	_left_caches.clear()
 
@@ -129,7 +131,13 @@ func configure(
 	if not bool(configured.get("ok", false)):
 		return configured
 	_authority = authority
+	_base_items = item_registry.base_items
 	return {"ok": true, "error": "", "enabled": true}
+
+
+func item_name(drop: Dictionary) -> String:
+	var base_id := String(drop.item.base_item_id)
+	return String(_base_items.get(base_id, {}).get("name", ""))
 
 
 func enabled() -> bool:
@@ -178,10 +186,10 @@ func request_pickup(tick: int, active: bool, battle_over: bool, battle_victory: 
 	return result
 
 
-func process_pickups(tick: int, player_health: float, player_position: Vector2, battle_over: bool, battle_victory: bool) -> void:
+func process_pickups(tick: int, player_health: float, player_position: Vector2, battle_over: bool, battle_victory: bool) -> Array[Dictionary]:
 	if _authority == null:
-		return
-	_authority.commit_pickups(tick, player_health, player_position, battle_over, battle_victory)
+		return []
+	return _authority.commit_pickups(tick, player_health, player_position, battle_over, battle_victory)
 
 
 func settle(outcome: String) -> Dictionary:

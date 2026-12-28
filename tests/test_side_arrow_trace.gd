@@ -88,6 +88,9 @@ func _test_large_landed_group() -> void:
 		battle.step({})
 	Assert.expect(foe.hp == initial_health - 511 * power and battle.hits == 511,
 		"256 co-located arrows must really land at generation 8 and deal 256 impacts", failures)
+	var impacts := battle.effects.filter(func(fx): return fx.has("burst_tick"))
+	Assert.expect(impacts.size() == 1 and impacts[0].burst_size == 256 and impacts[0].direction == 1
+		and impacts[0].burst_tick == battle.tick, "one directional burst follows the growing group", failures)
 	battle.step({})
 	var trace := battle.arrow_trace
 	Assert.expect(trace == {

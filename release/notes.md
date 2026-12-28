@@ -1,13 +1,10 @@
-## Follow the Arrow
+## On the Run
 
-Watch a single Ranger shot turn into a swarm. A hollow arc shows the return path, solid arrows show the next strike, and a multiplier marks large groups.
+**Hold F to collect gear as you run past.** Tap F if you prefer to pick up one item at a time. To heal at a shrine, release F and press it again while in reach.
 
-- **Try First Hunt.** Meet a charging raider in the third pack and an archer in the fourth. Click a monster's body to target it.
-- **Compare two builds.** Run a Training Trial, change your gear and train again. Open **Compare a saved build** to compare expected successors per hit, generations and expected hits. Watch what happens when successors per hit cross 1.
-- **Inspect your loot.** Loadout previews the first available replacement. Hover to inspect another item or click to keep its comparison open.
-- **Follow the road home.** Look for snow banks, slate underfoot, lamps and workshop tools in Hearthside. The Silent Spire ending has a new Hearth Hall illustration.
-
-Play in English or Simplified Chinese.
+- **See what you picked up.** Gear rises above nearby chests and shrines. The prompt shows the item’s name in English or Simplified Chinese. The item flies to the Ranger when you collect it.
+- **Follow each hit.** Sparks travel in the arrow’s direction. Groups of four or more leave a crescent of light on impact. Damage and arrow growth rules are unchanged.
+- **Visit Hearthside at night.** Look for silver fir banners under snowy eaves, swaying pennants, flickering lanterns and smoke rising above the forge.
 
 ## Installation
 
@@ -17,4 +14,4 @@ Play in English or Simplified Chinese.
 
 The Windows and Linux builds are unsigned. The macOS app is ad-hoc signed without Apple notarization.
 
-[Previous stable release · The Silent Spire v1.0.0](https://github.com/rapidhere121345/makeitbig/releases/tag/v1.0.0)
+[Previous stable release · Follow the Arrow v1.0.1](https://github.com/rapidhere121345/makeitbig/releases/tag/v1.0.1)

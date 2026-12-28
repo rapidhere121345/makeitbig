@@ -49,7 +49,13 @@ func _test_cache_only_room(failures: Array[String]) -> void:
 	drops = loot.visible_drops(700.0)
 	var picked: Dictionary = loot.request_pickup(14, true, false, false, String(drops[0].loot_entity_id))
 	_expect(bool(picked.get("ok", false)), "cache pickup accepted", failures)
-	loot.process_pickups(15, 100.0, Vector2(700, 0), false, false)
+	var missed := loot.process_pickups(15, 100.0, Vector2(800, 0), false, false)
+	_expect(missed.size() == 1 and not missed[0].ok and loot.visible_drops(700).size() == 1,
+		"rejected pickup leaves the drop and gives no success receipt", failures)
+	loot.request_pickup(16, true, false, false, String(drops[0].loot_entity_id))
+	var collected := loot.process_pickups(17, 100.0, Vector2(700, 0), false, false)
+	_expect(collected.size() == 1 and collected[0].ok and collected[0].item == drops[0].item
+		and not loot.item_name(drops[0]).is_empty(), "the prompt and receipt identify the collected item", failures)
 	_expect(loot.visible_drops(700.0).is_empty(), "picked and left caches are both gone", failures)
 	var receipt: Dictionary = loot.settle("victory")
 	var settlement: Dictionary = receipt.get("settlement", {})

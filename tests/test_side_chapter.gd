@@ -78,6 +78,7 @@ func _play() -> void:
 		await _shot("drill-zh")
 		Locale.select("en")
 	_check_techniques(drill.battle.config)
+	_check_gathering(drill.battle.config)
 	_check_battle(drill.battle.config)
 	# Feed the real input map and let the room consume each fixed step.
 	for i in 45:
@@ -472,6 +473,48 @@ func _key(code: Key, down: bool) -> void:
 	event.pressed = down
 	Input.parse_input_event(event)
 	Input.flush_buffered_events()
+
+func _check_gathering(config: Dictionary) -> void:
+	var runtime := Room.new()
+	var setup := config.duplicate(true)
+	setup.presentation_enabled = false
+	if not _expect(runtime.start_session(setup).ok, "running pickup setup"):
+		runtime.free()
+		return
+	var sim := runtime.battle
+	sim.loot.reset()
+	sim.loot.arm_caches({"room_id":"gather", "drop_tags":["equipment_general"]},311,1)
+	sim.loot.spawn_cache(0,5,Vector2(sim.x + 70,0))
+	sim.drops = sim.loot.visible_drops(sim.x)
+	sim.expedition = Room.Battle.Journey.new()
+	sim.expedition.traveling = true
+	sim.expedition.next_x = sim.x + 350
+	var key := InputEventKey.new()
+	key.physical_keycode = KEY_F
+	key.pressed = true
+	runtime._input(key)
+	runtime._process(1.0/30)
+	_expect(not sim.loot_queued and not sim.drops.is_empty(), "holding F outside reach cannot take gear early")
+	sim.x += 70
+	sim.expedition.shrine_x = sim.x
+	sim.hp = 10
+	runtime._process(1.0/30)
+	_expect(sim.loot_queued and sim.effects.is_empty(), "collection waits for the next tick to confirm")
+	runtime._process(1.0/30)
+	_expect(sim.drops.is_empty() and sim.effects.any(func(fx): return fx.kind == "pickup"),
+		"running pickup confirms collected gear")
+	_expect(sim.hp == 10 and is_finite(sim.expedition.shrine_x), "held F must not spend the shrine")
+	key.pressed = false
+	runtime._input(key)
+	_expect(not runtime.gathering, "releasing F ends collection")
+	key.pressed = true
+	runtime._input(key)
+	runtime._process(1.0/30)
+	_expect(sim.hp > 10 and not is_finite(sim.expedition.shrine_x), "a new press can still take the shrine")
+	runtime.release_manual_controls()
+	_expect(not runtime.gathering, "suspending controls ends collection")
+	runtime.free()
+
 
 func _check_techniques(config: Dictionary) -> void:
 	var runtime := Room.new()
