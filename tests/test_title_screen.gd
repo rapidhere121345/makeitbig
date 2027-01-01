@@ -1,12 +1,8 @@
 extends SceneTree
-## Regression for the real title entry: the two actions and their stable node
-## names, the class list, the save-state behaviour of present(), the English copy
-## band, and the backdrop contract.
-##
-## The backdrop is the produced plate: real production pixels at nearest
-## integer 2x, never the early placeholder art, and never an animated still image.
-## With no plate it is a flat slate field that reports why.
+## The live northern vista, the classic integer-scale village and its fallback
+## must all keep the same save, keyboard and language behavior.
 
+const Vista := preload("res://src/presentation/winter_vista.gd")
 const TitleScreenScript = preload("res://src/presentation/title_screen.gd")
 const TitleArtHelperScript = preload("res://src/presentation/title_art_helper.gd")
 const Assert := preload("res://tests/helpers/assert.gd")
@@ -47,10 +43,15 @@ func _run() -> void:
 	_test_copy_band(failures)
 	_test_menu_clearance(screen, failures)
 	await _test_footer_hint(screen, failures)
-	_test_backdrop(screen, failures)
-	_test_unpublished_assets(screen, failures)
-	root.remove_child(screen)
+	_test_vista(screen, failures)
 	screen.free()
+	var classic := TitleScreenScript.new()
+	classic.classic_art = true
+	root.add_child(classic)
+	await process_frame
+	_test_backdrop(classic, failures)
+	_test_unpublished_assets(classic, failures)
+	classic.free()
 	if failures.is_empty():
 		print("PASS  test_title_screen.gd")
 		quit(0)
@@ -75,11 +76,26 @@ func _test_save_state_and_focus(screen, failures: Array[String]) -> void:
 	_click(continue_button)
 	_expect(events.is_empty(), "title: a disabled continue action still emitted continue_requested", failures)
 	screen.present(true, "Recovered profile generation 3.")
+	await process_frame
 	_expect(continue_button.has_focus(), "title: returning player should default to Continue", failures)
 	_expect(not continue_button.disabled, "title: an available profile did not enable continue", failures)
 	_expect(status.visible and status.text == "Recovered profile generation 3.", "title: the status line did not carry the shell message", failures)
 	_click(continue_button)
 	_expect(events == ["continue"], "title: continue did not emit continue_requested exactly once", failures)
+	var replacements: Array[String] = []
+	screen.new_game_requested.connect(func(id: String): replacements.append(id))
+	new_game.pressed.emit()
+	var dialog := screen.find_child("ReplaceJourney",true,false) as ConfirmationDialog
+	_expect(dialog != null and dialog.visible and replacements.is_empty(), "title protects an existing journey", failures)
+	if dialog != null:
+		var identity := dialog.find_child("SavedRanger",true,false) as Label
+		_expect(identity!=null and identity.text==TitleScreenScript.IDENTITY_TEXT,"replacement identifies the save",failures)
+		_expect(dialog.get_cancel_button().has_focus(),"keeping the save has initial keyboard focus",failures)
+		dialog.get_cancel_button().pressed.emit()
+		_expect(replacements.is_empty(), "keep journey must not overwrite", failures)
+		new_game.pressed.emit()
+		dialog.get_ok_button().pressed.emit()
+		_expect(replacements == ["ranger"], "replace save requires deliberate acceptance", failures)
 	screen.present(false, "")
 	_expect(continue_button.disabled, "title: dropping the profile did not disable continue again", failures)
 	_expect(not status.visible and status.text.is_empty(), "title: an empty status message stayed on screen", failures)
@@ -108,34 +124,67 @@ func _test_copy_band(failures: Array[String]) -> void:
 	## The approved text band for the real entry, and its one exception.
 	for size: int in [TitleScreenScript.KICKER_FONT_SIZE, TitleScreenScript.CONTROL_FONT_SIZE, TitleScreenScript.ACTION_FONT_SIZE, TitleScreenScript.BODY_FONT_SIZE]:
 		_expect(size >= CHINESE_BODY_MIN and size <= CHINESE_BODY_MAX, "title: copy size %d left the approved 18-22px band" % size, failures)
-	_expect(TitleScreenScript.TITLE_FONT_SIZE == 52, "title: the wordmark stopped being the approved 52px exception", failures)
+	_expect(TitleScreenScript.TITLE_FONT_SIZE == 68, "title: the full-width wordmark lost its scale", failures)
 	_expect(TitleScreenScript.PREMISE_TEXT.to_lower().contains("old road") and TitleScreenScript.PREMISE_TEXT.contains("Hearthside"), "title: opening lacks the road and town situation", failures)
 	_expect(TitleScreenScript.CLASS_ID == "ranger", "title: the class entry stopped being ranger", failures)
 
 
 func _test_menu_clearance(screen, failures: Array[String]) -> void:
-	## The left menu must not reach into the half that carries the tower.
-	var veil := screen.find_child("MenuVeil", true, false) as Control
-	var rail := screen.find_child("CopperRail", true, false) as Control
-	_expect(veil != null and rail != null, "title: the menu column lost its veil or its rail", failures)
-	if veil == null or rail == null:
+	var column := screen.find_child("TitleColumn", true, false) as Control
+	_expect(column != null, "title: missing menu", failures)
+	if column == null:
 		return
-	var menu_right := maxf(veil.position.x + veil.size.x, rail.position.x + rail.size.x)
-	_expect(menu_right <= TitleScreenScript.DESIGN_SIZE.x * 0.5, "title: the menu column reaches %.0fpx, past the middle of the frame" % menu_right, failures)
-	_expect(veil.color.a > 0.0 and veil.color.a < 1.0, "title: the veil is not a translucent scrim", failures)
-	_expect(rail.color == TitleScreenScript.COPPER_DULL, "title: the rail left the dull-copper accent", failures)
+	var safe := Rect2(0, 0, TitleScreenScript.DESIGN_SIZE.x * 0.43, TitleScreenScript.DESIGN_SIZE.y)
+	for id in ["Wordmark", "Northstar", "Premise", "TitleSettings", "TitleQuit", "KeyboardHints"]:
+		var item := column.find_child(id, true, false) as Control
+		_expect(item != null and safe.encloses(item.get_global_rect()), "title: menu covers the path at " + id, failures)
+	_expect(screen.find_child("MenuVeil", true, false) == null, "title: a veil dims the new plate", failures)
+
+
+func _test_vista(screen, failures: Array[String]) -> void:
+	var scene := screen.get_backdrop() as Vista
+	_expect(scene != null and scene.plate != null, "title: missing road to Hearthside", failures)
+	if scene != null and scene.plate != null:
+		_expect(scene.plate.get_size() == Vector2(Vista.NATIVE), "title: unexpected title art resolution", failures)
+		_expect(scene.texture_filter == CanvasItem.TEXTURE_FILTER_NEAREST
+			and scene.get_global_rect() == Rect2(Vector2.ZERO, TitleScreenScript.DESIGN_SIZE),
+			"title: painted frame lost its native filter or coverage", failures)
+		_expect(scene.mouse_filter == Control.MOUSE_FILTER_IGNORE and scene.is_processing(),
+			"title: weather stops or blocks clicks", failures)
+	var actions := []
+	screen.settings_requested.connect(func(): actions.append("settings"))
+	screen.quit_requested.connect(func(): actions.append("quit"))
+	for id in ["TitleSettings", "TitleQuit"]:
+		_click(screen.find_child(id, true, false))
+	_expect(actions == ["settings", "quit"], "title: settings and exit are separate actions", failures)
+	screen.present(true, "", 12)
+	_expect(screen.find_child("RangerIdentity", true, false).text == "Ranger · Level 12",
+		"title: returning Ranger did not show the saved level", failures)
+	for stage in TitleScreenScript.Hearth.LEGENDS.size():
+		screen.present(true,"",12,stage)
+		_expect(scene.warmth==stage and screen.find_child("Premise",true,false).text==TitleScreenScript.Hearth.LEGENDS[stage],
+			"returning view follows Hearthside chapter "+str(stage),failures)
+	screen.present(false)
+	_expect(scene.warmth==0,"fresh title resets the story",failures)
 
 
 func _test_footer_hint(screen, failures: Array[String]) -> void:
-	var hint := screen.find_child("KeyboardHintLabel", true, false) as Label
-	_expect(hint != null and hint.text == TitleScreenScript.FOOTER_TEXT, "title: keyboard hint missing", failures)
+	var hint := screen.find_child("KeyboardHints", true, false) as HBoxContainer
+	_expect(hint != null and hint.get_child_count()==3,"title: keyboard hint missing",failures)
+	if hint!=null:
+		var legends: Array = []
+		for group in hint.get_children():
+			for face in group.find_children("*","Label",true,false):
+				legends.append(face.text)
+		_expect(legends==["↑","↓","Select","Enter","Confirm","F1","Settings"],
+			"title: selection, confirmation and settings keys are explicit",failures)
 	var new_game := screen.find_child("NewGameButton", true, false) as Button
 	for viewport_size in [Vector2i(1280, 720), Vector2i(1600, 900)]:
 		root.size = viewport_size
 		await process_frame
 		await process_frame
 		var area := Rect2(Vector2.ZERO, Vector2(viewport_size))
-		for node_name in ["TitleColumn", "Premise", "RangerIdentity", "NewGameButton", "ContinueButton", "KeyboardHintLabel"]:
+		for node_name in ["TitleColumn", "Premise", "RangerIdentity", "NewGameButton", "ContinueButton", "KeyboardHints"]:
 			var control := screen.find_child(node_name, true, false) as Control
 			_expect(control != null and area.encloses(control.get_global_rect()), "title: control outside " + str(viewport_size) + ": " + node_name, failures)
 		_expect(new_game.has_focus(), "title: new-game focus missing", failures)
@@ -280,7 +329,7 @@ func _test_life_stepping(backdrop, failures: Array[String]) -> void:
 func _test_no_placeholder_art(failures: Array[String]) -> void:
 	## Source level: the title no longer references the early placeholder images,
 	## and the font stays the shared ShellTheme's business rather than this screen's.
-	for path: String in [TITLE_SOURCE_PATH, BACKDROP_SOURCE_PATH]:
+	for path: String in [TITLE_SOURCE_PATH, BACKDROP_SOURCE_PATH, "res://src/presentation/winter_vista.gd"]:
 		var file := FileAccess.open(path, FileAccess.READ)
 		_expect(file != null, "title: %s is not readable" % path, failures)
 		if file == null:

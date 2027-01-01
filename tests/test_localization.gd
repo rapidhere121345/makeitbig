@@ -23,6 +23,15 @@ func _run() -> void:
 		_expect(Locale.normalize(code) == "zh_CN", "Simplified Chinese locale normalization")
 	Locale.select("zh_CN")
 	_expect(Locale.text("Resume") == catalog.source_messages["Resume"], "Godot translation dispatch uses the selected catalog")
+	var effects := preload("res://src/content/early_interface_vocabulary.gd")
+	for hint: String in effects.LEGACY_ADVICE:
+		var current := effects.advice_for_display(hint)
+		_expect(current!=hint and Locale.text(current)!=current, "old training advice uses today's translated gear terms")
+	for label: String in effects.PLAYER_NAMES.values():
+		_expect(catalog.source_messages.has(label) and Locale.text(label)!=label,"linked effect translates on a card "+label)
+	var pair := Locale.text("Linked Effects: Split Shot, Shared Prey")
+	_expect(pair.contains(Locale.text("Split Shot")) and pair.contains(Locale.text("Shared Prey")),
+		"training and equipment use the same translated pair")
 	_expect(Locale.text("Room 2/3 · Corridor · Clear foes") ==
 		String(catalog.source_messages["Room %d/%d · %s · %s"]) % [2, 3, catalog.render("Corridor"), catalog.render("Clear foes")], "formatted room label translates names and preserves numbers")
 	_expect(Locale.text("Sound 23%") == String(catalog.source_messages["Sound %d%%"]) % 23, "literal percent retained")
@@ -37,6 +46,14 @@ func _run() -> void:
 	_expect(Locale.text("Arrow Speed +12%") == catalog.render("Arrow Speed") + " +12%", "stat label translates while delta is preserved")
 	_expect(Locale.text("Piercing Arrow T2") == catalog.render("Piercing Arrow") + " T2", "tiered item name translates without changing its tier")
 	_expect(Locale.text("Unknown custom item T9") == "Unknown custom item T9", "unknown custom names are not rewritten")
+	# An embedded window title is translated separately from its body.
+	for caption in ["Equipment Details","Forecast Outcome","Route and Rewards",
+			"Skill and Build Details","Build Details","Slot Details","Training Notes",
+			"Filter Gear  ·  Reading Item Names","Confirm Salvage",
+			"Full Skill Details","Full Equipment Details","All Slot Details","Filter Same-Slot Equipment"]:
+		_expect(catalog.source_messages.has(caption) and Locale.text(caption)!=caption,"dialog title "+caption)
+	_check_compound_controls(catalog)
+	_check_gear_search(catalog)
 	# Exact content translations include every dialogue/journal page, with no data mutation.
 	var story: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://content/chapter_one_story.json"))
 	_check_story(story, catalog)
@@ -57,6 +74,58 @@ func _run() -> void:
 	for failure: String in failures: printerr(failure)
 	print("LOCALIZATION ", "pass" if failures.is_empty() else "fail", " checks=", checks)
 	quit(0 if failures.is_empty() else 1)
+
+func _check_gear_search(catalog: Resource) -> void:
+	var model := preload("res://src/presentation/models/equipment_presentation_model.gd").new(null,{},
+		{"piercing_continuation":{"name":"Piercing Arrow Continuation Chance","parameter":"p"}})
+	var candidates: Array[Dictionary] = [
+		{"name":"Ash Longbow","affixes":[{"family_id":"piercing_continuation","tier":3}]},
+		{"name":"Hawkeye Ring","law_id":"pack_hunt_mark"},
+		{"name":"Guiding Fletch Gloves","rune_id":"breeding_split"}]
+	for language in ["en","zh_CN"]:
+		Locale.select(language)
+		for key in ["Ash Longbow","Piercing Arrow Continuation Chance","Continuation","Shared Prey","Split Shot","Pack Hunt Mark","Breeding Split"]:
+			for term in [key,catalog.source_messages[key]]:
+				_expect(model.filter_sort(candidates,{"keyword":term}).size()==1,language+" search by "+key)
+		_expect(model.filter_sort(candidates,{"keyword":"pack_hunt_mark"}).is_empty(),"raw item keys stay out of search")
+
+
+func _check_compound_controls(catalog: Resource) -> void:
+	var examples := [
+		["[Locked] Main 04 · Hazards and the Forge", "[Locked] %s", "Main 04 · Hazards and the Forge"],
+		["[Complete] Main 01 · First Hunt", "[Complete] %s", "Main 01 · First Hunt"],
+		["Current Target  Tusk Raider", "Current Target  %s", "Tusk Raider"],
+		["New skill: Dash", "New skill: %s", "Dash"],
+	]
+	for row: Array in examples:
+		_expect(catalog.render(row[0]) == catalog.source_messages[row[1]] % catalog.source_messages[row[2]],
+			"status and full destination translate together: " + row[0])
+	_expect(catalog.render("Mark Prism · Perception Slot")==catalog.source_messages["Mark Prism"]+" · "+catalog.source_messages["Perception Slot"],
+		"the proxy part name should take priority over a target command")
+	var receipt := "At acquisition: added to equipment storage\nIn backpack, not equipped\nSlot: Gloves"
+	_expect(catalog.render(receipt).contains(catalog.source_messages["In backpack, not equipped"])
+		and not catalog.render(receipt).contains("backpack"), "acquisition status must translate as a complete line")
+	var title := "A Place by the Door"
+	_expect(catalog.render("◆  " + title) == "◆  " + catalog.source_messages[title],
+		"journal unread decoration must not hide a known title")
+	var summary := "Gear received  2 · First-clear rewards  1"
+	_expect(catalog.render(summary) == catalog.render("Gear received  2") + " · " + catalog.render("First-clear rewards  1")
+		and not catalog.render(summary).contains("Gear") and not catalog.render(summary).contains("First-clear"),
+		"both gear and first-clear reward counts translate")
+	var cue := "Press E in combat to dash"
+	_expect(catalog.render("Dash · " + cue) == catalog.source_messages.Dash + " · " + catalog.source_messages[cue],
+		"short skill template consumed the rest of the hint")
+	var grant := "New skill: Hunter's Mark (Skill Slot 2)"
+	var reward: String = catalog.render("First-Clear Rewards\n" + grant + "\nContract Wins: 1")
+	_expect(reward.contains(catalog.source_messages[grant]), "long first-clear tooltip kept an untranslated skill name")
+	var action := "Dodge cooldown recovery +8%. Shortens the base 35-tick cooldown when Dodge begins; duration and invulnerability frames stay unchanged."
+	_expect(catalog.render("Recovery Pose / " + action).ends_with(catalog.source_messages[action]),
+		"the slash before a talent must preserve the punctuation inside its explanation")
+	_expect(catalog.render("Faster 0.02s") == catalog.source_messages["Faster %ss"] % "0.02",
+		"live equipment table preserved the delta after changing language")
+	_expect(catalog.render("Expedition · 2–3 min  ·  Completion XP 80") == catalog.source_messages["Expedition · 2–3 min  ·  Completion XP %d"] % 80,
+		"the time estimate and completion XP must stay in the same language")
+
 
 func _check_story(value: Variant, catalog: Resource) -> void:
 	if value is Dictionary:
@@ -135,6 +204,9 @@ func _check_persistence() -> void:
 	root.add_child(game)
 	await process_frame
 	game.display_settings.set_language("zh_CN")
+	var preference := game.get_session_menu().find_child("SystemCursor",true,false) as CheckButton
+	_expect(not preference.button_pressed,"Ranger pointer by default")
+	preference.button_pressed = true
 	game.display_settings.set_menu_scale(1.25)
 	game.display_settings.set_render_quality("fast")
 	game.display_settings.set_effects_volume(0.23)
@@ -146,6 +218,8 @@ func _check_persistence() -> void:
 	root.add_child(restored)
 	await process_frame
 	_expect(restored.display_settings.language_code == "zh_CN" and Locale.current() == "zh_CN", "language survives restart")
+	_expect(restored.display_settings.system_cursor and restored.get_session_menu().find_child("SystemCursor",true,false).button_pressed,
+		"system cursor preference survives restart and language switches")
 	_expect(restored.display_settings.menu_scale == 1.25 and restored.display_settings.render_quality == "fast", "display preferences survive restart")
 	_expect(is_equal_approx(restored.display_settings.effects_volume, 0.23), "changing language/scale retains volume")
 	restored.free()

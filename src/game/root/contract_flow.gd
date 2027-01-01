@@ -367,7 +367,7 @@ func review_result_drop(instance_id: String, slot: String) -> Dictionary:
 
 
 func _settled_result_equipment(instance_id: String) -> Dictionary:
-	var result: Dictionary = _root.application_state.last_result
+	var result: Dictionary = _root.application_state.player_result()
 	var rewards_value: Variant = result.get("rewards", {})
 	if not rewards_value is Dictionary:
 		return {}

@@ -18,6 +18,9 @@ var session_menu: CanvasLayer
 
 var _root: GameRoot
 var _menu_paused_screen: Node
+var _stage_focus: WeakRef
+var _focus_path := PackedStringArray()
+var _setting_focus: Control
 var _menu_previous_process_mode: int = Node.PROCESS_MODE_INHERIT
 
 
@@ -70,14 +73,17 @@ func ensure_session_menu() -> void:
 	session_menu.abandon_requested.connect(_abandon_from_menu)
 	session_menu.quit_requested.connect(func() -> void: _root.request_exit(0, "quit_to_desktop"))
 	session_menu.display_requested.connect(_root.display_settings.apply_display_settings)
+	session_menu.music_volume_changed.connect(_root.display_settings.set_music_volume)
 	session_menu.effects_volume_changed.connect(_root.display_settings.set_effects_volume)
 	session_menu.language_requested.connect(_root.display_settings.set_language)
 	session_menu.menu_scale_requested.connect(_root.display_settings.set_menu_scale)
+	session_menu.system_cursor_requested.connect(_root.display_settings.set_system_cursor)
 	session_menu.render_quality_requested.connect(_root.display_settings.set_render_quality)
 	_root.display_settings.load_player_settings()
 	session_menu.set_route(_root.current_route, _root.side_view)
 	session_menu.set_resolution_options(DisplayPolicyScript.menu_options(_root.display_settings.usable_display_size(), _root.display_settings.windowed_resolution), _root.display_settings.windowed_resolution)
-	session_menu.sync_settings(_root.display_settings.windowed_resolution, _root.get_window().mode == Window.MODE_FULLSCREEN, _root.display_settings.effects_volume)
+	session_menu.sync_settings(_root.display_settings.windowed_resolution, _root.get_window().mode == Window.MODE_FULLSCREEN, _root.display_settings.effects_volume, _root.display_settings.music_volume)
+	session_menu.sync_cursor(_root.display_settings.system_cursor)
 	session_menu.sync_accessibility(_root.display_settings.language_code, _root.display_settings.menu_scale, _root.display_settings.render_quality)
 	_root.display_settings.apply_route_preferences()
 
@@ -86,14 +92,88 @@ func _pause_current_route() -> void:
 	if _root.current_screen == null or not is_instance_valid(_root.current_screen):
 		return
 	_menu_paused_screen = _root.current_screen
+	if _root.get_pixel_stage() != null:
+		var stage := _root.get_presentation_viewport()
+		var control := stage.gui_get_focus_owner()
+		if control != null and _menu_paused_screen.is_ancestor_of(control):
+			_stage_focus = weakref(control)
+			_focus_path = _control_path(control)
+		stage.gui_focus_changed.connect(_keep_menu_focus)
+		_root.get_viewport().gui_focus_changed.connect(_remember_setting)
 	_menu_previous_process_mode = _root.current_screen.process_mode
 	if _root.current_screen is ArenaRunNode:
+		session_menu.set_controls_context(_root.current_screen.help_context())
 		_root.current_screen.release_manual_controls()
 	# This stops the fixed clock at the route boundary. Time spent paused is not
 	# added to it, and other mounted roots/test fixtures keep their own lifetime.
 	_root.current_screen.process_mode = Node.PROCESS_MODE_DISABLED
 	if _root.get_pixel_stage() != null:
 		_root.get_presentation_viewport().render_target_update_mode = SubViewport.UPDATE_ONCE
+
+
+# The settings overlay lives in the window, while the game has its own
+# viewport. Rebuilding a translated page can request focus during pause.
+func _remember_setting(control: Control) -> void:
+	if session_menu.is_ancestor_of(control):
+		_setting_focus = control
+
+
+func _keep_menu_focus(_control: Control) -> void:
+	if session_menu.is_open() and is_instance_valid(_setting_focus):
+		_focus_setting.call_deferred()
+
+
+func _focus_setting() -> void:
+	if session_menu.is_open() and is_instance_valid(_setting_focus) and _setting_focus.is_visible_in_tree():
+		_setting_focus.grab_focus()
+
+
+# Unnamed containers get a fresh serial each time the same page is built.
+# Preserve only the authored names. Two matches are an ambiguous action.
+func _control_path(control: Control) -> PackedStringArray:
+	var result := PackedStringArray()
+	if String(control.name).begins_with("@"):
+		return result
+	var current: Node = control
+	while current != _menu_paused_screen and current != null:
+		if not String(current.name).begins_with("@"):
+			result.append(current.name)
+		current = current.get_parent()
+	return result
+
+
+func _rebuilt_control() -> Control:
+	if _focus_path.is_empty():
+		return null
+	var match_found: Control
+	for control: Control in _menu_paused_screen.find_children(_focus_path[0], "Control", true, false):
+		if _control_path(control) != _focus_path:
+			continue
+		if match_found != null:
+			return null
+		match_found = control
+	return match_found
+
+
+func _return_to_stage() -> void:
+	var stage := _root.get_presentation_viewport()
+	if stage.gui_focus_changed.is_connected(_keep_menu_focus):
+		stage.gui_focus_changed.disconnect(_keep_menu_focus)
+		_root.get_viewport().gui_focus_changed.disconnect(_remember_setting)
+	_setting_focus = null
+	if _stage_focus == null or not is_instance_valid(_menu_paused_screen) or _root.current_screen != _menu_paused_screen:
+		return
+	var control := _stage_focus.get_ref() as Control
+	# A rebuilt page may have replaced a named button. Only use its exact
+	# path on the same screen. Never guess by row or child position.
+	if not is_instance_valid(control) or not control.is_inside_tree():
+		control = _rebuilt_control()
+	if control == null or not control.is_visible_in_tree() or control.focus_mode == Control.FOCUS_NONE:
+		return
+	if control is BaseButton and control.disabled:
+		return
+	if control.is_inside_tree() and _menu_paused_screen.is_ancestor_of(control) and not control.is_queued_for_deletion():
+		control.grab_focus()
 
 
 func resume_current_route() -> void:
@@ -103,6 +183,10 @@ func resume_current_route() -> void:
 		if _menu_paused_screen is ArenaRunNode:
 			_menu_paused_screen.release_manual_controls()
 		_menu_paused_screen.process_mode = _menu_previous_process_mode
+	if _root.get_pixel_stage() != null:
+		_return_to_stage()
+	_stage_focus = null
+	_focus_path.clear()
 	_menu_paused_screen = null
 
 

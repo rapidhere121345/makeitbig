@@ -38,6 +38,11 @@ func _initialize() -> void:
 	if _has_arg("--gpu"):
 		call_deferred("_run_gpu")
 		return
+	# Enter the tree before mounting the town so the normal unmount runs.
+	call_deferred("_run_headless")
+
+
+func _run_headless() -> void:
 	_test_reveal_material_detachment()
 	_test_presets()
 	_test_layer()
@@ -202,7 +207,6 @@ const SIL_TOLERANCE := 2.0 / 255.0
 func _test_silhouette_gpu() -> void:
 	var hub := BaseHubScript.new()
 	root.add_child(hub)
-	hub._ready()
 	var view := hub.get_hub_view()
 	var town: Variant = hub.get_town_runtime()
 	_expect(bool(hub.town_load_report.get("ok", false)), "silhouette GPU: native town must load actual layers")

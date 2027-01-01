@@ -117,9 +117,10 @@ func _run() -> void:
 	for button in [implemented_button, pending_button]:
 		if button == null:
 			continue
-		_expect(button.icon is AtlasTexture and button.icon.get_size() == Vector2(32, 32)
+		_expect(button.icon is AtlasTexture and button.icon.get_size() == Vector2(64, 64)
+			and button.icon.atlas==preload("res://src/presentation/art/hunt_icons.gd").GIFTS
 			and button.texture_filter == CanvasItem.TEXTURE_FILTER_NEAREST
-			and int(button.get_theme_constant("icon_max_width")) == 32
+			and int(button.get_theme_constant("icon_max_width")) == 48
 			and button.get_combined_minimum_size() <= Vector2(96, 96),
 			"talent icon is missing or its 96x96 node contract changed: %s" % button.name, errors)
 	var board: Control = screen.find_child("RangerTalentBoard", true, false) as Control

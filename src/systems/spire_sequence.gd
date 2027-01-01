@@ -13,6 +13,7 @@ var first_term := ""
 var contacts := 0
 var loops := 0
 var breaks := 0
+var missed_returns := 0
 var retained: N
 var sealed: N
 var pending: N
@@ -34,6 +35,43 @@ func _init(road: String, slots: Array, lifetime: float) -> void:
 	ledger = Ledger.new(Path.goal(id))
 	limit = Path.ROUTES[id][3]
 	window = roundi(lifetime * 3.0) + (12 if "spring" in kit else 72)
+
+# The workbench isolates operation choice from timing, damage, and aim.
+# Let both halves land and recast inside even the shortest return window.
+const TEST_LIMIT := 70
+
+
+func _test_cast(index: int) -> void:
+	var tick := 12*index
+	advance(tick)
+	charge = 100
+	beats = 3
+	mark(tick)
+	dash(tick+4)
+	advance(tick+10)
+
+
+static func sample(slots: Array) -> Array[String]:
+	var trial = new("zero", slots, 1.0)
+	var results: Array[String] = []
+	for i in 5:
+		trial._test_cast(i)
+		if trial.breaks > 0:
+			return []
+		results.append(trial.last_term)
+	return results
+
+
+## A clean sequence at fixed charge. A broken link and an intact chain
+## that falls short have different fixes. Neither blocks a challenge.
+static func rehearsal(site: String, slots: Array) -> Dictionary:
+	var trial = new(site, slots, 1.0)
+	for i in TEST_LIMIT:
+		trial._test_cast(i)
+		if trial.breaks or trial.ledger.won:
+			return {"won":trial.ledger.won, "broken":trial.breaks>0, "casts":i+1}
+	return {"won":false, "broken":false, "casts":TEST_LIMIT}
+
 
 func pattern() -> bool:
 	return kit[1] != "ink"
@@ -145,6 +183,11 @@ func struck(tick: int) -> void:
 	beats = 0
 	_interrupt(tick,"Sequence broken")
 
+# Returns since the last interruption. The first Dash starts a chain,
+# while subsequent Dashes consume the retained result and count as returns.
+func current_returns() -> int:
+	return maxi(0, folds - 1) if retained != null else 0
+
 func _interrupt(tick: int, reason: String) -> void:
 	# An unsettled split loses its second half. Already landed damage stays.
 	retained = null
@@ -152,27 +195,49 @@ func _interrupt(tick: int, reason: String) -> void:
 	pending = null
 	dash_target = 0
 	folds = 0
+	last_term = ""
+	if reason == "Return expired":
+		missed_returns += 1
 	breaks += 1
 	last_notice = reason
 	notice_tick = tick
+
+## A direct release only needs Mark. Echo can accept a pattern when
+## the return path reads it as an arrow count, even without the Crown.
+static func linked(parts: Array) -> bool:
+	match parts[2]:
+		"release": return true
+		"fold": return parts[1]!="ink"
+		"echo": return parts[1]=="ink" or parts[4]=="order"
+	return false
+
 
 func diagnostic() -> String:
 	if ledger.won:
 		return "Victory"
 	if contacts == 0:
 		return "Land Piercing Arrow first."
-	if kit[2] != "release" and (kit[2] == "fold") != pattern() and not (pattern() and kit[4] == "order"):
+	if not linked(kit):
 		return "Seal and Dash do not match"
+	if missed_returns > 0 and missed_returns * 2 >= breaks:
+		return "Dash before the violet bar runs out."
+	# A player who never got a first cast needs the next input. Once it
+	# lands, check the actual goal before suggesting a different operation.
+	if first_term == "" and breaks == 0:
+		if sealed != null:
+			return "Dash to release the seal before the violet bar empties."
+		return "Fill the meter with arrows, then cast Mark."
+	if not rehearsal(id,kit).won:
+		if kit[2] == "release":
+			return "Loose string always fires 27. Let Dash use the pattern." if pattern() else "Equip a step to carry Mark into Dash."
+		if kit[3] == "open":
+			return "Each cast starts over. Fit the Crown of Return."
+		if not pattern():
+			return "Your tower grows taller. Try folding a pattern instead."
+		if kit[4] == "height":
+			return "One ↑ per fold falls short. Let the answer set the count."
 	if breaks > 0:
-		return "Dodge the pulses or fit a ward."
-	if kit[2] == "release":
-		return "Equip a step to carry Mark into Dash."
-	if kit[3] == "open":
-		return "The return path is open."
-	if not pattern():
-		return "A taller tower cannot raise the order."
-	if kit[4] == "height":
-		return "Route the result into the order."
+		return "Dodge violet pulses while your ward recharges." if kit[5]=="guard" else "Dodge the pulses or fit a ward."
 	return "Keep firing and shorten the gap between returns."
 
 func report(tick: int) -> Dictionary:

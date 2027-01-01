@@ -5,6 +5,7 @@ extends RefCounted
 ## sealed and unlocked proxy builds, the fixed core strip, the core inventory
 ## and the distance-band settings, reaching owner state and presentation
 ## through the untyped owner reference.
+const Bay := preload("res://src/presentation/facility/proxy_bay.gd")
 const FacilityArtScript = preload("res://src/presentation/facility_art.gd")
 const UiKit := preload("res://src/presentation/ui_kit.gd")
 const FacilityWidgets := preload("res://src/presentation/facility_widgets.gd")
@@ -41,6 +42,12 @@ func _build_proxy() -> void:
 	var proxy := UiKit.as_dictionary(_screen.facility_data.get("proxy", {}))
 	var progression := UiKit.as_dictionary(_screen.facility_data.get("progression", {}))
 	var unlocked := bool(proxy.get("unlocked", progression.get("proxy_unlocked", false)))
+	if _screen.facility_data.get("expedition",false):
+		var bay := Bay.new()
+		_screen.cards.add_child(bay)
+		_screen.facility_root = bay
+		bay.setup(_screen,proxy,_proxy_core_ids(proxy),unlocked)
+		return
 	if not unlocked:
 		_build_proxy_core_strip(CORE_ORDER.duplicate(), false)
 		var locked: VBoxContainer = _screen.section("Proxy Bay · Sealed", "ProxyLocked")
@@ -169,7 +176,7 @@ func _build_proxy_distance_settings(proxy: Dictionary, installed_ids: Array[Stri
 		var button := Button.new()
 		button.name = "ProxyDistanceBand_%s" % band
 		button.text = "%s (Current)" % labels[band] if band == current else String(labels[band])
-		button.disabled = band == current
+		UiKit.set_action_disabled(button, band == current)
 		button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		if band != current:

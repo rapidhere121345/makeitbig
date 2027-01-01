@@ -25,7 +25,7 @@ const SCREEN_MARGIN := 28
 const DETAIL_HEADING := "Calculation Details"
 const DETAIL_SHOW_TEXT := "Show Calculation Details"
 const DETAIL_HIDE_TEXT := "Hide Calculation Details"
-const BASE_BUTTON_TEXT := "Return to Hub"
+const BASE_BUTTON_TEXT := "Return to Hearthside"
 const ENDING_BUTTON_TEXT := "View Epilogue"
 const CONTRACT_BUTTON_TEXT := "Depart Again"
 
@@ -36,6 +36,7 @@ var result: Dictionary = {}
 var _contract: Dictionary = {}
 ## Live ownership/equipment is separate from the immutable settlement receipt.
 var current_profile: Dictionary = {}
+var reward_previews: Dictionary = {}
 var art = FacilityArtScript.new()
 var _art_error := ""
 ## The read-only content table that names base items and affix families, or null
@@ -69,10 +70,12 @@ func _notification(what: int) -> void:
 		_loot.apply_locale()
 
 
-func present(result: Dictionary, contract: Dictionary = {}, current_profile: Dictionary = {}) -> void:
+func present(result: Dictionary, contract: Dictionary = {}, current_profile: Dictionary = {}, previews: Dictionary = {}) -> void:
+	reward_previews = previews.duplicate(true)
 	self.result = result.duplicate(true)
 	_contract = contract.duplicate(true)
 	self.current_profile = current_profile.duplicate(true)
+	player_readable.everlife = PlayerReadableBuildScript.immortal(self.current_profile)
 	equipment_model = EquipmentPresentationModelScript.new(player_readable, _registry_rows("base_items"), _registry_rows("affix_families"), {}, "Unknown Equipment")
 	if built:
 		_apply_presentation()
@@ -177,7 +180,8 @@ func _build_footer(root: Control) -> void:
 
 
 func focus_default_action() -> void:
-	if not is_inside_tree(): return
+	# The initial deferred selection can land after the player opens Details.
+	if not is_inside_tree() or _loot.is_detail_open(): return
 	if _ending_button != null and _ending_button.visible:
 		_ending_button.grab_focus()
 	elif _base_button != null and _base_button.visible:
@@ -189,10 +193,18 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		return
 	var key_event := event as InputEventKey
 	var key := key_event.keycode if key_event.keycode != KEY_NONE else key_event.physical_keycode
-	if not key_event.pressed or key_event.echo or key != KEY_ESCAPE:
+	if not key_event.pressed:
+		return
+	if _loot.scroll_detail(key):
+		accept_event()
+		return
+	if key_event.echo or key!=KEY_ESCAPE:
 		return
 	if _loot.is_detail_open():
 		_loot.close_equipment_detail()
+		accept_event()
+		return
+	if _loot.dismiss_disclosure() or _report.dismiss_disclosure():
 		accept_event()
 		return
 	if _base_button != null and _base_button.is_visible_in_tree():
@@ -206,6 +218,10 @@ func _apply_presentation() -> void:
 	_report.apply_metrics(result, outcome)
 	_ending_button.visible = is_final_victory
 	_contract_button.visible = not is_final_victory
+	_contract_button.text = CONTRACT_BUTTON_TEXT
+	if result.get("expedition",false):
+		var ready := ResultTextScript.starter_ready(result,UiKit.as_dictionary(result.get("rewards",{})))
+		_contract_button.text = "Review Auto Trial" if ready else "Choose Contract"
 	_base_button.size_flags_stretch_ratio = 0.75 if is_final_victory else 1.3
 	ResultWidgetsScript.set_button_primary(_base_button, not is_final_victory)
 	ResultWidgetsScript.set_button_primary(_ending_button, is_final_victory)
@@ -248,6 +264,7 @@ func _load_item_names() -> void:
 		return
 	_item_registry = registry
 	player_readable = PlayerReadableBuildScript.new(registry)
+	player_readable.everlife = PlayerReadableBuildScript.immortal(current_profile)
 	equipment_model = EquipmentPresentationModelScript.new(player_readable, _registry_rows("base_items"), _registry_rows("affix_families"), {}, "Unknown Equipment")
 
 

@@ -39,6 +39,10 @@ func _ready() -> void:
 		CUE_DODGE: _dodge_stream(),
 		CUE_BLOCKED: _blocked_stream(),
 		CUE_DEATH: _death_stream(),
+		"equipment_collected": _texture_stream(0.19, 1560, 0.07, 2),
+		"dash_started": _texture_stream(0.16, 160, 0.68, 1),
+		"volley_cast": _texture_stream(0.26, 510, 0.50, 4),
+		"frost_cast": _texture_stream(0.28, 2210, 0.32, 5),
 	}
 	for _index in PLAYER_COUNT:
 		var player := AudioStreamPlayer.new()
@@ -120,7 +124,10 @@ func _available_player() -> AudioStreamPlayer:
 
 
 func _cue_for_event(event: Dictionary) -> String:
-	match String(event.get("type", "")):
+	var kind := String(event.get("type", ""))
+	match kind:
+		"equipment_collected", "dash_started", "volley_cast", "frost_cast":
+			return kind
 		"projectile_spawned":
 			return CUE_PROJECTILE
 		"damage_applied":
@@ -134,6 +141,27 @@ func _cue_for_event(event: Dictionary) -> String:
 		"death_applied":
 			return CUE_DEATH
 	return ""
+
+
+# Short inharmonic transients. Multiple staggered attacks distinguish a
+# volley from one shot, and high partials separate ice from a dash.
+func _texture_stream(length: float, pitch: float, noise_mix: float, strikes: int) -> AudioStreamWAV:
+	var samples := PackedByteArray()
+	var noise := 0.0
+	var count := int(length*SAMPLE_RATE)
+	for i in count:
+		var time := float(i)/SAMPLE_RATE
+		noise = lerpf(noise, sin(float(i*i)*7.371), 0.24 if pitch < 200 else 0.85)
+		var sample := 0.0
+		for j in strikes:
+			var age := time-j*0.032
+			if age < 0:
+				continue
+			var phase := TAU*age*pitch*(1+j*0.217-0.45*age)
+			var ring := sin(phase)*0.68 + sin(phase*1.731)*0.32
+			sample += lerpf(ring,noise,noise_mix)*exp(-age*23)*minf(1,age*900)
+		samples.append_array(_sample_bytes(clampf(sample*0.37,-0.85,0.85)*minf(1,(count-i)/100.0)))
+	return _stream(samples)
 
 
 func _projectile_stream() -> AudioStreamWAV:

@@ -44,7 +44,7 @@ static func settle_room_equipment_drops(profile: Dictionary, active_session: Dic
 		if String(active_session.get("contract_id", "")) == PITY_SIDE_CONTRACT_ID and attempt_number % PITY_TRIGGER_PERIOD == 0:
 			var resolved_value: Variant = active_session.get("resolved_build", {})
 			var resolved_build: Dictionary = resolved_value if resolved_value is Dictionary else {}
-			pity_family = _pity_family_for_resolved_build(resolved_build)
+			pity_family = guaranteed_affix(resolved_build)
 	var outcome := String(result.get("outcome", "")).to_lower()
 	if not profile.is_empty() and outcome in ["victory", "final_victory"] and _equipment_drops_unlocked_for_session(profile, active_session):
 		added.append_array(_generate_new_room_equipment(profile, active_session, result, attempt_number, pity_family, rewards, ledger_room_indices))
@@ -182,7 +182,9 @@ static func _has_recognized_equipment_tag(tags: Array) -> bool:
 	return false
 
 
-static func _pity_family_for_resolved_build(resolved_build: Dictionary) -> String:
+## The contract board can show which property the current build will earn
+## on a guaranteed clear. Settlement uses the build that actually departed.
+static func guaranteed_affix(resolved_build: Dictionary) -> String:
 	var classification := String(resolved_build.get("growth_classification", "")).to_lower()
 	var parameters_value: Variant = resolved_build.get("final_parameters", {})
 	var parameters: Dictionary = parameters_value if parameters_value is Dictionary else {}
@@ -194,3 +196,27 @@ static func _pity_family_for_resolved_build(resolved_build: Dictionary) -> Strin
 	if BossDiagnosis.boss_parameter(parameters, "T", INF) < BossDiagnosis.BOSS_DIAGNOSIS_LIFETIME_MIN:
 		return PITY_TARGET_LIFETIME
 	return PITY_TARGET_POWER
+
+## The transaction receipt counts only the items added by complete_session.
+## Project a single inventory list for Results, town and the Loadout shortcut.
+static func player_result(result: Dictionary) -> Dictionary:
+	var display := result.duplicate(true)
+	var carried: Variant = display.get("road_pickups",[])
+	if not carried is Array or carried.is_empty() or not display.get("rewards") is Dictionary:
+		return display
+	var rewards: Dictionary = display.rewards
+	var drops: Variant = rewards.get("equipment_drops",[])
+	if not drops is Array:
+		return display
+	var collected: Array = []
+	var seen := {}
+	for item in carried + drops:
+		if not item is Dictionary:
+			continue
+		var id := str(item.get("instance_id",""))
+		if not id.is_empty() and not seen.has(id):
+			seen[id] = true
+			collected.append(item)
+	rewards.equipment_drops = collected
+	rewards.equipment_drop_count = collected.size()
+	return display

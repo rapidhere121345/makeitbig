@@ -75,6 +75,8 @@ var viewport: SubViewport = null
 var stage_container: SubViewportContainer = null
 
 var _ink_background: ColorRect = null
+const WinterMatte := preload("art/winter_matte.gd")
+var _matte: WinterMatte
 var _applied_layout: Dictionary = {}
 var _render_quality := "native"
 var _menu_scale := 1.0
@@ -87,6 +89,8 @@ var _presentation_policy := POLICY_FIXED_PIXEL
 		ink_color = value
 		if _ink_background != null:
 			_ink_background.color = value
+		if _matte != null:
+			_matte.visible = value == ShellTheme.INK
 
 
 ## Physical stage size for a UI scale: the logical canvas times that scale. Because the
@@ -223,6 +227,19 @@ func _ready() -> void:
 	refresh_from_window()
 
 
+## Only the current target needs a cursor. Buttons in the mounted world
+## and the outer pause layer share this rule, including after enabling a
+## previously locked action while the pointer is still over it.
+func _process(_delta: float) -> void:
+	var hovered := get_viewport().gui_get_hovered_control()
+	if hovered==stage_container:
+		hovered = viewport.gui_get_hovered_control()
+	if hovered is BaseButton and hovered.mouse_default_cursor_shape in [CURSOR_ARROW,CURSOR_POINTING_HAND]:
+		var shape := CURSOR_ARROW if hovered.disabled else CURSOR_POINTING_HAND
+		if hovered.mouse_default_cursor_shape!=shape:
+			hovered.mouse_default_cursor_shape = shape
+
+
 func _notification(what: int) -> void:
 	if what != NOTIFICATION_RESIZED or not is_inside_tree():
 		return
@@ -301,6 +318,7 @@ func apply_window_size(window_size: Vector2i) -> Dictionary:
 	if viewport.size_2d_override != logical_size:
 		viewport.size_2d_override = logical_size
 	_ink_background.visible = bool(layout.letterboxed)
+	_matte.frame(Rect2(origin, stage_size))
 	# Resizing a paused/cached game surface needs one fresh frame at the new size.
 	if viewport.render_target_update_mode == SubViewport.UPDATE_DISABLED:
 		viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
@@ -335,6 +353,10 @@ func _build_children() -> void:
 	_ink_background.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_ink_background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(_ink_background)
+	_matte = WinterMatte.new()
+	_ink_background.add_child(_matte)
+	_matte.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_matte.visible = ink_color == ShellTheme.INK
 
 	stage_container = SubViewportContainer.new()
 	stage_container.name = STAGE_CONTAINER_NAME

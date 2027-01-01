@@ -41,6 +41,7 @@ func _run() -> void:
 		await _test_resolution(resolution)
 	await _test_long_drop_list()
 	await _test_mixed_rewards()
+	await _test_expedition_receipt()
 	await _test_outcome_actions()
 	await _test_defeat_first_kill()
 	await _test_detail_reveal()
@@ -54,6 +55,49 @@ func _run() -> void:
 	for failure: String in failures:
 		printerr("- %s" % failure)
 	quit(1)
+
+
+## Every pickup must be discoverable, even when two titles are identical.
+## Tiers and deeper affixes distinguish the rows. Instance IDs drive actions.
+func _test_expedition_receipt() -> void:
+	var host := _host(Vector2(1280,720))
+	var payload := _victory_payload(6)
+	payload.expedition = true
+	payload.proxy_component_drops = [{"id":"distance_keeping_gait","name":"Range-Keeping Legs","slot":"movement"}]
+	payload.rewards.repeatable_attempt_number = 4
+	var items: Array = payload.rewards.equipment_drops
+	for i in items.size():
+		items[i].affixes = [{"family_id":"piercing_continuation","tier":2},{"family_id":"turn_response","tier":4}]
+	items[5].affixes[0].tier = 4
+	items[5].affixes.append({"family_id":"projectile_lifetime","tier":1})
+	var original := payload.duplicate(true)
+	var screen = _settle(host,payload)
+	var seen := []
+	screen.loadout_review_requested.connect(func(id,slot): seen.append([id,slot]))
+	await _frames(4)
+	for i in [5,4,0]:
+		screen.find_child("RewardDetailButton",true,false).pressed.emit()
+		await _frames(4)
+		var rows := screen.find_children("EarnedItem*","Button",true,false) as Array
+		_expect(rows.size()==6, "full expedition receipt lost a pickup")
+		if rows.size()!=6:
+			break
+		var scroll := screen.find_child("ResultLootScroll",true,false) as ScrollContainer
+		_expect(scroll.get_global_rect().encloses(rows.back().get_global_rect()),"sixth row needs scrolling")
+		var detail := screen.find_child("RewardDetailText",true,false) as Label
+		_expect(detail.text.contains("6 items") and detail.text.contains("Run 4") and detail.text.contains("Backstep Boots")
+			and not detail.text.contains("Contract Wins"), "reward details should identify the core and run, not a one-win delta")
+		_expect(rows[4].accessibility_name=="Echoing Guide Gloves of Agility" and rows[5].accessibility_name==rows[4].accessibility_name
+			and rows[5].tooltip_text.contains("Chain Duration") and not rows[4].tooltip_text.contains("Chain Duration"),
+			"same-name rows lost the distinguishing stat")
+		rows[i].pressed.emit()
+		await _frames(3)
+		var review := screen.find_child("ReviewDrop_*",true,false) as Button
+		_expect(review.is_visible_in_tree() and not review.disabled,"open the receipt selection")
+		review.pressed.emit()
+		_expect(not seen.is_empty() and seen.back()==[items[i].instance_id,items[i].slot],"wrong review action for row "+str(i))
+	_expect(payload==original, "browsing the receipt mutated a reward")
+	_close(host,screen)
 
 
 func _test_mixed_rewards() -> void:
@@ -74,8 +118,8 @@ func _test_mixed_rewards() -> void:
 	var title: Label = screen.find_child("ProxyComponentName",true,false)
 	_expect(title.tooltip_text.contains("2 candidates") and title.tooltip_text.contains("current proxy build unchanged"), "compact component lost protocol/state")
 	var compact_summary: Label = screen.find_child("RewardSummary",true,false) as Label
-	_expect(compact_summary != null and compact_summary.text.contains("New Equipment: 1 Items")
-		and compact_summary.text.contains("Proxy Components: 1")
+	_expect(compact_summary != null and compact_summary.text.contains("Gear received  1")
+		and compact_summary.text.contains("Proxy parts  1")
 		and compact_summary.get_line_count() <= 2,
 		"mixed rewards did not collapse into a count-first summary")
 	var protocol: Label = screen.find_child("ProxyComponentProtocol",true,false) as Label
@@ -166,7 +210,7 @@ func _test_outcome_actions() -> void:
 	await _frames(2)
 	_expect(ending.visible, "actions: the final victory did not expose the ending action")
 	var base_button: Button = screen.find_child("ReturnToBaseButton", true, false)
-	_expect(base_button.visible and base_button.text == "Return to Hub", "actions: the return-to-base action is missing")
+	_expect(base_button.visible and base_button.text == "Return to Hearthside", "actions: the return-to-base action is missing")
 	screen.present({"outcome": "defeat", "rewards": {}})
 	await _frames(2)
 	_expect(not ending.visible, "actions: a defeat exposed the ending action")
@@ -204,7 +248,7 @@ func _test_defeat_first_kill() -> void:
 	var outcome_value: Label = screen.find_child("MetricValue_outcome", true, false)
 	_expect(outcome_value != null and outcome_value.text == "Failure", "defeat: the outcome metric did not report Failure: %s" % (outcome_value.text if outcome_value != null else "<missing>"))
 	var run_facts: Label = screen.find_child("RunFacts", true, false)
-	_expect(run_facts != null and run_facts.text.contains("threshold_colossus") and run_facts.text.contains("End Reason: Fan-Shot Hunter") and not run_facts.text.contains("enemy/391/fan_ranged"), "defeat: the readable loss and the contract are not on the facts line: %s" % (run_facts.text if run_facts != null else "<missing>"))
+	_expect(run_facts != null and run_facts.text.contains("threshold_colossus") and run_facts.text.contains("End Reason: Ember Mage") and not run_facts.text.contains("enemy/391/fan_ranged"), "defeat: the readable loss and the contract are not on the facts line: %s" % (run_facts.text if run_facts != null else "<missing>"))
 	_expect(screen.get_reward_text().contains("Timed Bonus: Not Obtained"), "defeat: a lost timed bonus was not reported: %s" % screen.get_reward_text())
 	_expect(screen.get_reward_text().contains("Equipment Gained: 1 Items"), "defeat: the equipment count disappeared: %s" % screen.get_reward_text())
 	_expect(screen.get_diagnosis_text().contains("Main Failure Cause"), "defeat: the diagnosis left the report column")
@@ -242,7 +286,7 @@ func _test_detail_reveal() -> void:
 	var detail_text: String = screen.get_detail_text()
 	_expect(detail_text.contains(LONG_INSTANCE_ID), "detail: the full instance id is not listed")
 	_expect(detail_text.contains("future_authority_field") and detail_text.contains("future_reward_field"), "detail: metadata outside the known table was dropped: %s" % detail_text)
-	_expect(detail_text.contains("Room 2") and detail_text.contains("Fan-Shot Hunter") and not detail_text.contains("enemy/391/fan_ranged"), "detail: the per-room result or its readable failure source is missing")
+	_expect(detail_text.contains("Room 2") and detail_text.contains("Ember Mage") and not detail_text.contains("enemy/391/fan_ranged"), "detail: the per-room result or its readable failure source is missing")
 	_expect(screen.get_run_facts_text().contains("2 / 3"), "detail: the room progress line is not on the visible facts: %s" % screen.get_run_facts_text())
 	var bounds := Rect2(host.global_position, host.size)
 	var scroll: ScrollContainer = screen.find_child("ResultScroll", true, false)

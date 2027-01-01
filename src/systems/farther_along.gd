@@ -1,8 +1,8 @@
 extends RefCounted
 
 const PATROLS := {
-	"side_targeted_equipment": "Targeted Equipment",
-	"side_affix_and_law_tallies": "Affixes & Law Tallies",
+	"side_targeted_equipment": "Gear Hunt",
+	"side_affix_and_law_tallies": "Arrow Gear and Tokens",
 	"stonechannel_ironfall": "Ironfall",
 	"stonechannel_prism": "Prism Ford",
 }
@@ -11,11 +11,53 @@ static func can_patrol(profile: Dictionary, id: String) -> bool:
 	var progress: Dictionary = profile.progression
 	return PATROLS.has(id) and progress.proxy_unlocked and int(progress.repeatable_completion_counts.get(id,0)) > 0
 
-static func is_find(item: Dictionary) -> bool:
+const TARGETS := {
+	"growth":"Stop for more arrows per hit (R)",
+	"hits":"Stop for 10% more expected hits per shot",
+	"piercing_continuation": "Stop at Tier III+ Chain Chance",
+	"projectile_lifetime": "Stop at Tier III+ Chain Duration",
+	"projectile_speed": "Stop at Tier III+ Arrow Speed",
+	"seeking_distance": "Stop at Tier III+ Range",
+	"turn_response": "Stop at Tier III+ Turn Time",
+	"carrier_power": "Stop at Tier III+ Damage",
+	"critical_chance": "Stop at Tier III+ Crit Chance",
+	"maximum_health": "Stop at Tier III+ Max Health",
+	"three": "Stop at 3 or more affixes"
+}
+
+static func can_seek(profile: Dictionary, target: String) -> bool:
+	return target in TARGETS and not (target=="maximum_health" and profile.get("immortality",{}).get("unlocked",false))
+
+
+static func is_find(item: Dictionary, target := "piercing_continuation") -> bool:
+	if target in ["growth","hits"] or not TARGETS.has(target):
+		return false
+	if target == "three":
+		return item.affixes.size() >= 3
 	for affix in item.affixes:
-		if affix.family_id == "piercing_continuation" and int(affix.tier) >= 3:
+		if affix.family_id == target and int(affix.tier) >= 3:
 			return true
 	return false
+
+## Compare the resolved builds independently of the display precision.
+## No extra rolls, equipment swaps or recorded trials are needed.
+static func shot_value(build: Dictionary) -> BigValue:
+	var raw: Dictionary = build.get("total_events",{})
+	if not raw.has("layer") or not raw.has("magnitude"):
+		return null
+	return BigValue.from_components(int(raw.layer),float(raw.magnitude))
+
+
+static func raises_hits(before: Dictionary, after: Dictionary) -> bool:
+	var current := shot_value(before)
+	var next := shot_value(after)
+	if current == null or next == null or current.is_zero() or next.compare(current) <= 0:
+		return false
+	# Form the threshold as a sum so exact decimal boundaries such as
+	# 100 -> 110 are inclusive for ordinary counts.
+	var threshold := current.add(current.multiply(BigValue.from_float(.1)))
+	return next.compare(threshold) >= 0
+
 
 const SITES := {
 	"iron": ["Ironfall Galleries", "Iron Warden", "quarry_pass", "Dodge the hammer or withstand the knockback."],

@@ -7,8 +7,23 @@ signal skill_two_requested
 signal skill_three_requested
 signal technique_requested(key: String)
 signal dodge_requested
+signal report_changed(visible: bool)
 signal return_requested
 
+const SpireStatus := preload("res://src/presentation/arena_hud/spire_status.gd")
+const RoadSeal := preload("res://src/presentation/arena_hud/road_seal.gd")
+const Shell := preload("res://src/presentation/shell_theme.gd")
+const OptionalClock := preload("res://src/presentation/arena_hud/optional_clock.gd")
+const LiveReport := preload("res://src/presentation/arena_hud/live_report.gd")
+const FoeHeading := preload("res://src/presentation/arena_hud/foe_heading.gd")
+var _sight: FoeHeading
+const ProofMarks := preload("res://src/presentation/proof_marks.gd")
+var _proof_marks: ProofMarks
+const GroundTerms := preload("res://src/presentation/arena_hud/ground_terms.gd")
+const Offer := preload("res://src/presentation/arena_hud/shrine_offer.gd")
+const BestShot := preload("res://src/presentation/arena_hud/best_shot.gd")
+const Boon := preload("res://src/presentation/arena_hud/road_boon.gd")
+const Meter := preload("res://src/presentation/arena_hud/engraved_meter.gd")
 const Glyph := preload("res://src/presentation/hud_glyph.gd")
 const StyleScript = preload("res://src/presentation/arena_hud/hud_style.gd")
 const TextScript = preload("res://src/presentation/arena_hud/hud_text.gd")
@@ -41,11 +56,17 @@ var _hero_health_label: Label
 var _hero_health_bar: ProgressBar
 var _hero_status_label: Label
 var _resource_label: Label
+var _boon: Boon
+var _best_shot: BestShot
+var _offer: Offer
+var _terms: GroundTerms
 var _boss_name_label: Label
 var _boss_hp_label: Label
 var _boss_state_label: Label
 var _boss_value_label: Label
 var _boss_health_bar: ProgressBar
+var _hero_meter: Meter
+var _target_meter: Meter
 var _showing_clock := false
 var _boss_ratio_label: Label
 var _boss_damage_label: Label
@@ -61,6 +82,7 @@ var _input_feedback_label: Label
 var _input_feedback_card: PanelContainer
 var _summary_panel: PanelContainer
 var _summary_toggle_button: Button
+var _live: LiveReport
 var _summary_body: Control
 var _summary_stack: VBoxContainer
 var _summary_stack_note: Label
@@ -70,6 +92,7 @@ var _summary_block_label: Label
 var _summary_encounter_label: Label
 var _return_button: Button
 var _action_bar: PanelContainer
+var _summit := false
 var _hero_frame: PanelContainer
 var _boss_frame: PanelContainer
 var _utility_frame: PanelContainer
@@ -92,12 +115,19 @@ class JourneyLine extends Control:
 		draw_rect(Rect2(-1, -2, width + 2, 5), Color("091428da"))
 		draw_rect(Rect2(0, -1, width, 2), Color("889399aa"))
 		draw_rect(Rect2(0, -1, at, 2), Color("fbd790"))
+		for i in range(1,6):
+			var p := roundf(width * i / 6.0)
+			draw_rect(Rect2(p-2,-3,4,7), Color("091428"))
+			draw_rect(Rect2(p-1,-2,2,5), Color("ffcd6a") if p <= at else Color("b0c1c9"))
 		for x in [0.0, width, at]:
 			var jewel := PackedVector2Array([Vector2(x-5,0), Vector2(x,-5), Vector2(x+5,0), Vector2(x,5)])
 			draw_colored_polygon(jewel, Color("ffe1a0") if x <= at else Color("8195b0"))
 			draw_polyline(jewel + PackedVector2Array([jewel[0]]), Color("0c1926"), 1.5, true)
 
 
+var _seal: RoadSeal
+var _cast: SpireStatus
+var _clock: OptionalClock
 var _journey: JourneyLine
 var compact: bool
 var practice: bool
@@ -109,7 +139,16 @@ func _init(side_view := false, drill := false) -> void:
 	_cells.load_registry()
 	_interface.build()
 	if compact:
+		_offer = Offer.new()
+		_offer.mount(_input_feedback_label)
+		_terms = GroundTerms.new()
+		_terms.mount(_input_feedback_label)
+		_summary_body.hide()
+		_live = LiveReport.new()
+		_live.mount(_summary_panel)
 		Glyph.shade(self, 128)
+		_clock = OptionalClock.new()
+		add_child(_clock)
 		_journey = JourneyLine.new()
 		_journey.name = "JourneyProgress"
 		_journey.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -117,17 +156,43 @@ func _init(side_view := false, drill := false) -> void:
 		_journey.size = Vector2(268, 10)
 		_journey.hide()
 		add_child(_journey)
+		_best_shot = BestShot.new()
+		add_child(_best_shot)
+		_seal = RoadSeal.new()
+		add_child(_seal)
+		_cast = SpireStatus.new()
+		add_child(_cast)
 		for frame in [_hero_frame, _boss_frame, _utility_frame]:
 			frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_elite_mechanic_frame.add_theme_stylebox_override("panel", StyleScript.transparent_panel_style())
 		_hero_level = _style.named_label("RangerLevel")
 		_hero_level.add_theme_color_override("font_color", Color("f3cd90"))
 		_hero_level.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		StyleScript.place(_hero_health_label.get_parent(), _hero_level, Rect2(210, 3, 84, 26))
-		_hero_health_label.position = Vector2(80, 3)
+		StyleScript.place(_hero_health_label.get_parent(), _hero_level, Rect2(228, 1, 84, 26))
+		_hero_health_label.position = Vector2(88, 1)
+		_hero_health_label.size.x = 100
+		_hero_status_label.position = Vector2(182,1)
+		_hero_status_label.size.x = 84
+		_hero_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_resource_label.position = Vector2(88,53)
+		_resource_label.size.x = 253
+		_boon = Boon.new()
+		_boon.mount(_resource_label)
 		_hero_health_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-		_hero_health_bar.position = Vector2(80, 34)
-		_hero_health_bar.size = Vector2(214, 11)
+		_hero_health_bar.position = Vector2(88,34)
+		_hero_health_bar.size = Vector2(224,12)
+		_hero_meter = Meter.new()
+		_hero_meter.mount(_hero_health_bar,true)
+		_boss_health_bar.size.y = 12
+		_boss_health_bar.position.y = 33
+		_target_meter = Meter.new()
+		_target_meter.mount(_boss_health_bar,false)
+		_sight = FoeHeading.new()
+		_encounter_heading.add_child(_sight)
+		_proof_marks = ProofMarks.new()
+		_proof_marks.name = "ProofProgress"
+		_proof_marks.hide()
+		StyleScript.place(_boss_state_label.get_parent(),_proof_marks,Rect2(15,50,118,28))
 		_resource_label.add_theme_color_override("font_color", Color("87f9e1"))
 		_resource_label.add_theme_constant_override("outline_size", 4)
 		_mode_label.position = Vector2(16, 12)
@@ -149,9 +214,14 @@ func _set_controls(next_step: String) -> void:
 	button.visible = not (ended and practice)
 	button.symbol = "" if ended else ("settings" if practice else "pause")
 	button.text = next_step
-	button.describe(next_step if ended else ("Settings F1" if practice else "Pause Esc"))
+	if ended:
+		Shell.apply_primary_button(button)
+		button.describe(next_step,"Enter · Leave remaining gear" if not practice else next_step)
+	else:
+		Glyph.clear_chrome(button)
+		button.describe("Settings F1" if practice else "Pause Esc")
 	button.add_theme_color_override("font_hover_color", Color("ffdb87"))
-	button.size = Vector2(144 if ended else 48, 48)
+	button.size = Vector2(154 if ended else 48, 48)
 	button.position = Vector2(4 if ended else 174, 2)
 	_summary_toggle_button.position = Vector2(174 if ended else 116, 2)
 	_mode_label.visible = not ended and not practice
@@ -177,7 +247,14 @@ func present(snapshot: Dictionary) -> void:
 	if compact:
 		if next_step != _return_button.text:
 			_set_controls(next_step)
+		if battle_over:
+			_return_button.visible = victory and not practice and bool(snapshot.get("finish_offered",not is_auto))
+		else:
+			_return_button.visible = true
+		_seal.present(victory,int(snapshot.get("end_age",0)) if battle_over and not practice else -1,
+			snapshot.get("proof_marks",-1))
 		_action_bar.visible = not is_auto and not battle_over
+		_best_shot.present(snapshot.get("best_shot",{}) if is_auto and not battle_over and not snapshot.has("spire_clock") else {})
 		_journey.visible = snapshot.has("journey_progress") and not has_boss and not practice
 		if _journey.visible:
 			_journey.fraction = float(snapshot.journey_progress)
@@ -189,6 +266,27 @@ func present(snapshot: Dictionary) -> void:
 	var hero_ratio := _present_hero(snapshot)
 	_present_room_heading(snapshot, has_boss, objective_label, battle_over)
 	_present_target_card(snapshot, has_boss, objective_label)
+	if compact:
+		_clock.present(snapshot)
+		var inspect := not has_boss and not battle_over and not is_auto and not _summary_panel.visible
+		_sight.present(snapshot.get("inspected",{}) if inspect else {},_encounter_heading,_boss_state_label)
+		var final_hit := victory and snapshot.has("summit_time")
+		if final_hit and not _summit and _summary_panel.visible:
+			set_summary_visible(false)
+		_summit = final_hit
+		var fading := 1.0-smoothstep(5,18,int(snapshot.get("end_age",0))) if _summit else 1.
+		_hero_frame.modulate.a = fading
+		_utility_frame.modulate.a = 1. if _summary_panel.visible else fading
+		_utility_frame.visible = _utility_frame.modulate.a>0.
+		var spent := victory and has_boss and (snapshot.has("spire_clock") or float(snapshot.get("phase_threshold",0))>0.0)
+		_boss_frame.modulate.a = 1.0-smoothstep(5,18,int(snapshot.get("end_age",0))) if spent else 1.0
+		_cast.present(snapshot)
+		if _summary_panel.visible and battle_over:
+			_cast.hide()
+		_hero_meter.present(_hero_health_bar,snapshot.has("weave"),0.0,bool(snapshot.get("immortal",false)))
+		_target_meter.finish_trial(int(snapshot.get("proof_marks",-1)) if victory else -1)
+		_target_meter.present(_boss_health_bar,_showing_clock,float(snapshot.get("phase_threshold",0.0)),
+			false,snapshot.has("proof_clock"),bool(snapshot.get("awakened",false)))
 	_present_encounter_rules(snapshot, battle_over)
 	_present_mode(snapshot, mode, is_auto, battle_over)
 	_present_notices(snapshot)
@@ -208,8 +306,12 @@ func _present_hero(snapshot: Dictionary) -> float:
 		_hero_level.visible = snapshot.has("ranger_level") and not practice
 		if _hero_level.visible:
 			_hero_level.text = tr("Lv.%d") % int(snapshot.ranger_level)
-	_hero_health_bar.max_value = player_health_max
-	_hero_health_bar.value = player_health
+	if compact and snapshot.has("weave"):
+		_hero_health_bar.max_value = snapshot.weave.cost
+		_hero_health_bar.value = snapshot.weave.cost if snapshot.sealed else snapshot.weave.charge
+	else:
+		_hero_health_bar.max_value = player_health_max
+		_hero_health_bar.value = player_health
 	if snapshot.get("immortal", false):
 		_hero_health_label.text = tr("Immortal")
 	var key_status := String(snapshot.get("key_status", "Stable"))
@@ -218,7 +320,7 @@ func _present_hero(snapshot: Dictionary) -> float:
 	_hero_status_label.visible = not compact or hero_ratio <= 0.30 or key_status != "Stable"
 	# No resource is fabricated: this line only appears when an authority sends it.
 	# It remains with the hero status even when the optional details are folded.
-	_resource_state_text = String(snapshot.get("resource_state", ""))
+	_resource_state_text = _boon.present(snapshot) if compact else String(snapshot.get("resource_state", ""))
 	_resource_label.text = _resource_state_text
 	_hero_status_label.tooltip_text = ("⚠ Critical · Key Status  %s" % key_status) if hero_ratio <= 0.30 else ("Key Status  %s" % key_status)
 	_apply_resource_visibility()
@@ -295,13 +397,16 @@ func _present_target_card(snapshot: Dictionary, has_boss: bool, objective_label:
 	_boss_name_label.text = snapshot.get("guardian", "Threshold Colossus") if has_boss else "Current Target"
 	_boss_value_label.text = "%s / %s" % [String(snapshot.get("boss_remaining", "—")), String(snapshot.get("boss_maximum", "—"))] if has_boss else "Target %s · Alive %d" % [objective_label, int(snapshot.get("living_targets", 0))]
 	var ratio_known := bool(snapshot.get("boss_ratio_known", false))
-	_boss_health_bar.value = clampf(float(snapshot.get("boss_ratio", 0.0)), 0.0, 1.0) * 100.0 if ratio_known else 0.0
+	var ratio := clampf(float(snapshot.get("boss_ratio", 0.0)), 0.0, 1.0) if ratio_known else 0.0
+	_boss_health_bar.value = maxf(_boss_health_bar.step,ratio*100.0) if ratio>0.0 else 0.0
 	_boss_health_bar.visible = has_boss or (has_live_attack_target and not compact)
 	if not has_boss and has_live_attack_target:
 		_boss_health_bar.value = clampf(attack_target_health / attack_target_maximum_health, 0.0, 1.0) * 100.0
 	# The default strip shows the true ratio when the shared layer makes it comparable
 	# and says so explicitly when it is not; the two totals behind it stay one Tab away.
 	_boss_hp_label.text = "%.1f%%" % _boss_health_bar.value if ratio_known else "—"
+	if ratio>0.0 and ratio<0.001:
+		_boss_hp_label.text = "<0.1%"
 	_boss_hp_label.visible = has_boss
 	_boss_ratio_label.text = ("Actual Same-Layer Ratio  %.1f%%" % _boss_health_bar.value if ratio_known else "Different Structural Layers · Ratios Not Comparable") if has_boss else "Watch for enemy attack telegraphs"
 	# Ordinary rooms already expose their objective and living count in
@@ -330,27 +435,49 @@ func _present_target_card(snapshot: Dictionary, has_boss: bool, objective_label:
 	else:
 		_boss_state_label.text = "Targets Remaining  %d" % int(snapshot.get("living_targets", 0))
 		_boss_state_label.add_theme_color_override("font_color", COLOR_NEUTRAL)
-	if _showing_clock != snapshot.has("spire_clock"):
-		_showing_clock = snapshot.has("spire_clock")
-		StyleScript.style_progress(_boss_health_bar, Color("a69bec") if _showing_clock else COLOR_WARNING)
+	var clock := snapshot.has("spire_clock") or snapshot.has("proof_clock")
+	if _showing_clock != clock:
+		_showing_clock = clock
+		if not compact:
+			StyleScript.style_progress(_boss_health_bar, Color("a69bec") if _showing_clock else COLOR_WARNING)
 	if snapshot.has("spire_clock"):
 		_boss_hp_label.text = snapshot.spire_clock
 		_boss_value_label.text = snapshot.boss_cue
 		_boss_ratio_label.text = tr("Time left") + "  " + snapshot.spire_clock
 		_boss_damage_label.text = tr("Best hit  %s") % snapshot.damage
+	if snapshot.has("proof_clock"):
+		_boss_hp_label.text = snapshot.proof_clock
+		_boss_value_label.text = snapshot.boss_cue
+		_boss_ratio_label.text = tr("Time left")+"  "+snapshot.proof_clock
+		_boss_damage_label.text = "Guardian defeated"
 	_boss_state_label.tooltip_text = ("Current Target  " if not has_boss and has_live_attack_target else "") + _boss_state_label.text
 	if compact:
 		_boss_name_label.visible = has_boss
 		_boss_ratio_label.visible = has_boss or has_live_attack_target
-		_boss_state_label.position.y = 45 if has_boss or _journey.visible else 28
-		_boss_state_label.visible = not bool(snapshot.get("battle_over", false))
+		var complete := snapshot.has("proof_marks") and bool(snapshot.get("battle_victory",false))
+		_proof_marks.visible = snapshot.has("proof_marks")
+		if _proof_marks.visible:
+			_proof_marks.present(snapshot.proof_marks,snapshot.proof_interval,snapshot.proof_missed,
+				snapshot.get("proof_tick",-1))
+			if complete:
+				_boss_hp_label.text = "%d / 4"%ProofMarks.count_marks(snapshot.proof_marks)
+				_boss_state_label.text = "Trial marks"
+				_boss_state_label.add_theme_color_override("font_color",ProofMarks.LIT)
+		_boss_state_label.position.x = 140 if _proof_marks.visible else 12
+		_boss_state_label.size.x = 328 if _proof_marks.visible else 456
+		_boss_state_label.position.y = 51 if has_boss or _journey.visible else 28
+		_boss_state_label.visible = complete or (not bool(snapshot.get("battle_over", false)) and not snapshot.has("weave"))
 	if compact and not has_boss:
 		_boss_value_label.text = tr(objective_label) + "  ·  " + tr("Targets Remaining  %d") % int(snapshot.get("living_targets", 0))
 		if has_live_attack_target:
 			_boss_ratio_label.text = _boss_state_label.text
 		var warning := has_live_attack_target and not attack_target_in_range and String(snapshot.get("selected_mode", "Manual")).to_upper() != "AUTO"
-		_boss_state_label.visible = _boss_state_label.visible and not practice and (warning or objective_label in ["Hunt Elite", "Timed Break"])
+		_boss_state_label.visible = _boss_state_label.visible and not practice and (warning or objective_label=="Defeat Elite")
 		_boss_state_label.text = "Out of Range" if warning else objective_label
+		if warning and snapshot.get("danger",false):
+			_boss_state_label.text = tr("Incoming strike")
+		elif warning and snapshot.get("target_direction", 0) != 0:
+			_boss_state_label.text = tr("A  ←  Close the gap" if snapshot.target_direction < 0 else "Close the gap  →  D")
 		_boss_state_label.add_theme_color_override("font_color", Color("ffda93") if warning else COLOR_BONE)
 
 
@@ -372,9 +499,24 @@ func _present_encounter_rules(snapshot: Dictionary, battle_over: bool) -> void:
 	# Mechanic windows come from authority, including their clearing on elite defeat.
 	# Keep them on screen even during the entry cue, without replacing room or life.
 	_elite_mechanic_label.text = "" if battle_over else TextScript.elite_mechanic_text(elites)
-	_elite_mechanic_frame.visible = not _elite_mechanic_label.text.is_empty()
+	if compact and not battle_over:
+		_elite_mechanic_label.text = _elite_cue(elites)
+		_elite_mechanic_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_elite_mechanic_frame.visible = not _elite_mechanic_label.text.is_empty() and not (compact and _summary_panel.visible)
 	_elite_mechanic_frame.offset_bottom = 96.0 + (72.0 if "\n" in _elite_mechanic_label.text else 42.0)
-	_elite_mechanic_label.add_theme_color_override("font_color", COLOR_AMBER if "periodic_barrier:active" in elites else COLOR_BONE)
+	var warning := Color("ffdb8d") if compact else COLOR_AMBER
+	_elite_mechanic_label.add_theme_color_override("font_color", warning if "periodic_barrier:active" in elites else COLOR_BONE)
+
+
+func _elite_cue(elites: String) -> String:
+	for state: String in ["periodic_barrier:active","summon_reinforcements:ready","periodic_barrier:open"]:
+		if state in elites:
+			return tr({
+				"periodic_barrier:active":"Barrier up  ·  Shots are blocked",
+				"periodic_barrier:open":"Barrier down  ·  Strike now",
+				"summon_reinforcements:ready":"Calls for help at half health",
+			}[state])
+	return ""
 
 
 ## The mode chip, its detail row and the proxy line.
@@ -422,6 +564,13 @@ func _present_notices(snapshot: Dictionary) -> void:
 	_input_feedback_label.text = visible_input_feedback
 	_input_feedback_label.tooltip_text = visible_input_feedback
 	_input_feedback_label.visible = not visible_input_feedback.is_empty()
+	if compact:
+		var offer: Dictionary = snapshot.get("shrine_offer",{}) if input_feedback.is_empty() else {}
+		var terms: Dictionary = snapshot.get("ground_terms",{}) if input_feedback.is_empty() and offer.is_empty() else {}
+		var gifts := _offer.present(offer,loot_prompt_text if not offer.is_empty() else "")
+		var inspecting := _terms.present(terms)
+		if gifts or inspecting:
+			_input_feedback_label.hide()
 	var near := input_feedback.is_empty() and loot_prompt_state == "near"
 	var color := COLOR_PROXY if near else COLOR_AMBER
 	if compact:
@@ -435,7 +584,14 @@ func update_state(snapshot: Dictionary) -> void:
 
 func set_summary_visible(value: bool) -> void:
 	_summary_panel.visible = value
+	report_changed.emit(value)
 	if compact:
+		if _live!=null:
+			if value:
+				_live.present(_live.snapshot())
+			else:
+				_live.page = 0
+			_elite_mechanic_frame.visible = not value and not _elite_mechanic_label.text.is_empty()
 		(_summary_toggle_button as Glyph).active = value
 		_summary_toggle_button.queue_redraw()
 		return
@@ -577,7 +733,11 @@ func _rect_array(rect: Rect2) -> Array[int]:
 func _input(event: InputEvent) -> void:
 	if not is_visible_in_tree():
 		return
-	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_TAB:
+	if not event is InputEventKey or not event.pressed or event.echo:
+		return
+	if compact and _summary_panel.visible and _live.handle_key(event.keycode):
+		get_viewport().set_input_as_handled()
+	elif event.keycode == KEY_TAB:
 		toggle_summary()
 		get_viewport().set_input_as_handled()
 
@@ -586,6 +746,9 @@ func _input(event: InputEvent) -> void:
 ## the hero panel border all change together, so it does not rely on colour alone.
 func _apply_hero_health_state(hero_ratio: float) -> void:
 	var critical := hero_ratio <= 0.30
+	if compact:
+		_hero_status_label.add_theme_color_override("font_color",Color("ff8371") if critical else COLOR_PROXY)
+		return
 	StyleScript.style_progress(_hero_health_bar, COLOR_WARNING if critical else Color("6ed7bf"))
 	var style := StyleScript.transparent_panel_style()
 	_hero_status_label.add_theme_color_override("font_color", COLOR_WARNING if critical else Color("a9e5db"))
@@ -597,6 +760,9 @@ func _apply_hero_health_state(hero_ratio: float) -> void:
 
 
 func _update_summary(snapshot: Dictionary) -> void:
+	if compact:
+		_live.present(snapshot)
+		return
 	_summary_parameters_label.text = "Public Stats  p=%.2f  ·  Lifetime %.2fs  ·  Range %.0f" % [float(snapshot.get("p", 0.0)), float(snapshot.get("lifetime", 0.0)), float(snapshot.get("distance", 0.0))]
 	var growth := TextScript.growth_label(String(snapshot.get("growth_type", ""))) if bool(snapshot.get("growth_verified", false)) else "Unverified"
 	_summary_growth_label.text = "Growth Type  %s  ·  Iteration Length g=%d" % [growth, int(snapshot.get("g", 0))]
@@ -620,6 +786,8 @@ func _set_action_edge_occlusion(occluded: bool) -> void:
 
 
 func _critical_health_visible() -> bool:
+	if _cast != null and _cast.visible:
+		return false
 	if _hero_frame == null or not _hero_frame.visible or _hero_health_bar == null or not _hero_health_bar.visible:
 		return false
 	return _hero_health_bar.max_value > 0.0 and _hero_health_bar.value / _hero_health_bar.max_value <= 0.30

@@ -4,12 +4,12 @@ extends RefCounted
 const N := preload("res://src/systems/spire_number.gd")
 const ROADS := ["archive","loom","kiln","vault","gauge","zero"]
 const ROUTES := {
-	"archive":["Twin-Seal Archive","Twin-Seal Archivist","river_crossing",1200,"Build 100 charge. Mark spends it as an exponent."],
-	"loom":["Threefold Loom","Threefold Weaver","ruined_village",1500,"Bind a Mark to Dash to raise ten to its result."],
-	"kiln":["Return Kiln","Keeper of Embers","quarry_pass",1800,"Wear the Crown and return a tower through fresh hits."],
-	"vault":["Echo Vault","Keeper of Echoes","snowbound_road",2100,"Seal a pattern of three hits. Fold the whole pattern."],
-	"gauge":["Sealed Height Gauge","The Last Measure","river_crossing",2400,"Keep the return alive through another fold."],
-	"zero":["Silent Spire","Spire Zero","colossus_approach",5400,"Route the returned result into the next operation order."],
+	"archive":["Twin-Seal Archive","Twin-Seal Archivist","river_crossing",1200,"Build 100 charge. Mark raises ten to that power."],
+	"loom":["Threefold Loom","Threefold Weaver","ruined_village",1500,"Cast Mark, then Dash to stack a second power of ten."],
+	"kiln":["Return Kiln","Keeper of Embers","quarry_pass",1800,"Keep the tower growing. Return each Dash through the Crown."],
+	"vault":["Echo Vault","Keeper of Echoes","snowbound_road",2100,"Seal three hits, then fold the pattern twice."],
+	"gauge":["Sealed Height Gauge","The Last Measure","river_crossing",2400,"Keep your chain intact for a third fold."],
+	"zero":["Silent Spire","Spire Zero","colossus_approach",5400,"Let each answer set the number of ↑ signs in the next cast."],
 }
 const SOCKETS := ["Piercing Arrow","Hunter's Mark","Dash","Crown","Return path","Ward"]
 const PARTS := [
@@ -21,24 +21,24 @@ const PARTS := [
 	["guard","spring","twin"]
 ]
 const NAMES := {
-	"steel":["Iron nock","Power charges every impact."],
-	"feather":["Gale nock","Speed charges each hit. Moving adds six."],
-	"glass":["Glass nock","A critical hit earns triple charge."],
-	"fork":["Branch nock","Returning groups gain charge with each generation."],
-	"ink":["Ember seal","Mark raises ten to your charge. Return feeds the result back."],
-	"script":["Pattern seal","Three impacts and 30 charge make a pattern of three."],
-	"prism":["Prism seal","Critical hits count twice. A pattern costs 42 charge."],
-	"release":["Loose string","Mark deals its damage at once."],
-	"echo":["Echo step","Raise ten to the seal. Turning path can route a pattern as an order."],
-	"fold":["Fold step","Dash repeats a sealed process at the next order."],
-	"open":["Open circuit","Spend the result without returning it."],
-	"crown":["Crown of Return","Return a finished Dash to a fresh sequence."],
-	"height":["Straight path","Add another layer or fold each time."],
-	"order":["Turning path","After three folds, use the result as the next order."],
-	"surge":["Long path","Fold once more before routing the order. Longer reach."],
+	"steel":["Iron nock","Hits build charge based on arrow damage."],
+	"feather":["Gale nock","Faster arrows build more charge. +6 while moving."],
+	"glass":["Glass nock","Triple base charge on crits. Other hits lose up to 3."],
+	"fork":["Branch nock","+3 charge per generation. Larger groups add more."],
+	"ink":["Ember seal","Mark raises ten to the power of your charge."],
+	"script":["Pattern seal","30 charge and 3 beats seal 27. Each group adds 1 beat."],
+	"prism":["Prism seal","42 charge and 3 beats. A critical group adds 2 beats."],
+	"release":["Loose string","Mark hits at once. No Dash or return."],
+	"echo":["Echo step","Stack powers of ten, or use a pattern with Turning path."],
+	"fold":["Fold step","Each fold adds one ↑ between the two threes."],
+	"open":["Open circuit","Each result ends the chain."],
+	"crown":["Crown of Return","Use the last Dash result in your next cast."],
+	"height":["Straight path","Keep adding one ↑ with each return."],
+	"order":["Turning path","Fold 3 times. Then each result sets the next ↑ count."],
+	"surge":["Long path","Fold 4 times. Then each result sets the next ↑ count."],
 	"guard":["Woven ward","Absorb one interruption every four seconds."],
-	"spring":["Quick clasp","Faster Dash recovery. Shorter return window."],
-	"twin":["Split clasp","Two half hits. The second lands six ticks later."],
+	"spring":["Quick clasp","Dash cooldown −0.3 s. Return window −2 s."],
+	"twin":["Split clasp","Deal half now and half after 0.2 s."],
 }
 const REWARDS := {
 	"archive":["echo","glass"], "loom":["crown","spring"], "kiln":["script","fold"],
@@ -48,8 +48,9 @@ const FINDS := {
 	"side_targeted_equipment":"glass", "side_affix_and_law_tallies":"fork",
 	"stonechannel_ironfall":"twin", "stonechannel_prism":"prism"
 }
+const BEYOND := "You passed Graham’s number. Iven closes his ledger. The Flow-Regulating Socket is safe to remove."
 const SCENES := [
-	["The Silent Spire","Victory. Iven records the hit. The Flow-Regulating Socket is safe to remove.","Wanderer  ·  This one can come with us.","Take the socket"],
+	["The Silent Spire","You reached Graham’s number. Iven closes his ledger. The Flow-Regulating Socket is safe to remove.","Wanderer  ·  This one can come with us.","Take the socket"],
 	["Beyond the scale","Discernible scale  ·  TREE(3)\nCorresponding entity  ·  Unknown","Another response lies beyond the last mark.","Go home"],
 	["The outer stretch","Oren matches the socket to the template. Mira opens one valve. Leia checks the seam twice.","Iven  ·  Outer section tested. Inner section unopened.","Enter Hearth Hall"],
 	["A seat by the door","Leia moves the stool back to the door. Taren sets down his pack. Mira finally sits.","Taren  ·  What was really up there?\nWanderer  ·  I don't know.","Sit down"],
@@ -101,23 +102,78 @@ static func road_drop(profile: Dictionary, id: String) -> void:
 	data.study += 1
 	profile.spire = data
 
-static func discovery(data: Dictionary) -> String:
-	# Research lets repeat hunts substitute for later equipment drops.
+static func research_options(data: Dictionary) -> Array[String]:
+	var options: Array[String] = []
 	if data.wins.has("loom"):
 		for id in ["script","fold","prism","twin","order","surge"]:
 			if id not in data.owned:
-				return id
-	return ""
+				options.append(id)
+	return options
+
+
+static func discovery(data: Dictionary) -> String:
+	var options := research_options(data)
+	return options[0] if not options.is_empty() else ""
+
+# Optional records keep older saves valid. Only completed runs enter this table.
+static func best_run(data: Dictionary, id: String) -> Dictionary:
+	return data.get("records",{}).get(id,{}).get("auto" if data.auto else "manual",{})
+
+static func record_win(data: Dictionary, report: Dictionary, automatic: bool) -> void:
+	if not report.won or report.tick <= 0:
+		return
+	var modes: Dictionary = data.get_or_add("records",{}).get_or_add(report.id,{})
+	var entry: Dictionary = modes.get_or_add("auto" if automatic else "manual",{
+		"kit":report.kit.duplicate(), "tick":report.tick, "clean":false, "alternate":false})
+	entry.clean = entry.clean or report.breaks == 0
+	for i in [1,2,4]:
+		if entry.kit[i] != report.kit[i]:
+			entry.alternate = true
+	if report.tick < entry.tick:
+		entry.tick = report.tick
+		entry.kit = report.kit.duplicate()
+
+static func _valid_records(data: Dictionary) -> bool:
+	var records = data.get("records",{})
+	if not records is Dictionary:
+		return false
+	for id in records:
+		if not data.wins.has(id) or not records[id] is Dictionary:
+			return false
+		for mode in records[id]:
+			var entry = records[id][mode]
+			if mode not in ["manual","auto"] or not entry is Dictionary:
+				return false
+			if not _whole(entry.get("tick")) or entry.tick < 1 or entry.tick > ROUTES[id][3]:
+				return false
+			if not entry.get("alternate") is bool or not entry.get("clean") is bool:
+				return false
+			if not _valid_kit(entry.get("kit"),data.owned):
+				return false
+	return true
+
+static func _valid_kit(kit: Variant, owned: Array) -> bool:
+	if not kit is Array or kit.size() != PARTS.size():
+		return false
+	for i in kit.size():
+		if kit[i] not in PARTS[i] or kit[i] not in owned:
+			return false
+	return true
 
 static func change(data: Dictionary, key: String, choice: String) -> bool:
 	match key:
+		"load_best":
+			var best := best_run(data,choice)
+			if best.is_empty() or not _valid_kit(best.get("kit"),data.owned):
+				return false
+			data.kits[int(data.active)] = best.kit.duplicate()
 		"kit":
 			data.active = 1 - int(data.active)
 		"auto":
 			data.auto = not data.auto
 		"study":
-			var part := discovery(data)
-			if part == "" or data.study < 2:
+			var part := discovery(data) if choice == "" else choice
+			if part not in research_options(data) or data.study < 2:
 				return false
 			data.study -= 2
 			grant(data, part)
@@ -170,12 +226,11 @@ static func valid(data: Variant) -> bool:
 		seen[part] = true
 	if ("crown" in data.owned) != data.wins.has("loom"):
 		return false
+	if not _valid_records(data):
+		return false
 	for kit in data.kits:
-		if not kit is Array or kit.size() != PARTS.size():
+		if not _valid_kit(kit,data.owned):
 			return false
-		for i in kit.size():
-			if kit[i] not in PARTS[i] or kit[i] not in data.owned:
-				return false
 	if not data.last.is_empty():
 		if data.last.get("id") not in ROADS or not N.valid(data.last.get("peak")) or not data.last.get("won") is bool:
 			return false

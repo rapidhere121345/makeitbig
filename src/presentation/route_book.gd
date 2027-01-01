@@ -13,11 +13,23 @@ func _ready() -> void:
 	var margin := MarginContainer.new()
 	add_child(margin)
 	margin.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	# Text can measure a character per line before a rebuilt page has a width.
+	# Refit to the stage once the containers know the actual line count.
+	margin.resized.connect(_fit_page.bind(margin),CONNECT_DEFERRED)
+	margin.minimum_size_changed.connect(_fit_page.bind(margin),CONNECT_DEFERRED)
 	for edge in ["left","right","bottom","top"]:
 		margin.add_theme_constant_override("margin_" + edge, 32 if edge in ["left","right"] else 20)
 	_page = VBoxContainer.new()
 	_page.add_theme_constant_override("separation", 14)
 	margin.add_child(_page)
+
+func _fit_page(margin: MarginContainer) -> void:
+	if not is_inside_tree() or not is_instance_valid(margin):
+		return
+	var fit := size.max(margin.get_combined_minimum_size())
+	if margin.size!=fit:
+		margin.size = fit
+
 
 func _column(parent: Control, ratio: float, warm: bool) -> VBoxContainer:
 	var panel := Frame.folio(warm)

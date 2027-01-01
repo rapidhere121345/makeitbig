@@ -3,6 +3,7 @@ extends Control
 
 signal completed
 
+const UiKit := preload("res://src/presentation/ui_kit.gd")
 const ShellThemeScript = preload("res://src/presentation/shell_theme.gd")
 ## Production art for this arena: published JSON atlases only. The early
 ## placeholder sheet and the procedural checkerboard are gone; the gameplay
@@ -630,7 +631,7 @@ func _build_ui() -> void:
 	_enter_button = Button.new()
 	_enter_button.name = "EnterBaseButton"
 	_enter_button.text = "Complete All Three Exercises"
-	_enter_button.disabled = true
+	UiKit.set_action_disabled(_enter_button, true)
 	_enter_button.custom_minimum_size.y = 58.0
 	_enter_button.pressed.connect(_on_completed_pressed)
 	_place_control(_enter_button, Rect2(908.0, 580.0, 340.0, 58.0))
@@ -810,7 +811,7 @@ func _update_checklist() -> void:
 	_dodge_label.text = "%s Try a dodge\n%s" % [_mark(_dodge_complete), "Dodge complete" if _dodge_complete else "Shift / Ctrl / Right-click · Dodge away"]
 	_cast_label.text = "%s Hit with Piercing Arrow\n%s" % [_mark(_cast_complete), "Arrow hit the training target" if _cast_complete else "Space Aim assist · Left-click the target to shoot"]
 	var was_locked := _enter_button.disabled
-	_enter_button.disabled = not _all_complete()
+	UiKit.set_action_disabled(_enter_button, not _all_complete())
 	_enter_button.text = "Enter Hearthside" if _all_complete() else "Complete All Three Exercises"
 	if _all_complete():
 		_status_label.text = "Practice complete. Your bow and footing are ready. Head into Hearthside for a rest."

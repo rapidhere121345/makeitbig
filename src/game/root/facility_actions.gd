@@ -5,6 +5,7 @@ extends RefCounted
 ## request dispatcher, the forge finishers, the player-facing label helpers, and
 ## the loadout telemetry builders, reaching the shell through GameRoot's public
 ## API.
+const CoreNames := preload("res://src/localization/core_names.gd")
 const SceneRouterScript = preload("res://src/game/scene_router.gd")
 const PlayerFacingStatusScript = preload("res://src/presentation/player_facing_status.gd")
 const CoreResult := preload("res://src/core/result.gd")
@@ -12,7 +13,7 @@ const Collections := preload("res://src/core/collections.gd")
 
 const LOADOUT_PARAMETER_KEYS: Array[String] = ["p", "T", "v", "d", "turn", "damage", "max_health"]
 const SLOT_LABELS := {
-	"main_hand": "Main Hand", "off_hand": "Off Hand", "gloves": "Gloves", "ring": "Ring",
+	"main_hand": "Main Hand", "off_hand": "Off Hand", "gloves": "Gloves", "ring": "Ring", "ring_1": "Ring",
 	"head": "Head", "chest": "Chest", "legs": "Legs", "feet": "Feet",
 	"wrists": "Wrists", "belt": "Belt", "ring_2": "Ring 2", "neck": "Necklace",
 }
@@ -32,7 +33,7 @@ func request_facility_action(facility_id: String, action_id: String, payload: Di
 	if _root.current_route != normalized_facility:
 		return CoreResult.failure("wrong_route")
 	if normalized_facility == SceneRouterScript.ROUTE_LOADOUT and action_id in ["equip_item", "unequip_item", "salvage_item"]:
-		var before: Dictionary = _loadout_telemetry_snapshot() if action_id in ["equip_item", "unequip_item"] else {}
+		var before := _loadout_telemetry_snapshot()
 		var subject := String(payload.get("instance_id", payload.get("slot", "")))
 		var subject_item := owned_equipment_for_telemetry(String(payload.get("instance_id", "")))
 		if action_id == "unequip_item":
@@ -41,7 +42,9 @@ func request_facility_action(facility_id: String, action_id: String, payload: Di
 		var subject_label := _equipment_label(subject_item, _slot_label(String(payload.get("slot", ""))))
 		var action_label := "Salvage" if action_id == "salvage_item" else ("Unequip item" if action_id == "unequip_item" else "Equip item")
 		var changed: Dictionary
-		if action_id == "equip_item":
+		if action_id == "equip_item" and payload.has("move_from"):
+			changed = _root.application_state.move_effect(subject, String(payload.move_from), true)
+		elif action_id == "equip_item":
 			changed = _root.application_state.equip_item(String(payload.get("instance_id", "")))
 		elif action_id == "unequip_item":
 			changed = _root.application_state.unequip_item(String(payload.get("slot", "")))
@@ -61,7 +64,7 @@ func request_facility_action(facility_id: String, action_id: String, payload: Di
 		else:
 			_root.record_playtest("loadout_changed", _build_loadout_telemetry(action_id, subject, before))
 			_root.status_message = _root.persist("%s: %s" % ["Unequipped" if action_id == "unequip_item" else "Equipped", subject_label], SceneRouterScript.ROUTE_BASE)
-		_root.present_facility(normalized_facility, _root.status_message)
+		_root.present_facility(normalized_facility, _root.status_message, {}, before.get("readings",{}))
 		return changed
 	if normalized_facility == SceneRouterScript.ROUTE_LOADOUT and action_id == "select_ranger_build":
 		var selected: Dictionary = _root.application_state.select_ranger_build(String(payload.get("preset_id", "")))
@@ -135,7 +138,7 @@ func request_facility_action(facility_id: String, action_id: String, payload: Di
 			_root.present_facility(normalized_facility, _root.status_message)
 			return selected
 		var selected_snapshot: Dictionary = _root.application_state.forge_snapshot()
-		_root.status_message = "Forge target selected: %s" % String((selected_snapshot.target_item as Dictionary).get("base_name", selected_id))
+		_root.status_message = "Forge target selected: %s" % _equipment_label(selected_snapshot.target_item)
 		_root.present_facility(normalized_facility, _root.status_message)
 		return {"ok": true, "instance_id": selected_id, "snapshot": selected_snapshot.duplicate(true)}
 	if normalized_facility == SceneRouterScript.ROUTE_FORGE and action_id == "select_forge_operation":
@@ -149,7 +152,7 @@ func request_facility_action(facility_id: String, action_id: String, payload: Di
 		return _finish_forge_action(normalized_facility, revealed_more, "Law Token forecast expanded")
 	if normalized_facility == SceneRouterScript.ROUTE_FORGE and action_id == "forge_select_candidate":
 		var selected_candidate: Dictionary = _root.application_state.forge_select_candidate(String(payload.get("session_id", "")), String(payload.get("candidate_id", "")))
-		return _finish_forge_action(normalized_facility, selected_candidate, "Future candidate selected")
+		return _finish_forge_action(normalized_facility, selected_candidate, "Change selected. No tokens spent.")
 	if normalized_facility == SceneRouterScript.ROUTE_FORGE and action_id == "forge_cancel":
 		var cancelled: Dictionary = _root.application_state.forge_cancel(String(payload.get("session_id", "")))
 		return _finish_forge_action(normalized_facility, cancelled, "Forge forecast cancelled")
@@ -157,6 +160,7 @@ func request_facility_action(facility_id: String, action_id: String, payload: Di
 		_root.status_message = PlayerFacingStatusScript.failure("This facility action", "action_unavailable")
 		_root.present_facility(normalized_facility, _root.status_message)
 		return CoreResult.failure("action_unavailable")
+	var before_forging: Dictionary = _root.application_state.resolved_build_snapshot() if _root.side_view else {}
 	var prepared: Dictionary = _root.application_state.forge_prepare_commit(String(payload.get("session_id", "")))
 	if not bool(prepared.get("ok", false)):
 		return _finish_forge_action(normalized_facility, prepared, "")
@@ -180,9 +184,15 @@ func request_facility_action(facility_id: String, action_id: String, payload: Di
 	var family_label := String(result.get("family_name", "")).strip_edges()
 	if family_label.is_empty():
 		family_label = "Selected affix"
-	_root.status_message = "Forged: %s gained %s tier %d, costing %d %s Law Tokens" % [
-		item_label, family_label,
-		int(result.get("tier", 0)), int(committed.get("cost", 0)), _law_tally_label(String(committed.get("operation", ""))),
+	var cost := int(committed.get("cost",0))
+	var tier := int(result.get("tier",0))
+	var readable := (_root.current_screen as FacilityScreen).readable_build as PlayerReadableBuild if _root.current_screen is FacilityScreen else PlayerReadableBuild.new()
+	if readable.item_registry:
+		var mod: Dictionary = readable.item_registry.modifier_for_affix(String(result.get("family_id","")),tier)
+		family_label = readable.COMPACT_LABELS.get(mod.get("parameter",""),family_label)
+	var token := _law_tally_label(String(committed.get("operation",""))) + (" Law Token" if cost==1 else " Law Tokens")
+	_root.status_message = "Forged: %s  ·  %s  ·  %s  ·  Spent %d %s" % [
+		item_label, family_label, readable.tier_label(tier), cost, token
 	]
 	_root.record_playtest("forge_committed", {
 		"instance_id": String((result.result_item as Dictionary).get("instance_id", "")),
@@ -191,7 +201,7 @@ func request_facility_action(facility_id: String, action_id: String, payload: Di
 		"tier": int(result.get("tier", 0)),
 		"cost": int(committed.get("cost", 0)),
 	})
-	_root.present_facility(normalized_facility, _root.status_message)
+	_root.present_facility(normalized_facility, _root.status_message, {}, before_forging)
 	return committed
 
 
@@ -220,6 +230,8 @@ func _law_tally_label(operation: String) -> String:
 
 
 func _equipment_label(item: Dictionary, fallback: String = "Selected item") -> String:
+	if not item.is_empty() and _root.current_screen is FacilityScreen:
+		return (_root.current_screen as FacilityScreen).item_display_name(item)
 	var label := String(item.get("base_name", item.get("name", ""))).strip_edges()
 	return label if not label.is_empty() else fallback
 
@@ -233,6 +245,8 @@ func _preset_label(preset_id: String) -> String:
 
 
 func _proxy_core_label(core_id: String) -> String:
+	if _root.side_view and CoreNames.TITLES.has(core_id):
+		return CoreNames.TITLES[core_id]
 	var snapshot: Dictionary = _root.application_state.early_game_snapshot()
 	var proxy_value: Variant = snapshot.get("proxy", {})
 	var proxy: Dictionary = proxy_value if proxy_value is Dictionary else {}
@@ -275,6 +289,7 @@ func _loadout_telemetry_snapshot() -> Dictionary:
 	return {
 		"build_fingerprint": String(resolved.get("build_fingerprint", "")),
 		"growth": String(resolved.get("growth_classification", "")),
+		"readings": resolved,
 		"interfaces": _resolved_interface_ids(resolved),
 		"parameters": _finite_build_parameters(resolved),
 		"equipped": equipped.duplicate(true),

@@ -68,7 +68,7 @@ func _test_keyboard_entry_focus(screen, failures: Array[String]) -> void:
 			"character: refresh stole keyboard focus", failures)
 
 
-## The REAL authored names (Continuation Calibration, Final-Generation Reload,
+## The REAL authored names (Chain Overflow, Stored Shot,
 ## …) are the ones that clipped — synthetic fixtures hid it. Present the live
 ## growth snapshot and require every node name fully readable in its lane.
 func _test_real_talent_names_fit(screen, failures: Array[String]) -> void:
@@ -172,6 +172,12 @@ func _test_signals_wait_for_authoritative_present(screen, requested: Array[Strin
 	screen.present(_snapshot(false, false))
 	var reset: Button = screen.find_child("ResetTalentsButton", true, false) as Button
 	reset.emit_signal("pressed")
+	var cancel := screen.find_child("CancelResetButton", true, false) as Button
+	_expect(resets[0] == 0 and cancel.visible and cancel.has_focus(), "reset needs confirmation and safe first focus", failures)
+	cancel.emit_signal("pressed")
+	_expect(not cancel.visible and resets[0] == 0, "cancel preserves the Ranger’s talents", failures)
+	reset.emit_signal("pressed")
+	reset.emit_signal("pressed")
 	_expect(resets[0] == 1, "free reset did not emit its explicit request", failures)
 
 	screen.present(_snapshot(false, false, true))
@@ -242,7 +248,7 @@ func _test_desktop_bounds_and_readability(screen, failures: Array[String]) -> vo
 
 func _test_talent_board_annotations(screen: Control, node_buttons: Array[Button], resolution: Vector2i, failures: Array[String]) -> void:
 	var expected_headings := ["Ⅰ\nStart", "Ⅱ\nHunt", "Ⅲ\nKey"]
-	var expected_gates := ["3 prior pts", "8 prior pts"]
+	var expected_gates := ["1 / 3 pts", "1 / 8 pts"]
 	var annotations: Array[Control] = []
 	for tier in range(3):
 		var heading: Label = screen.find_child("TalentTierHeading_%d" % (tier + 1), true, false) as Label
@@ -262,7 +268,7 @@ func _test_talent_board_annotations(screen: Control, node_buttons: Array[Button]
 
 func _talent_board_title(screen: Control) -> Label:
 	for label in screen.find_children("*", "Label", true, false):
-		if label is Label and (label as Label).text == "Hunting · Three-Tier Hunting Paths":
+		if label is Label and (label as Label).text == "Hunting Arts":
 			return label as Label
 	return null
 

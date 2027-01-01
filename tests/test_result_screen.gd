@@ -18,6 +18,12 @@ func _initialize() -> void:
 
 func _run() -> void:
 	var failures: Array[String] = []
+	var won_clock := {"rewards":{"bonus_earned":true}}
+	var missed_clock := {"rewards":{"bonus_lost":true}}
+	var speed := preload("res://src/presentation/result/result_text.gd")
+	var both := {"room_results":[won_clock,{},missed_clock],"rewards":{"bonus_earned":true,"bonus_lost":true}}
+	_expect(speed.speed_goals(both)==Vector2i(1,2) and speed.speed_goals(missed_clock)==Vector2i(0,1)
+		and speed.speed_goals({})==Vector2i.ZERO,"count each time goal once and ignore unscored encounters",failures)
 	var screen = ResultScreenScript.new()
 	root.add_child(screen)
 	var review_requests: Array[Dictionary] = []
@@ -86,6 +92,23 @@ func _run() -> void:
 		and not screen.get_reward_text().contains("Proxy component stored"),
 		"result: repeated presentation retained stale proxy component drops", failures)
 
+	var forge_unlock := {"outcome":"victory","expedition":true,"first_reward_tags":["law_forge_unlock"],
+		"room_results":[missed_clock],"rewards":{"law_tallies_delta":{"inscribe":1,"rewrite":1,"refine":1}}}
+	var stored := forge_unlock.duplicate(true)
+	screen.present(forge_unlock)
+	(screen.find_child("RewardDetailButton",true,false) as Button).pressed.emit()
+	var lesson := screen.find_child("ForgeExamples",true,false) as Control
+	var examples := PackedStringArray()
+	for label: Label in lesson.find_children("*","Label",true,false):
+		examples.append(label.text)
+	_expect(lesson.is_visible_in_tree() and "Chain Chance  +6 points" in examples and
+		"Chain Chance  +7 points" in examples and "Arrow Speed  +10%" in examples and forge_unlock==stored,
+		"result: the Anvil examples use the catalog without touching the receipt",failures)
+	var ticket := screen.find_child("RewardDetailText",true,false) as Label
+	_expect("Loot unchanged" in ticket.text,"result: explain a missed speed goal in the receipt",failures)
+	(screen.find_child("RewardDetailButton",true,false) as Button).pressed.emit()
+	_expect(not lesson.visible,"result: examples close with the receipt",failures)
+
 	# --- equipment drops: multiple pieces ---
 	var drops: Array = [
 		{
@@ -118,7 +141,7 @@ func _run() -> void:
 	var cards: Array[String] = _all_equipment_audits(screen)
 	_expect(text.contains("Equipment Gained: 2 Items"), "result: equipment header missing or wrong count", failures)
 	_expect(text.contains("First-Clear Rewards") and text.contains("Hunter's Mark") and text.contains("Equipment comparison unlocked")
-		and text.contains("Breeding Split equipment added to storage"),
+		and text.contains("Split Shot equipment added to storage"),
 		"result: first-clear acquisition facts disappeared when equipment also dropped", failures)
 	_expect(cards.size() == 2, "result: expected exactly 2 equipment cards (bad entries skipped), got %d" % cards.size(), failures)
 	if cards.size() == 2:
@@ -145,7 +168,7 @@ func _run() -> void:
 		next_face = screen.get_equipment_card_summaries()
 	_expect(face.size() == 1 and next_face.size() == 1, "result: expected one card per page", failures)
 	if face.size() == 1 and next_face.size() == 1:
-		_expect(face[0].contains("Stored, Not Equipped") and face[0].contains("Unknown Affix Tier II"),
+		_expect(face[0].contains("In Bag") and face[0].contains("Unknown Affix Tier II"),
 			"result: missing inventory state or readable affix: " + face[0], failures)
 		_expect(face[0].contains("Unknown Equipment") and not face[0].contains("oak_short_bow") and not face[0].contains("piercing_probability"),
 			"result: raw item IDs leaked onto card face", failures)
@@ -305,9 +328,11 @@ func _run() -> void:
 	})
 	await _frames(2)
 	var named_affix_face: Array[String] = [_open_equipment_detail_text(screen)]
-	_expect(named_affix_face.size() == 1 and named_affix_face[0].contains("Piercing Arrow Continuation Chance Tier II")
-		and named_affix_face[0].contains("+7 percentage points") and named_affix_face[0].contains("Base Stats")
-		and named_affix_face[0].contains("added to equipment storage")
+	_expect(named_affix_face.size() == 1 and named_affix_face[0].contains("Echoing Ash Longbow")
+		and named_affix_face[0].contains("Tier II") and named_affix_face[0].contains("Chain Chance")
+		and named_affix_face[0].contains("+7 points") and named_affix_face[0].contains("20% chance plus 7 percentage points gives 27%")
+		and named_affix_face[0].contains("Base") and named_affix_face[0].contains("Damage") and named_affix_face[0].contains("×1.12")
+		and named_affix_face[0].contains("Stats as found  ·  Check Loadout for current gear")
 		and not named_affix_face[0].contains("piercing_continuation"),
 		"result: a published affix family was not shown under its English name: %s" % str(named_affix_face), failures)
 	# Full semantic payloads expose rune/law copy and optional current-to-equipped values.
@@ -329,7 +354,7 @@ func _run() -> void:
 	})
 	await _frames(2)
 	var semantic_face: Array[String] = [_open_equipment_detail_text(screen)]
-	_expect(semantic_face.size() == 1 and semantic_face[0].contains("Breeding Split") and semantic_face[0].contains("Pack Hunt Mark")
+	_expect(semantic_face.size() == 1 and semantic_face[0].contains("Split Shot") and semantic_face[0].contains("Shared Prey")
 		and semantic_face[0].contains("Current -> Equipped") and semantic_face[0].contains("Turn Time (Lower Is Better)"),
 		"result: rune/law semantics or comparison copy missing: %s" % str(semantic_face), failures)
 	screen.present({
@@ -395,14 +420,14 @@ func _run() -> void:
 	_expect(detail.contains(FULL_INSTANCE_ID), "result: the detail block dropped the untruncated instance id", failures)
 	_expect(detail.contains("future_authority_field") and detail.contains("future_reward_field"),
 		"result: metadata outside the known table was silently dropped: %s" % detail, failures)
-	_expect(detail.contains("Fan-Shot Hunter") and detail.contains("Room 2"),
+	_expect(detail.contains("Ember Mage") and detail.contains("Room 2"),
 		"result: the per-room failure source was not presented as English copy", failures)
 	var bottleneck_tooltip := (screen.find_child("EvidenceBody_bottleneck", true, false) as Label).tooltip_text
 	var visible_failure_copy := screen.get_run_facts_text() + "\n" + detail + "\n" + bottleneck_tooltip
-	_expect(visible_failure_copy.contains("Fan-Shot Hunter") and not visible_failure_copy.contains("enemy/391/fan_ranged")
+	_expect(visible_failure_copy.contains("Ember Mage") and not visible_failure_copy.contains("enemy/391/fan_ranged")
 		and not visible_failure_copy.contains("fan_ranged") and not visible_failure_copy.contains("/391/"),
 		"result: visible failure copy leaked a raw source id: %s" % visible_failure_copy, failures)
-	_expect(screen.get_run_facts_text().contains("threshold_colossus") and screen.get_run_facts_text().contains("End Reason: Fan-Shot Hunter"),
+	_expect(screen.get_run_facts_text().contains("threshold_colossus") and screen.get_run_facts_text().contains("End Reason: Ember Mage"),
 		"result: the visible facts line lost the contract or the named loss: %s" % screen.get_run_facts_text(), failures)
 
 	# --- the settlement payload is readable back for evidence capture ---
@@ -473,6 +498,8 @@ func _run() -> void:
 	_expect((screen.find_child("EndingButton", true, false) as Button).visible,
 		"result: the long-drop payload was a final victory but the ending action stayed hidden", failures)
 
+	await _check_best_shot(screen, failures)
+	await _check_road_rewards(screen, failures)
 	await _check_first_victory_layout(drops.slice(0, 2), failures)
 	await _check_localized_metrics(failures)
 	root.remove_child(screen)
@@ -488,6 +515,202 @@ func _run() -> void:
 	for failure in failures:
 		printerr("- %s" % failure)
 	quit(1)
+
+
+func _check_best_shot(screen: Control, failures: Array[String]) -> void:
+	var run := {"shots":40,"hits":57,"generation":6,"peak":4,"previous_peak":2,
+		"failed":30,"expired":4,"blocked":2,"lost":3}
+	var receipt := {"outcome":"victory","expedition":true,"arrow_run":run,"room_results":[{}]}
+	var line := screen.find_child("BestShotLine",true,false) as Label
+	for invalid in [{},{"hits":3},{"waves":[1,2],"length":2,"hits":4,"stop":"failed"},
+			{"waves":[1,2,"X"],"length":3,"hits":6,"stop":"lost"},
+			{"waves":[1,2],"length":2,"hits":3,"stop":"hidden_stop_id"}]:
+		receipt.room_results[0].best_shot = invalid
+		screen.present(receipt,{},{})
+		_expect(not line.is_visible_in_tree() and line.text.is_empty(),"Older or incomplete results invented a best shot",failures)
+	receipt.room_results[0].best_shot = {"hits":7,"length":3,"waves":[1,2,4],"stop":"lost"}
+	Locale.select("en")
+	screen.present(JSON.parse_string(JSON.stringify(receipt)),{},{})
+	await _frames(3)
+	_expect(line.is_visible_in_tree() and line.text.contains("7 hits") and line.text.contains("1 → 2 → 4")
+		and line.tooltip_text.contains("No next target"),"lost the winning chain on reload",failures)
+	var plot := screen.find_child("ShotHistory",true,false) as Control
+	var toggle := screen.find_child("InspectBestShot",true,false) as Button
+	toggle.grab_focus()
+	for code in [KEY_ENTER,KEY_HOME,KEY_RIGHT,KEY_END,KEY_LEFT]:
+		var event := InputEventKey.new()
+		event.keycode = code
+		event.pressed = true
+		root.push_input(event)
+		var release := event.duplicate() as InputEventKey
+		release.pressed = false
+		root.push_input(release)
+		await _frames(2)
+		_expect(plot.is_visible_in_tree() and toggle.has_focus(),"graph lost keyboard control",failures)
+	var leave := InputEventKey.new()
+	leave.keycode = KEY_ESCAPE
+	leave.pressed = true
+	root.push_input(leave)
+	await _frames(2)
+	_expect(not plot.is_visible_in_tree() and toggle.has_focus(),"Escape should close only the plot",failures)
+	var details := screen.find_child("ReportDetailButton",true,false) as Button
+	details.pressed.emit()
+	Locale.select("zh_CN")
+	await _frames(2)
+	var body := screen.find_child("EvidenceBody_observed",true,false) as Label
+	_expect(not line.is_visible_in_tree() and not body.text.contains("Best shot") and body.text.contains("7"),
+		"the expanded record stayed in English",failures)
+	details.pressed.emit()
+	_expect(line.is_visible_in_tree() and not line.text.contains("hits") and line.text.contains("1 → 2 → 4"),
+		"hidden record survived a language switch",failures)
+	Locale.select("en")
+
+
+func _check_road_rewards(screen: Control, failures: Array[String]) -> void:
+	var drops := [
+		{"instance_id":"road1","base_item_id":"ashwood_longbow","slot":"main_hand","affixes":[{"family_id":"turn_response","tier":2}]},
+		{"instance_id":"road2","base_item_id":"ashwood_longbow","slot":"main_hand","affixes":[{"family_id":"piercing_continuation","tier":3}]},
+		{"instance_id":"road3","base_item_id":"turnfeather_gloves","slot":"gloves","rune_id":"breeding_split",
+			"source":{"type":"campaign_first_reward","id":"mainline_03_first_elite"}},
+	]
+	var receipt := {"contract_id":"mainline_03_first_elite","mode":"Manual","expedition":true,"outcome":"victory",
+		"rewards":{"equipment_drops":drops,"law_tallies_delta":{"inscribe":0,"rewrite":0,"refine":0}},
+		"first_reward_tags":["breeding_split_item"],
+		"arrow_run":{"shots":40,"hits":57,"generation":6,"peak":4,"previous_peak":2,"failed":30,"expired":4,"blocked":2,"lost":3}}
+	var original := receipt.duplicate(true)
+	screen.present(receipt,{},{"inventory":{"equipment":drops}})
+	await _frames(4)
+	var pair := screen.find_child("Pairing",true,false) as Control
+	var page := screen.find_child("EquipmentPageLabel",true,false) as Label
+	var tray := screen.find_child("RewardTray",true,false) as Control
+	_expect(page.text=="3 / 3" and pair!=null and pair.is_visible_in_tree()
+		and screen.get_equipment_card_summaries()[0].contains("Split Shot"),
+		"road: the first-clear effect must be visible ahead of repeat gear", failures)
+	_expect((screen.find_child("ArrowSummary",true,false) as Label).text.contains("4 arrows"),
+		"road: did not distinguish the observed maximum from previous or total hits", failures)
+	_open_equipment_detail_text(screen)
+	var seal := screen.find_child("RuneSeal",true,false)
+	_expect(seal!=null,"road: quest reward lost its Split Shot mark",failures)
+	for i in 3:
+		(tray.get_child(i) as Button).pressed.emit()
+		await _frames(3)
+		_expect(page.text=="%d / 3" % (i+1) and screen.get_equipment_card_texts()[0].contains("road%d" % (i+1))
+			and tray.get_child(i).has_focus(), "road: item choice misplaced on page %d" % i, failures)
+		if i == 1:
+			var shown: String = screen.get_equipment_card_summaries()[0]
+			_expect(shown.contains("Tier III  Echoing  Chain Chance  +9 percentage points"),
+				"road: relate the first word to the actual chance roll on the item: "+shown,failures)
+	_expect(receipt==original and screen.get_presented_result()==original,"road: selection changed the receipt",failures)
+	var swaps := {
+		"road1":{"current":{"R":1.2,"final_parameters":{"p":0.6,"v":600.0}},
+			"candidate":{"R":1.4,"final_parameters":{"p":0.7,"v":520.0}}},
+		"road2":{"current":{"R":1.2,"final_parameters":{"p":0.6}},
+			"candidate":{"R":0.7,"final_parameters":{"p":0.7}}},
+	}
+	screen.present(receipt,{},{"inventory":{"equipment":drops}},swaps)
+	await _frames(3)
+	var impact := screen.find_child("RewardChanges",true,false) as Control
+	_expect(not impact.visible,"road: a missing preview invented changes",failures)
+	screen.focus_equipment("road1")
+	await _frames(3)
+	_expect(impact.is_visible_in_tree() and impact.accessibility_name.contains("1.2 → 1.4")
+		and impact.accessibility_name.contains("600 → 520"),"road: show the gain and the loss together",failures)
+	screen.focus_equipment("road2")
+	await _frames(3)
+	_expect(impact.accessibility_name.contains("Split Shot off"),"road: hidden loss of splitting",failures)
+	Locale.select("zh_CN")
+	await _frames(3)
+	_expect(not impact.accessibility_name.contains("Split") and impact.accessibility_name.contains("1.2 → 0.7"),
+		"road: stale preview language or stale item",failures)
+	Locale.select("en")
+	for profile in [{"inventory":{"equipment":[]}},{"active_build":{"equipped_item_ids":{"main_hand":"road1"}}}]:
+		screen.present(receipt,{},profile,swaps)
+		screen.focus_equipment("road1")
+		_expect(not impact.visible and impact.accessibility_name.is_empty(),
+			"road: cannot compare missing or equipped gear",failures)
+	_expect(receipt==original,"road: comparing changes edited the original loot",failures)
+	screen.present({"expedition":true,"outcome":"defeat","mode":"Manual","failure_reason":"melee_pursuer","casts":0,
+		"room_results":[{"layout":"snowbound_road"}]})
+	await _frames(3)
+	(tray.get_child(0) as Button).pressed.emit()
+	_expect(screen.get_equipment_card_summaries().is_empty(),"empty receipt accepted a stale pick",failures)
+	var threat := screen.find_child("LastOpponent",true,false) as Label
+	_expect(threat.text=="Bone Hunter" and threat.is_visible_in_tree()
+		and not tray.is_visible_in_tree() and not (screen.find_child("BestFlight",true,false) as Control).visible,
+		"road: defeat missing last hit or showing a previous reward",failures)
+	_expect(screen.find_child("LastAttack",true,false)==null,"old receipt invented a move",failures)
+	await _check_final_strike(screen,failures)
+	await _check_lost_and_kept(screen,drops,failures)
+	screen.present({"expedition":true,"outcome":"victory","rewards":{"law_tallies_delta":{"refine":2,"inscribe":1,"rewrite":0}}})
+	await _frames(3)
+	_expect(screen.find_child("Earned_inscribe",true,false)!=null and screen.find_child("Earned_refine",true,false)!=null
+		and screen.find_child("Earned_rewrite",true,false)==null and not threat.visible,
+		"road: the forge must show only earned tokens and clear the previous loss",failures)
+
+
+func _check_lost_and_kept(screen: Control, drops: Array, failures: Array[String]) -> void:
+	var taken := {"state":"forfeited_by_defeat","picked_tick":191,"picked_by":"ranger","item":drops[1]}
+	var left := {"state":"forfeited_by_defeat","picked_tick":-1,"picked_by":"","item":drops[2]}
+	var fall := {"failure_reason":"charging_raider","outcome":"defeat","death_tick":225,
+		"finishing_blow":{"source":"charging_raider","attack":"charge","tick":225,"health":2,"damage":12},
+		"room_loot_settlement":{"entities":[left,taken,taken.duplicate(true)]}}
+	var receipt := {"outcome":"defeat","failure_reason":"charging_raider","expedition":true,
+		"rewards":{"equipment_drops":[drops[0]]},"room_results":[{"outcome":"victory"},fall]}
+	var copy := receipt.duplicate(true)
+	var locale := TranslationServer.get_locale()
+	Locale.select("en")
+	screen.present(receipt)
+	await _frames(3)
+	var lost := screen.find_child("LostItem1",true,false) as Label
+	var title := screen.find_child("ResultSubtitle",true,false) as Label
+	_expect(lost!=null and lost.is_visible_in_tree() and lost.text.contains("Ash Longbow") and
+		screen.find_child("LostItem2",true,false)==null and screen.get_equipment_card_summaries().size()==1 and
+		title.text.contains("Tusk Rush") and title.text.contains("12 damage"),
+		"gear on the ground, repeated entries and lost pickups must stay out of the bag",failures)
+	Locale.select("zh_CN")
+	await _frames(3)
+	lost = screen.find_child("LostItem1",true,false) as Label
+	_expect(lost!=null and not lost.text.contains("Longbow") and title.text.contains(Locale.text("Tusk Rush")),
+		"loss and last strike must switch languages together",failures)
+	_expect(receipt==copy,"the visual report changed the mixed settlement",failures)
+	Locale.select(locale)
+	screen.present({"outcome":"victory","expedition":true})
+	_expect(not screen.find_child("LostGear",true,false).visible,"stale gear loss",failures)
+
+
+func _check_final_strike(screen: Control, failures: Array[String]) -> void:
+	var source := "threshold_colossus"
+	var last := {"source":source,"attack":"sweep","tick":123,"health":4.0,"damage":14,"dash":true,"dodge_wait":0}
+	var leg := {"failure_reason":source,"outcome":"defeat","death_tick":123,"finishing_blow":last}
+	var result := {"expedition":true,"outcome":"defeat","mode":"Manual","casts":4,"failure_reason":source,
+		"primary_bottleneck":{"id":"growth_convergent","title":"Growth converged","action":"Find growth-chance affixes"},
+		"room_results":[leg]}
+	var locale := TranslationServer.get_locale()
+	Locale.select("en")
+	screen.present(JSON.parse_string(JSON.stringify(result)))
+	await _frames(3)
+	var attack := screen.find_child("LastAttack",true,false) as Label
+	var cause := screen.find_child("EvidenceBody_bottleneck",true,false) as Label
+	var idea := screen.find_child("EvidenceBody_next",true,false) as Label
+	_expect(attack!=null and attack.text=="Wide Sweep" and cause.text=="Threshold Colossus\nWide Sweep\n4 HP  →  0\nMid-Dash"
+		and cause.tooltip_text==cause.text and idea.text.begins_with("Dash covers ground"),
+		"the build suggestion hid the finishing move or exposed a legacy diagnosis",failures)
+	Locale.select("zh_CN")
+	await _frames(3)
+	_expect(cause.text.contains(Locale.text("Wide Sweep")) and not cause.text.contains("HP") and not cause.text.contains("Mid-Dash"),
+		"last hit retained English after a switch",failures)
+	Locale.select("en")
+	last.dash = false
+	last.dodge_wait = 7
+	screen.present(result)
+	_expect(cause.text.contains("Dodge in 0.3 s") and not cause.text.contains("Growth") and idea.text.contains("Split Shot"),
+		"show unavailable dodge and keep the build suggestion separate",failures)
+	for stale in [{"source":"fan_ranged"},{"attack":"unseen_move"},{"damage":2},{"tick":122},{"health":-1}]:
+		leg.finishing_blow = last.merged(stale,true)
+		screen.present(result)
+		_expect(screen.find_child("LastAttack",true,false)==null and cause.text=="Threshold Colossus",
+			"unknown or mismatched final strike displayed "+str(stale),failures)
+	Locale.select(locale)
 
 
 func _check_first_victory_layout(drops: Array, failures: Array[String]) -> void:
@@ -524,7 +747,7 @@ func _check_first_victory_layout(drops: Array, failures: Array[String]) -> void:
 		var pager_rect := pager.get_global_rect()
 		_expect((screen.find_child("ResultMetrics", true, false) as GridContainer).columns == 3,
 			"result: settlement metrics must retain three columns", failures)
-		_expect(summary.get_line_count() <= 2 and summary.text.contains("New Equipment: 2 Items"),
+		_expect(summary.get_line_count() <= 2 and summary.text.contains("Gear received  2"),
 			"result: first-clear summary remained a reading wall at %s" % logical_size, failures)
 		_expect(reward_detail_button != null and reward_detail_text != null and not reward_detail_text.visible
 			and reward_detail_button.text == "Reward Details",
@@ -576,13 +799,13 @@ func _check_first_victory_layout(drops: Array, failures: Array[String]) -> void:
 			"result: returning from item review did not restore that item's page", failures)
 		# Missing profile data must not be guessed from the historical receipt.
 		screen.present(receipt)
-		_expect(screen.get_equipment_card_summaries()[0].contains("Inventory state not read")
+		_expect(screen.get_equipment_card_summaries()[0].contains("Check Loadout")
 			and not screen.get_equipment_card_summaries()[0].contains("current build unchanged"),
 			"result: unavailable current state was fabricated from reward facts", failures)
 		screen.present(receipt, {}, {"inventory": {"equipment": []}, "active_build": {"equipped_item_ids": {}}})
 		var missing := screen.find_children("ReviewDrop_*", "Button", true, false)[0] as Button
-		_expect(missing.disabled and missing.text == "No Longer in Backpack"
-			and screen.get_equipment_card_summaries()[0].contains("acquisition record retained")
+		_expect(missing.disabled and missing.text == "No Longer in Bag"
+			and screen.get_equipment_card_summaries()[0].contains("Original drop")
 			and screen.get_presented_result() == receipt,
 			"result: no-longer-owned reward lost its receipt or exposed an invalid action", failures)
 		root.remove_child(host)
@@ -638,7 +861,7 @@ func _check_localized_metrics(failures: Array[String]) -> void:
 			var composed_copy := {
 				"ResultSubtitle": ["Main 01 · First Hunt", catalog["Main 01 · First Hunt"]],
 				"CharacterGrowthSummary": ["Talent Points +1", (String(catalog["   Talent Points +%d"]) % 1).strip_edges()],
-				"RewardSummary": ["New Equipment: 1 Items · First Clears: 2", (String(catalog["New Equipment: %d Items"]) % 1) + " · " + (String(catalog["First Clears: %d"]) % 2)],
+				"RewardSummary": ["Gear received  1 · First-clear rewards  2", (String(catalog["Gear received  %d"]) % 1) + " · " + (String(catalog["First-clear rewards  %d"]) % 2)],
 			}
 			for locale in ["en", "zh_CN"]:
 				Locale.select(locale)
@@ -681,6 +904,11 @@ func _open_equipment_detail_text(screen: Control) -> String:
 	button.pressed.emit()
 	var body := screen.find_child("EquipmentDetailBody", true, false) as Label
 	var text := body.text if body != null and body.is_visible_in_tree() else ""
+	var panel := screen.find_child("EquipmentDetailPanel",true,false)
+	if panel:
+		for label: Label in panel.find_children("*","Label",true,false):
+			if label!=body and label.is_visible_in_tree():
+				text += "\n"+label.text
 	(screen.find_child("EquipmentDetailClose", true, false) as Button).pressed.emit()
 	return text
 

@@ -12,6 +12,14 @@ const SCHEMA_VERSION: int = 1
 const TOP_LEVEL_FIELDS: Array[String] = ["schema_version", "profiles"]
 const EXPECTED_PROFILE_IDS: Array[String] = ["charging_raider", "fan_ranged", "melee_pursuer"]
 
+## Runtime IDs also occur in saves and contract data. The field and the
+## defeat report must agree on the shorter names shown to the player.
+const DISPLAY_NAMES := {
+	"melee_pursuer": "Bone Hunter",
+	"charging_raider": "Tusk Raider",
+	"fan_ranged": "Ember Mage",
+}
+
 var _profiles: Dictionary = {}
 
 

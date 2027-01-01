@@ -283,7 +283,7 @@ func hud_feedback(snapshot: Dictionary, input_view: Dictionary) -> String:
 	if snapshot["battle_over"]:
 		if snapshot["battle_victory"]:
 			return "Target Defeated · %d Casts · %d Targets" % [snapshot["shots"], snapshot["defeated"]]
-		return "Ranger Down · Return to Hub to Adjust Your Build"
+		return "Ranger down · Regroup in Hearthside"
 	var proxy_failure: Dictionary = snapshot.get("proxy_failure", {})
 	if snapshot["selected_mode"] == "Auto" and not proxy_failure.is_empty():
 		var reason := String(proxy_failure.get("reason", ""))

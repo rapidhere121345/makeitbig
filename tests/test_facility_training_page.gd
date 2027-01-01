@@ -3,6 +3,13 @@ extends "res://tests/test_facility_screen.gd"
 
 func _run() -> void:
 	var failures: Array[String] = []
+	var words := preload("res://src/presentation/facility/item_text.gd")
+	var legacy := {"action":"Add the Breedable Child Arrows interface so descendants can keep branching."}
+	var copy := legacy.duplicate(true)
+	_expect(words.training_advice(legacy)=="Wear gloves with Split Shot, then look for Shared Prey on a ring."
+		and legacy==copy,"training uses current gear names without rewriting an older report",failures)
+	var future := {"action":"Look for gear with Unknown Interface (future_interface)."}
+	_expect(not words.training_advice(future).contains("future_interface"),"diagnostic names stay out of the report card",failures)
 	var screen = FacilityScreenScript.new()
 	var icon_fixture := _progression_icon_fixture()
 	icon_fixture.load_icons()
@@ -25,8 +32,8 @@ func _run() -> void:
 	# and the raw report are the reference layer and stay folded until they are asked for.
 	_expect(text.contains("Growth Conclusion\nUnverified") and not text.contains("exponential") and not text.contains("Exponential"),
 		"facility: unverified training view leaked its growth classification", failures)
-	_expect(text.contains("Connected Interfaces\nBreedable Child Arrows, Branch Target History")
-		and text.contains("Missing Interfaces\nLineage Lifetime Pause"),
+	_expect(text.contains("Linked Effects\nSplit Shot, Shared Prey")
+		and text.contains("Missing Effects\nFleeting Shadow"),
 		"facility: training view did not render the resolved interfaces as readable cards", failures)
 	_expect(not text.contains("Final Stats") and not text.contains("p: 0.61") and not text.contains("Build Fingerprint"),
 		"facility: the unverified training page opened with its raw parameter block", failures)
@@ -52,9 +59,9 @@ func _run() -> void:
 	_expect(not text.contains("breedable_event") and not text.contains("branch_target_history")
 		and not text.contains("lineage_lifetime_pause"),
 		"facility: raw interface ids escaped the test console", failures)
-	_expect(screen._training_interface_text(["future_interface"]) == "Unknown Interface (future_interface)",
-		"facility: an unknown interface must stay readable while preserving its raw id", failures)
-	_expect(screen._training_interface_text(["piercing_continuation"]) == "Piercing Continuation",
+	_expect(screen._training_interface_text(["future_interface"]) == "Unknown Effect",
+		"facility: an unknown effect must not expose a raw id", failures)
+	_expect(screen._training_interface_text(["piercing_continuation"]) == "Arrow Chaining",
 		"facility: the real ranger's base interface must have readable copy", failures)
 	_expect(text.contains("Current build not yet trained") and not text.contains("Training readings: "),
 		"facility: the unverified reference block did not keep its stand-in sentence", failures)

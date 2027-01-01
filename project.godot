@@ -11,6 +11,12 @@ config_version=5
 [application]
 
 config/name="Make It Big"
+config/version="1.1.0"
+boot_splash/bg_color=Color(0.012, 0.042, 0.117, 1)
+boot_splash/image="res://art/production/p1/northstar_v01/seal_256.png"
+boot_splash/fullsize=false
+boot_splash/use_filter=false
+config/icon="res://art/production/p1/northstar_v01/seal_128.png"
 run/main_scene="res://src/game/game_root.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 

@@ -21,6 +21,7 @@ func _run() -> void:
 	var entries: Array = []
 	for index in 10:
 		entries.append({"instance_id": "item_%02d" % index, "display_name": "Item %02d" % index})
+	grid.pin_on_click = true
 	grid.configure(entries, "item_00", 4, "Test", 2)
 	for frame in 6:
 		await process_frame
@@ -52,6 +53,23 @@ func _run() -> void:
 		first_button.pressed.emit()
 	_expect(inspected.has("item_00") and activated == ["item_00"],
 		"hover/focus/activation did not preserve the stable item identity")
+	# A tap should survive pointer travel across an occupied neighbour.
+	var neighbour := grid.find_child("BackpackItem_item_01",true,false) as Button
+	if first_button and neighbour:
+		_expect(first_button.get_tooltip().is_empty() and not first_button.accessibility_name.is_empty(),
+			"side-view items keep accessible names without covering their comparison")
+		grid.restore_pin("item_00")
+		_expect(grid.pinned_item()=="item_00","pin can be restored after a sort")
+		first_button.pressed.emit()
+		_expect(grid.pinned_item().is_empty(),"release the restored pin")
+		first_button.pressed.emit()
+		neighbour.mouse_entered.emit()
+		_expect(inspected.back()=="item_00" and grid.pinned_item()=="item_00",
+			"hover changed the pinned item en route to Equip")
+		neighbour.focus_entered.emit()
+		_expect(inspected.back()=="item_01" and grid.pinned_item().is_empty(),"keyboard did not change gear")
+		neighbour.pressed.emit()
+		_expect(grid.pinned_item()=="item_01","repin on activation")
 	var next := grid.find_child("BackpackNextPage", true, false) as Button
 	for spec in [["BackpackPreviousPage", "Prev", "Previous Page"], ["BackpackNextPage", "Next", "Next Page"]]:
 		var button := grid.find_child(spec[0], true, false) as Button
@@ -71,6 +89,7 @@ func _run() -> void:
 	if next != null:
 		next.pressed.emit()
 		await process_frame
+	_expect(grid.pinned_item().is_empty(),"a previous page kept its pin")
 	_expect(grid.page_index() == 1 and grid.visible_instance_ids() == ["item_08", "item_09"],
 		"next page did not expose the final two stable items: %s" % str(grid.visible_instance_ids()))
 	var wheel_up := InputEventMouseButton.new()

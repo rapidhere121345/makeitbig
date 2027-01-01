@@ -101,7 +101,7 @@ func _test_hunter_mark(arena: Node, failures: Array[String]) -> void:
 	_place(arena, "enemy/%d" % near.entity_id, arena.session.player_position() + Vector2(70.0, 0.0))
 	_place(arena, "enemy/%d" % far.entity_id, arena.session.player_position() + Vector2(120.0, 0.0))
 	_expect(_cast(arena, "hunter_mark") and _player(arena).marked_entity_id == near.entity_id, "hunter mark did not select nearest in-range living enemy", failures)
-	_expect(arena.session.battle_report == "Hunter's Mark locked: Melee Pursuer." and "entity" not in arena.session.battle_report and "#" not in arena.session.battle_report, "hunter mark report exposed an internal entity id: %s" % arena.session.battle_report, failures)
+	_expect(arena.session.battle_report == "Hunter's Mark locked: Bone Hunter." and "entity" not in arena.session.battle_report and "#" not in arena.session.battle_report, "hunter mark report exposed an internal entity id: %s" % arena.session.battle_report, failures)
 	var expiry: int = _player(arena).hunter_mark_expires_tick
 	_expect(expiry == arena.session.sim_tick + Skill.HUNTER_MARK_DURATION_TICKS, "hunter mark expiry tick is not fixed", failures)
 	_expect(not _cast(arena, "hunter_mark") and _player(arena).hunter_mark_expires_tick == expiry, "hunter mark ignored independent cooldown", failures)

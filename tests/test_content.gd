@@ -180,9 +180,9 @@ func _test_ranger_presets(failures: Array[String]) -> void:
 			var preset: Dictionary = registry.presets[id]
 			_expect(preset.skills == [{"id": "piercing_arrow", "name": "Piercing Arrow"}],
 				"presets: %s must expose the formal Piercing Arrow skill" % id, failures)
-			_expect(String(preset.runes[0].id) == "breeding_split" and String(preset.runes[0].name) == "Breeding Split",
+			_expect(String(preset.runes[0].id) == "breeding_split" and String(preset.runes[0].name) == "Split Shot",
 				"presets: %s must expose the semantic split rune" % id, failures)
-			_expect(String(preset.laws[0].id) == "pack_hunt_mark" and String(preset.laws[0].name) == "Pack Hunt Mark",
+			_expect(String(preset.laws[0].id) == "pack_hunt_mark" and String(preset.laws[0].name) == "Shared Prey",
 				"presets: %s must expose the pack-hunt law" % id, failures)
 			_expect(String(preset.equipment.parameter_source) == "prototype_equipped_parameters"
 				and not String(preset.equipment.description).is_empty()
@@ -303,7 +303,7 @@ func _test_validation_rejects_bad_data(failures: Array[String]) -> void:
 		"presets": [{
 			"id": "broken", "name": "Corrupt", "p": 0.5,
 			"skills": [{"id": "wrong", "name": "Error"}],
-			"runes": [{"id": "breeding_split", "name": "Breeding Split"}],
+			"runes": [{"id": "breeding_split", "name": "Split Shot"}],
 			"laws": [],
 			"equipment": {"name": "Equipment", "description": "Description", "calibration": "Calibration", "parameter_source": "wrong"},
 		}],

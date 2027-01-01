@@ -1,6 +1,7 @@
 extends SceneTree
 
 const Battle := preload("res://src/game/side_battle.gd")
+const ShotRecord := preload("res://src/systems/shot_record.gd")
 const Sampler := preload("res://src/systems/arrow_group_sampler.gd")
 const Registry := preload("res://src/content/early_item_registry.gd")
 const Resolver := preload("res://src/systems/build_resolver.gd")
@@ -20,6 +21,7 @@ func _initialize() -> void:
 		_test_large_landed_group()
 		_test_stop_reasons()
 		_test_saturated_group()
+	_test_overlapping_shots()
 	_test_seeded_small_samples()
 	_test_seeded_large_samples()
 	for failure in failures:
@@ -59,6 +61,8 @@ func _start(battle: Battle, setup: Dictionary) -> Dictionary:
 
 func _test_large_landed_group() -> void:
 	var battle := Battle.new()
+	var record := ShotRecord.new()
+	battle.shot_progress.connect(record.observe)
 	var setup := _setup(1.0)
 	var foe := _start(battle, setup)
 	if foe.is_empty():
@@ -68,6 +72,14 @@ func _test_large_landed_group() -> void:
 	field.camera_left = roundf(foe.x*2) - 500
 	Assert.expect(field.target_at(Vector2(500,400)) == foe.id and field.target_at(Vector2(500,92)) == 0,
 		"body selection ignores clicks above a target", failures)
+	var near: float = foe.x
+	for direction in [-1,1]:
+		foe.x = battle.x + direction*float(battle.stats.d)
+		Assert.expect(field.beyond_reach(foe.id).is_empty(),"the edge of the bow range is reachable",failures)
+		foe.x += direction
+		Assert.expect(field.beyond_reach(foe.id).get("id",0)==foe.id,"one step farther gives a direction cue",failures)
+	foe.x = near
+	Assert.expect(field.beyond_reach(-1).is_empty(),"never warn about a missing enemy",failures)
 	field.free()
 	var initial_health: float = foe.hp
 	var reference := RandomNumberGenerator.new()
@@ -80,6 +92,8 @@ func _test_large_landed_group() -> void:
 	Assert.expect(battle.arrow_trace.shots == 1 and battle.arrow_trace.hits == 1
 		and battle.arrow_trace.peak == 1 and battle.arrow_trace.generation == 0,
 		"the first landed group is the root from one player shot", failures)
+	Assert.expect(battle.effects.any(func(fx): return fx.has("burst_tick") and not fx.follow_up),
+		"the bow starts the chain with its own impact",failures)
 	if not battle.arrows.is_empty():
 		var returning := battle.arrows[0]
 		Assert.expect(returning.contact == foe.x and returning.origin != foe.x and returning.turn_tick == battle.tick,
@@ -89,9 +103,12 @@ func _test_large_landed_group() -> void:
 	Assert.expect(foe.hp == initial_health - 511 * power and battle.hits == 511,
 		"256 co-located arrows must really land at generation 8 and deal 256 impacts", failures)
 	var impacts := battle.effects.filter(func(fx): return fx.has("burst_tick"))
-	Assert.expect(impacts.size() == 1 and impacts[0].burst_size == 256 and impacts[0].direction == 1
+	Assert.expect(impacts.size() == 1 and impacts[0].burst_size == 256 and impacts[0].follow_up and impacts[0].direction == 1
 		and impacts[0].burst_tick == battle.tick, "one directional burst follows the growing group", failures)
 	battle.step({})
+	var best := record.reading(battle.tick)
+	Assert.expect(best=={"hits":511,"waves":[1,2,4,8,16,32,64,128,256],"length":9,"stop":"expired","age":1},
+		"record only groups that land, including the first shot and the killing hit",failures)
 	var trace := battle.arrow_trace
 	Assert.expect(trace == {
 		"shots": 1, "hits": 511, "peak": 256, "generation": 8,
@@ -104,6 +121,34 @@ func _test_large_landed_group() -> void:
 	_start(battle, setup)
 	Assert.expect(battle.arrow_trace == Battle.EMPTY_ARROW_TRACE and trace.hits == 511,
 		"start resets the trace for the new leg and keeps the previous trace snapshot intact", failures)
+
+
+func _test_overlapping_shots() -> void:
+	var record := ShotRecord.new()
+	record.observe(30,1,"",1)
+	record.observe(31,1,"",1)
+	record.observe(32,1,"failed",1)
+	Assert.expect(record.reading(1).is_empty() and record.best_hits()==0,"do not pool launches or advertise single hits",failures)
+	record.observe(30,2,"",2)
+	var first := record.reading(2)
+	record.observe(31,2,"failed",3)
+	record.observe(30,4,"lost",4)
+	var best := record.reading(6)
+	Assert.expect(first.hits==3 and first.waves==[1,2] and first.stop=="","previous frame changed under a new hit",failures)
+	Assert.expect(record.best_hits()==7 and best.hits==7 and best.waves==[1,2,4] and best.age==2 and best.stop=="lost",
+		"keep the first tie and the real cause of the best shot ending",failures)
+	record.observe(40,1,"",7)
+	record.observe(40,10,"",8)
+	record.observe(40,0,"blocked",9)
+	best = record.reading(10)
+	Assert.expect(best.hits==11 and best.stop=="blocked" and best.age==2 and best.length==2,
+		"a shield must not add an extra generation",failures)
+	for i in 2000:
+		record.observe(60,Battle.MAX_ARROW_COUNT,"",10+i)
+	record.observe(60,0,"cleared",2010)
+	best = record.reading(2010)
+	Assert.expect(best.hits==Battle.MAX_COUNTER and best.waves.size()==ShotRecord.LIMIT and best.length==2000
+		and best.stop=="cleared","long chains need bounded history and a non-negative total",failures)
 
 
 func _test_stop_reasons() -> void:

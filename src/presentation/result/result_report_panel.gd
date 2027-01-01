@@ -12,6 +12,14 @@ const ResultTextScript = preload("res://src/presentation/result/result_text.gd")
 const Engraving := preload("res://src/presentation/result/result_engraving.gd")
 const ResultWidgetsScript = preload("res://src/presentation/result/result_widgets.gd")
 
+const ShotGraph := preload("res://src/presentation/result/shot_graph.gd")
+const LastHit := preload("res://src/presentation/result/last_hit.gd")
+const LostGear := preload("res://src/presentation/result/lost_gear.gd")
+const Plate := preload("res://src/presentation/result/settlement_plate.gd")
+const Inset := preload("res://src/presentation/result/reward_inset.gd")
+const Skills := preload("res://src/presentation/combat_skill_icons.gd")
+const Enamel := preload("res://src/presentation/art/enamel_icons.gd")
+const SEAL := preload("res://art/production/p1/northstar_v01/sunpin.png")
 const TITLE_TEXT := "Contract Results"
 const REPORT_DETAIL_TEXT := "Details"
 const REPORT_HIDE_TEXT := "Hide Battle Report"
@@ -23,11 +31,18 @@ var run_facts_label: Label
 var _growth_label: Label
 var _title_label: Label
 var _subtitle_label: Label
+var _crest: TextureRect
+var _record: HBoxContainer
+var _record_mark: TextureRect
+var _plate: Plate
+var _unlock: TextureRect
+var _metric_labels: Dictionary = {}
 var _metric_values: Dictionary = {}
 var _metric_tiles: Dictionary = {}
 var _report_detail_button: Button
 var _metrics_grid: GridContainer
 var _report_illustration: Control
+var _lost: LostGear
 var _report_scroll: ScrollContainer
 var _next_step_label: Label
 var _route_view: Control
@@ -37,6 +52,7 @@ var _evidence_bodies := {}
 var _evidence_marks := {}
 var _evidence_titles := {}
 var _arrow_summary: Label
+var _shot_graph: ShotGraph
 
 
 func build_header(root: Control) -> void:
@@ -49,6 +65,8 @@ func build_header(root: Control) -> void:
 	title_row.add_theme_constant_override("separation", 16)
 	header.add_child(title_row)
 	var crest := TextureRect.new()
+	_crest = crest
+	crest.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	crest.texture = ShellThemeScript.crafted_texture("crest")
 	crest.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	crest.custom_minimum_size = Vector2(54, 54)
@@ -62,6 +80,8 @@ func build_header(root: Control) -> void:
 	_title_label.add_theme_font_override("font", ShellThemeScript.ui_font())
 	_title_label.add_theme_color_override("font_color", ShellThemeScript.BONE)
 	title_row.add_child(_title_label)
+	_lost = LostGear.new()
+	title_row.add_child(_lost)
 	_growth_label = Label.new()
 	_growth_label.name = "CharacterGrowthSummary"
 	_growth_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -71,6 +91,11 @@ func build_header(root: Control) -> void:
 	_growth_label.add_theme_color_override("font_color", ResultWidgetsScript.GOLD)
 	_growth_label.visible = false
 	title_row.add_child(_growth_label)
+	_unlock = ResultWidgetsScript.icon_node(null,false)
+	_unlock.name = "TechniqueUnlock"
+	_unlock.custom_minimum_size = Vector2(48,48)
+	_unlock.hide()
+	title_row.add_child(_unlock)
 
 	_subtitle_label = ResultWidgetsScript.report_note("")
 	_subtitle_label.name = "ResultSubtitle"
@@ -99,6 +124,7 @@ func _build_metrics(parent: Control) -> void:
 		column.add_theme_constant_override("separation", 4)
 		tile.add_child(column)
 		var label := Label.new()
+		_metric_labels[key] = label
 		label.text = String(metric["label"])
 		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		label.add_theme_font_size_override("font_size", ResultWidgetsScript.METRIC_LABEL_FONT_SIZE)
@@ -120,13 +146,27 @@ func set_report_detail_visible(value: bool) -> void:
 	if _metrics_grid == null or _evidence_grid == null:
 		return
 	_metrics_grid.visible = not value
-	_next_step_label.visible = not _next_step_label.text.is_empty() and not (value and _arrow_summary.visible)
+	_next_step_label.visible = not _next_step_label.text.is_empty() and not value
+	_record.visible = _arrow_summary.visible and not value
+	_shot_graph.close()
+	_shot_graph.visible = not _shot_graph.summary.text.is_empty() and not value
 	_evidence_grid.visible = value
 	_report_illustration.visible = not value
 	for body in _evidence_bodies.values():
 		(body as Label).visible = value
 	_report_scroll.scroll_vertical = 0
 	_report_detail_button.text = REPORT_HIDE_TEXT if value else REPORT_DETAIL_TEXT
+
+
+func dismiss_disclosure() -> bool:
+	if _shot_graph.close():
+		_shot_graph.grab_focus()
+		return true
+	if not _evidence_grid.visible:
+		return false
+	set_report_detail_visible(false)
+	_report_detail_button.grab_focus()
+	return true
 
 
 func _on_report_detail_pressed() -> void:
@@ -170,10 +210,20 @@ func build(parent: Control) -> void:
 	column.add_theme_constant_override("separation", 8)
 	_report_scroll.add_child(column)
 	_build_metrics(column)
+	_record = HBoxContainer.new()
+	_record.name = "BestFlight"
+	_record.add_theme_constant_override("separation",9)
+	column.add_child(_record)
+	_record_mark = ResultWidgetsScript.icon_node(Enamel.get_icon("star"),false)
+	_record.add_child(_record_mark)
 	_arrow_summary = ResultWidgetsScript.report_note("")
+	_arrow_summary.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_arrow_summary.add_theme_font_size_override("font_size",22)
 	_arrow_summary.name = "ArrowSummary"
 	_arrow_summary.add_theme_color_override("font_color", ShellThemeScript.AMBER)
-	column.add_child(_arrow_summary)
+	_record.add_child(_arrow_summary)
+	_shot_graph = ShotGraph.new()
+	column.add_child(_shot_graph)
 	_room_progress = ProgressBar.new()
 	_room_progress.name = "RoomCompletionBar"
 	_room_progress.custom_minimum_size = Vector2(0, 6)
@@ -216,19 +266,9 @@ func build(parent: Control) -> void:
 	_report_illustration.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_report_illustration.clip_contents = true
 	column.add_child(_report_illustration)
-	var illustration := TextureRect.new()
-	illustration.texture = ShellThemeScript.reward_art()
-	illustration.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	illustration.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	illustration.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	illustration.modulate = Color(0.67, 0.63, 0.61)
-	illustration.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_report_illustration.add_child(illustration)
-	var frame := Engraving.new(Engraving.Kind.FRAME)
-	illustration.add_child(frame)
-	frame.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	# Extra artwork uses spare space only; dense reports keep their full reading area.
-	_report_illustration.resized.connect(func(): illustration.visible = _report_illustration.size.y >= 72)
+	_plate = Plate.new()
+	_report_illustration.add_child(_plate)
+	_shot_graph.mount(_report_illustration)
 
 
 func _build_evidence_cards(parent: Control) -> void:
@@ -280,19 +320,42 @@ func set_metric(key: String, text_value: String, color: Color, visible: bool = t
 func apply_locale(result: Dictionary, contract: Dictionary) -> void:
 	var run := ArrowNotes.readings(result)
 	_arrow_summary.visible = not run.is_empty()
+	_record.visible = _arrow_summary.visible and not _evidence_grid.visible
+	_evidence_bodies.unverified.tooltip_text = ""
+	_evidence_titles.next.text = "Next Step"
+	_evidence_titles.bottleneck.text = "Last hit" if result.get("outcome")=="defeat" else "Hazard Notes"
 	_evidence_titles.observed.text = "This Run's Performance" if run.is_empty() else "Arrow hits"
 	_evidence_titles.unverified.text = "Build Progress" if run.is_empty() else "Chain ends"
 	if not run.is_empty():
 		_arrow_summary.text = ArrowNotes.headline(run)
+		_arrow_summary.mouse_filter = Control.MOUSE_FILTER_PASS
+		_arrow_summary.tooltip_text = ArrowNotes.GENERATION if run.peak<=1 else ArrowNotes.SIMULTANEOUS
+		var best: bool = run.peak>1 and run.peak>run.previous_peak
+		_record_mark.texture = Enamel.get_icon("star") if best else Skills.emblem("piercing_arrow",32)
+		_arrow_summary.add_theme_color_override("font_color",Color("ffd589") if best else Color("a7f0df"))
 		_evidence_bodies.observed.text = ArrowNotes.performance(run)
 		_evidence_bodies.observed.tooltip_text = _evidence_bodies.observed.text
 		_evidence_bodies.unverified.text = ArrowNotes.endings(run)
+	_present_shot(ArrowNotes.best_shot(result,run))
+	_offer_observation(result,run)
 	var mode := ResultTextScript.first_text([result.get("mode", ""), contract.get("mode", "")])
 	var contract_name := ResultTextScript.first_text([contract.get("name", ""), contract.get("title", ""),
 		result.get("contract_id", ""), contract.get("contract_id", "")])
 	contract_name = String(ContractTitles.get(contract_name, contract_name))
 	var context: Array[String] = []
-	for value in [contract_name, mode, ResultTextScript.first_reward_headline(result).strip_edges()]:
+	if contract_name.ends_with(" · AUTO") and mode.to_upper()=="AUTO":
+		mode = ""
+	var reward_name := ResultTextScript.first_reward_headline(result).strip_edges()
+	if result.get("expedition",false) and "first_reward_tags" in result:
+		if "breeding_split_item" in result.first_reward_tags or "pack_hunt_mark_item" in result.first_reward_tags:
+			reward_name = "First-clear reward"
+		elif "hunter_mark_skill" in result.first_reward_tags:
+			reward_name = "Equipment comparison unlocked" if "equipment_compare_unlock" in result.first_reward_tags else ""
+		elif "dash_skill" in result.first_reward_tags:
+			reward_name = ""
+		elif "early_campaign_complete" in result.first_reward_tags:
+			reward_name = ""
+	for value in [contract_name, mode, reward_name]:
 		if not value.is_empty():
 			context.append(String(TranslationServer.translate(value)))
 	if result.has("hunt_rank"):
@@ -300,27 +363,95 @@ func apply_locale(result: Dictionary, contract: Dictionary) -> void:
 		context.append(String(TranslationServer.translate("Rank %d/3")) % rank)
 		if result.get("outcome") == "victory":
 			context.append(String(TranslationServer.translate("Next rank unlocked" if rank < 3 else "Hunt mastered")))
+	# On a mixed receipt, the gear fills the main column and a wrapped
+	# dodge tip can leave too little room for an opponent portrait.
+	var hit := LastHit.record(result)
+	if not hit.is_empty() and result.get("expedition",false) and not ResultTextScript.equipment_entries(result,UiKit.as_dictionary(result.get("rewards",{}))).is_empty():
+		var who := tr(LastHit.opponent(hit.source,hit))
+		var how := tr(LastHit.move_name(hit))
+		var blow := who+"   ·   "+how if who!=how else who
+		context.append(tr("Last hit")+"   "+blow+"   ·   "+tr("%s damage")%LastHit.HudText.plain_number(hit.damage))
 	_subtitle_label.text = " · ".join(context)
 	_subtitle_label.visible = not context.is_empty()
 
 	var growth := UiKit.as_dictionary(result.get("character_growth", {}))
 	var earned_xp := int(growth.get("experience_delta", 0))
+	_lost.present(result)
 	_growth_label.visible = earned_xp > 0
+	_unlock.hide()
 	if not _growth_label.visible:
 		return
 	var level_before := int(growth.get("level_before", 1))
 	var level_after := int(growth.get("level_after", 1))
 	var level := "Lv.%d → %d" % [level_before, level_after] if level_before < level_after else "Lv.%d" % level_after
 	_growth_label.text = String(TranslationServer.translate("XP +%d   %s" % [earned_xp, level]))
-	for rule: Dictionary in RangerSkillRules.TECHNIQUES.values():
+	for key in RangerSkillRules.TECHNIQUES:
+		var rule: Dictionary = RangerSkillRules.TECHNIQUES[key]
 		if level_before < rule.level and level_after >= rule.level:
+			_unlock.texture = Skills.emblem(key,58)
+			_unlock.show()
 			_growth_label.text += "   · %s  [%s]" % [tr(rule.title), rule.key]
 	var talent_points := int(growth.get("talent_points_delta", 0))
 	if talent_points > 0:
 		_growth_label.text += String(TranslationServer.translate("   Talent Points +%d" % talent_points))
 
 
+func _present_shot(shot: Dictionary) -> void:
+	_shot_graph.present(shot,_evidence_grid.visible)
+	if not shot.is_empty():
+		_evidence_bodies.observed.text += "\n"+tr("Best shot  ·  %s hits") % ArrowNotes.Count.compact(shot.hits)
+		_evidence_bodies.observed.tooltip_text += "\n"+_shot_graph.accessibility_name
+
+
+# The highest count is a recorded volley, independent of the growth
+# prediction. Frame the next change as an experiment the player can try.
+func _offer_observation(result: Dictionary, run: Dictionary) -> void:
+	if not result.get("expedition",false):
+		return
+	if result.get("outcome")=="defeat":
+		var hit := LastHit.record(result)
+		var fact := LastHit.details(result,hit)
+		_evidence_bodies.bottleneck.text = fact
+		_evidence_bodies.bottleneck.tooltip_text = fact
+		var idea := LastHit.idea(result,hit)
+		_evidence_titles.next.text = "Try next"
+		if idea.is_empty() and hit.get("source")=="threshold_colossus" and hit.get("site","")=="":
+			_evidence_titles.next.text = "Attack order"
+			var order := PackedStringArray()
+			for attack in LastHit.MOVES.threshold_colossus:
+				order.append("%d   %s"%[order.size()+1,tr(LastHit.Status.ATTACK_NAMES[attack])])
+			idea = "\n".join(order)
+		_evidence_bodies.next.text = idea if not idea.is_empty() else Inset.recovery_hint(result)
+		return
+	if run.is_empty():
+		return
+	if not UiKit.as_dictionary(result.get("primary_bottleneck",{})).is_empty():
+		return
+	_evidence_titles.bottleneck.text = "Largest group"
+	_evidence_bodies.bottleneck.text = tr("This run  %d\nPrevious best  %d") % [run.peak,run.previous_peak]
+	var speed := ResultTextScript.speed_goals(result)
+	if speed.y>0:
+		_evidence_bodies.bottleneck.text += "\n" + tr("Speed goals  %d / %d")%[speed.x,speed.y]
+	if result.get("outcome")=="final_victory" or ResultTextScript.is_first_proxy_unlock(result,UiKit.as_dictionary(result.get("rewards",{}))):
+		return
+	_evidence_titles.next.text = "Try next"
+	var tags := UiKit.as_array(result.get("first_reward_tags",[]))
+	if "breeding_split_item" in tags:
+		_evidence_bodies.next.text = "Compare the new gloves at Loadout."
+	elif "pack_hunt_mark_item" in tags:
+		_evidence_bodies.next.text = "Try the ring with Split Shot at Iven’s Range."
+	elif run.blocked>0 and (run.hits==0 or run.blocked>=maxi(run.expired,maxi(run.failed,run.lost))):
+		_evidence_bodies.next.text = "Compare the same build against unshielded foes." if result.get("mode")=="Auto" else "Wait for the shield to drop before firing."
+	elif run.expired>0 and run.expired>=maxi(run.failed,run.lost):
+		_evidence_bodies.next.text = "Raise Chain Duration at Iven’s Range."
+	elif run.lost>run.failed:
+		_evidence_bodies.next.text = "Try more Range to reach the next foe." if result.get("mode")=="Auto" else "Fire into a group, or add Range."
+	else:
+		_evidence_bodies.next.text = "Look for gear with Chain Chance."
+
+
 func apply_evidence(result: Dictionary) -> void:
+	_plate.present(result)
 	var route := ResultTextScript.reported_route_steps(result)
 	_route_view.visible = not route.is_empty()
 	_route_view.present(route)
@@ -339,7 +470,11 @@ func apply_evidence(result: Dictionary) -> void:
 		if not reading.is_empty(): observed.append("%s %s" % [pair[1],reading])
 	_evidence_bodies.observed.text = "\n".join(observed) if not observed.is_empty() else "No combat readings available. Missing values are not counted as zero."
 	_evidence_bodies.observed.tooltip_text = "Actual recorded time, kills, and casts for this run."
-	_evidence_bodies.unverified.text = "This run settles combat and loot only.\nVisit Training for build growth conclusions."
+	_evidence_bodies.unverified.text = "Test how your arrows grow at Iven’s Range." if result.get("expedition",false) else "This run settles combat and loot only.\nVisit Training for build growth conclusions."
+	# For the road, apply_locale composes the hit and advice independently.
+	if result.get("expedition",false) and result.get("outcome")=="defeat":
+		_evidence_marks.bottleneck.set_warning(true)
+		return
 	var diagnosis := ResultTextScript.defeat_diagnosis_text(result)
 	var bottleneck := UiKit.as_dictionary(result.get("primary_bottleneck", {})) if not diagnosis.is_empty() else {}
 	var title := String(bottleneck.get("title", "")).strip_edges()
@@ -348,26 +483,55 @@ func apply_evidence(result: Dictionary) -> void:
 	var source := ResultTextScript.failure_source_text(failure_reason) if not failure_reason.is_empty() else ResultTextScript.first_text([result.get("error", "")])
 	_evidence_bodies.bottleneck.text = title if not title.is_empty() else "No clear combat bottleneck was found this run."
 	if not source.is_empty() and title.is_empty():
-		_evidence_bodies.bottleneck.text += "\nThis run ended before completion."
+		_evidence_bodies.bottleneck.text = source if not failure_reason.is_empty() else "This run ended before completion."
 	_evidence_bodies.bottleneck.tooltip_text = diagnosis + "\n" + source + "\n" + ResultTextScript.defeat_report_text(result)
-	_evidence_marks.bottleneck.set_warning(not title.is_empty())
+	_evidence_marks.bottleneck.set_warning(not title.is_empty() or not failure_reason.is_empty())
 	if not action.is_empty():
 		_evidence_bodies.next.text = action
 	elif String(result.get("outcome", "")) == "final_victory":
 		_evidence_bodies.next.text = "This journey is complete.\nView the epilogue to look back."
 	elif ResultTextScript.is_first_proxy_unlock(result, UiKit.as_dictionary(result.get("rewards", {}))):
-		_evidence_bodies.next.text = "Four Common cores obtained.\nInstall them in town to send your proxy out."
+		_evidence_bodies.next.text = "Choose the Auto Trial at the East Gate." if ResultTextScript.starter_ready(result,UiKit.as_dictionary(result.get("rewards",{}))) else "Check your cores at the Proxy Bay."
 	else:
-		_evidence_bodies.next.text = "Return to Hearthside to sort equipment,\nor visit Training to keep studying your build."
+		_evidence_bodies.next.text = "Sort your gear in Loadout. Try a new build at Iven’s Range." if result.get("expedition",false) else "Return to Hearthside to sort equipment,\nor visit Training to keep studying your build."
 
 ## Preserve reported readings, including zero, and hide fields absent from the receipt.
 func apply_metrics(result: Dictionary, outcome: String) -> void:
-	_metrics_grid.columns = 2 if result.get("expedition", false) else ResultWidgetsScript.METRIC_COLUMNS
+	var road: bool = result.get("expedition", false)
+	_metrics_grid.columns = 2 if road else ResultWidgetsScript.METRIC_COLUMNS
+	var run := ArrowNotes.readings(result)
+	var won := outcome in ["victory","final_victory"]
+	var omit_outcome := road and run.is_empty() and (won or outcome=="defeat")
+	if omit_outcome:
+		_metrics_grid.columns = 3
+	_crest.texture = SEAL if won else Enamel.get_icon("light")
+	_crest.custom_minimum_size = Vector2(144,54) if won else Vector2(54,54)
+	_title_label.text = (ResultTextScript.reading_text("outcome",result) if won else "Defeat") if road and (won or outcome=="defeat") else TITLE_TEXT
+	_title_label.add_theme_color_override("font_color",Color("ffdf9f") if won else Color("f9cdbe"))
+	_metric_labels.outcome.text = "Result"
+	_metric_labels.elapsed.text = "Time" if road else "Actual Time"
+	_metric_labels.casts.text = "Shots fired" if road and not run.is_empty() else "Casts"
 	for metric_value in ResultTextScript.METRICS:
 		var metric: Dictionary = metric_value
 		var key := String(metric["key"])
 		var reading := ResultTextScript.reading_text(key, result)
-		set_metric(key, reading if not reading.is_empty() else "—", ResultTextScript.metric_color(key, outcome), not reading.is_empty())
+		if key in ["outcome","casts"]:
+			var title: Label = _metric_labels[key]
+			var amount: Label = _metric_values[key]
+			title.tooltip_text = ""
+			amount.tooltip_text = ""
+			if road and not run.is_empty():
+				if key == "outcome":
+					title.text = "Arrow hits"
+					title.tooltip_text = ArrowNotes.HITS
+					reading = ArrowNotes.Count.compact(run.hits)
+				else:
+					title.tooltip_text = ArrowNotes.SHOTS
+					reading = ArrowNotes.Count.compact(run.shots)
+				title.mouse_filter = Control.MOUSE_FILTER_PASS
+				amount.mouse_filter = Control.MOUSE_FILTER_PASS
+				amount.tooltip_text = title.tooltip_text
+		set_metric(key, reading if not reading.is_empty() else "—", ResultTextScript.metric_color(key, outcome), not reading.is_empty() and not (omit_outcome and key=="outcome"))
 
 
 ## The folded battle copy behind the F10 accessors, then the visible evidence cards.
@@ -382,4 +546,6 @@ func apply_report(result: Dictionary, contract: Dictionary) -> void:
 
 func apply_follow_up(result: Dictionary, outcome: String, proxy_component_count: int) -> void:
 	_next_step_label.text = ResultTextScript.follow_up_text(result, outcome, proxy_component_count)
+	if result.get("expedition",false) and outcome in ["defeat","error"]:
+		_next_step_label.text = Inset.recovery_hint(result) if outcome=="defeat" and not ResultTextScript.equipment_entries(result,UiKit.as_dictionary(result.get("rewards",{}))).is_empty() else ""
 	_next_step_label.visible = not _next_step_label.text.is_empty()

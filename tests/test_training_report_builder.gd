@@ -52,18 +52,18 @@ func _test_action_precedence_and_order(failures: Array[String]) -> void:
 		"missing_interfaces": ["experimental_link", "breedable_event"],
 		"growth_classification": "exponential",
 	})
-	_expect(first == "Add the Breedable Child Arrows interface so descendants can keep branching.",
+	_expect(first == "Wear gloves with Split Shot, then look for Shared Prey on a ring.",
 		"action: breedable_event must outrank other gaps and growth advice", failures)
 	var second := TrainingReportBuilder.action({"missing_interfaces": ["branch_target_history"]})
-	_expect(second == "Add the Branch Target History interface to keep tracking branched descendants.",
+	_expect(second == "Wear a ring with Shared Prey so a successful chain sends two arrows.",
 		"action: branch history must outrank growth advice", failures)
 	var fallback := TrainingReportBuilder.action({
 		"missing_interfaces": ["lineage_lifetime_pause", "experimental_link"],
 	})
 	_expect(fallback.contains(", ") and fallback.contains("experimental_link"),
 		"action: remaining interfaces must use sorted shared names and retain unknown ids", failures)
-	_expect(TrainingReportBuilder.action({"growth_classification": "critical"}) == "Try a small increase in continuation chance, then test whether growth exceeds critical.",
-		"action: critical growth sentence must remain unchanged", failures)
+	_expect(TrainingReportBuilder.action({"growth_classification": "critical"}) == "Raise Chain Chance a little and test for exponential growth.",
+		"action: critical growth advice uses the stat shown on gear", failures)
 
 
 func _test_report_shape_and_alias_isolation(failures: Array[String]) -> void:

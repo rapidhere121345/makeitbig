@@ -11,6 +11,7 @@ extends Node
 
 signal completed(result: Dictionary)
 signal abandoned(result: Dictionary)
+signal gear_secured(count: int)
 
 
 ## Starts the session. Implementations must override this.
@@ -23,8 +24,17 @@ func continues_in_place() -> bool:
 	return false
 
 
+func score_intensity() -> int:
+	return 0
+
+
 func set_effects_volume(_value: float) -> void:
 	pass
+
+
+## Snapshot for the pause menu. An empty context uses general bindings.
+func help_context() -> Dictionary:
+	return {}
 
 
 func release_manual_controls() -> void:

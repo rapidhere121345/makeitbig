@@ -49,11 +49,24 @@ func _initialize() -> void:
 			completed += 1
 	if paths.size() != 75 or completed != 75:
 		failures.append("expected 75 complete imported texture checks, got %d/%d" % [completed, paths.size()])
+	# Every Northstar output, including masters used directly, must survive
+	# export with identical RGBA values. Art verification checks coverage.
+	var recipe: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(
+			"res://docs/art-production/northstar-v01/recipe.json"))
+	var runtime_count := 0
+	for entry: Dictionary in recipe.masters + recipe.derived:
+		var path := String(entry.path)
+		if path.begins_with("art/production/p1/northstar_v01/"):
+			runtime_count += 1
+			if _check_texture("res://" + path, failures):
+				completed += 1
+	if runtime_count == 0:
+		failures.append("no Northstar textures recorded")
 	if not failures.is_empty():
 		printerr("GENERATED_TEXTURE_IMPORT_FAIL ", failures)
 		quit(1)
 		return
-	print("GENERATED_TEXTURE_IMPORT_PASS 75 exact RGBA8 images")
+	print("GENERATED_TEXTURE_IMPORT_PASS %d exact RGBA8 images" % completed)
 	quit(0)
 
 

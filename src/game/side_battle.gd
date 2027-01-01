@@ -1,6 +1,9 @@
 extends RefCounted
 ## One world unit is two logical screen pixels. Positions, collision, windups
 ## and pickups all share the same horizontal axis and 30 Hz clock.
+# A group lands or stops. This read-only event carries no live game objects.
+signal shot_progress(release: int, landed: int, stop: String, at_tick: int)
+const Bands := preload("res://src/content/proxy_range_rules.gd")
 const Hunts := preload("res://src/systems/stonechannel.gd")
 const Journey := preload("res://src/game/expedition.gd")
 const Skills := preload("res://src/content/ranger_skill_rules.gd")
@@ -14,12 +17,14 @@ const ArrowSampler := preload("res://src/systems/arrow_group_sampler.gd")
 const RATE := Skills.TICKS_PER_SECOND
 const LENGTH := 940.0
 const EDGE := 32.0
+const FIRELINE_STEP := 1.8
 const CHARGE_STEP := 26.0
 const CHARGE_RADIUS := 28.0
 const WALK_STEP := 138.0 / RATE
+const PHASE_TWO_AT := 0.60
 const BOSS := "threshold_colossus"
 const ACTIONS := {"melee_pursuer":"contact", "fan_ranged":"fan", "charging_raider":"charge"}
-const LABELS := {"melee_pursuer":"Melee Pursuer", "fan_ranged":"Fan Ranged", "charging_raider":"Charging Raider", BOSS:"Threshold Colossus"}
+const LABELS := Profiles.DISPLAY_NAMES
 const WINDUPS := ["slam", "sweep", "lane"]
 # Multiplicity stays exactly representable when converted to float for damage.
 # Even doubling the largest group fits in a signed integer before saturation.
@@ -82,7 +87,10 @@ var release_tick := 0
 var last_shot_tick := -100
 var marked := 0
 var mark_end := 0
+var pursuit_id := 0
+var pursuit_end := 0
 var rhythm := 0
+var quickdraw_tick := -100
 var first_critical := true
 var reserve := 0.0
 var shots := 0
@@ -90,9 +98,11 @@ var hits := 0
 var defeated := 0
 var last_damage := -100
 var damage_source := ""
+var finishing_blow := {}
 var outcome := ""
 var end_tick := 0
 var boss_room := false
+var guardian_health_limit := 0.0
 var event_id := 0
 var loot_queued := false
 var bonus_time := false
@@ -107,7 +117,10 @@ var earned: Array[String] = []
 var missed := false
 
 func start(data: Dictionary) -> Dictionary:
+	finishing_blow = {}
 	arrow_trace = EMPTY_ARROW_TRACE.duplicate()
+	pursuit_id = 0
+	pursuit_end = 0
 	config = data.duplicate(true)
 	room = config.get("room", {})
 	hunt_rank = int(config.get("room_plan", {}).get("hunt_rank", 0))
@@ -136,6 +149,8 @@ func start(data: Dictionary) -> Dictionary:
 	bonus_time = false
 	loot.reset()
 	drops.clear()
+	prioritise = false
+	band = 0.0
 	auto = config.mode == "Auto"
 	smoke_driver = bool(config.get("automation_smoke",false))
 	if auto:
@@ -144,7 +159,7 @@ func start(data: Dictionary) -> Dictionary:
 			return {"ok":false, "error":"invalid_resolved_proxy_build"}
 		for core in proxy.get("cores", []):
 			if core.behavior_id == "distance_keeping_gait":
-				band = {"near":0.34, "mid":0.57, "far":0.78}[core.settings.distance_band]
+				band = Bands.RETREAT[core.settings.distance_band]
 			if core.behavior_id == "marking_prism":
 				prioritise = true
 	var seed_value := int(config.get("seed", 1))
@@ -167,6 +182,7 @@ func start(data: Dictionary) -> Dictionary:
 		if not loaded.ok:
 			return loaded
 	boss_room = room.get("boss_id", "") == BOSS
+	guardian_health_limit = 0.0
 	_authored_waves.clear()
 	var authored: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://content/rooms/combat/encounter_waves.json"))
 	for wave in authored.rooms.get(room.room_id, {}).get("waves", []):
@@ -225,6 +241,8 @@ func _spawn(kind: String, at: float, elite: bool) -> void:
 		health *= 1.0 + 0.32 * float(expedition.cleared) / expedition.total
 		if hunt_rank > 0:
 			health *= 1.0 + 0.18 * hunt_rank + (0.6 if elite else 0.0)
+	if boss:
+		guardian_health_limit = health
 	foes.append({"id":last_id, "kind":kind, "x":clampf(at, EDGE, right_edge), "dir":-1 if at>x else 1,
 		"hp":health, "max":health, "profile":profile, "elite":elite, "boss":boss, "phase":1,
 		"next":tick + (26 if boss else 9), "cycle":0, "action":"", "until":0, "flash":0, "moving":false,
@@ -260,6 +278,35 @@ func target() -> Dictionary:
 			score = distance
 	return best
 
+# A spent mark guides the next draws only. Explicit aim takes priority and
+# neither Auto's movement nor a fresh Mark borrows this targeting window.
+func shot_target() -> Dictionary:
+	if pursuit_id != 0 and aim_id == 0 and marked == 0 and tick < pursuit_end:
+		var remembered := by_id(pursuit_id)
+		if not remembered.is_empty() and absf(remembered.x-x) <= stats.d:
+			return remembered
+	return target()
+
+
+func _advance_mark() -> void:
+	if pursuit_id != 0 and (tick >= pursuit_end or by_id(pursuit_id).is_empty()):
+		pursuit_id = 0
+	if marked == 0:
+		return
+	var prey := by_id(marked)
+	if prey.is_empty():
+		marked = 0
+		return
+	var grace := int(talents.get("lost_mark_candidate_ticks", 0))
+	if tick < mark_end and (grace == 0 or absf(prey.x-x) <= stats.d * Skills.HUNTER_MARK_RANGE_MULTIPLIER):
+		return
+	if grace > 0:
+		pursuit_id = marked
+		pursuit_end = tick + grace
+	marked = 0
+	mark_end = 0
+
+
 func shielded(foe: Dictionary) -> bool:
 	return foe.elite and "periodic_barrier" in room.elite_rule_ids and tick % Director.ELITE_BARRIER_PERIOD_TICKS < Director.ELITE_BARRIER_ACTIVE_TICKS
 
@@ -275,7 +322,7 @@ func _auto_intent() -> Dictionary:
 		return action
 	var dx: float = t.get("x",x) - x
 	var dist := absf(dx)
-	if dist > stats.d * 0.88:
+	if dist > stats.d * Bands.APPROACH:
 		action.move = signf(dx)
 	elif not t.is_empty() and dist < stats.d * band and x > EDGE+15 and x < right_edge-15:
 		action.move = -signf(dx)
@@ -340,24 +387,27 @@ func step(input: Dictionary) -> void:
 	if outcome in ["defeat","abandoned","timeout"]:
 		return
 	tick += 1
+	sounds.clear()
 	# Commit at the next tick boundary, before a new movement input can
 	# carry the Ranger beyond a pickup accepted at the edge of its radius.
 	if loot_queued:
 		var receipts := loot.process_pickups(tick,hp,Vector2(x,0),outcome!="",outcome=="victory")
 		for receipt in receipts:
 			if receipt.ok:
-				var fx := _effect(receipt.entity.position.x, "pickup", 15)
+				var count: int = receipt.item.affixes.size()
+				var fx := _effect(receipt.entity.position.x,"pickup",67+14*maxi(0,count-1))
 				fx.base_id = receipt.item.base_item_id
-				fx.shrine_x = expedition.shrine_x if expedition != null else INF
-				fx.treasure = expedition != null and expedition.treasure
+				fx.title = loot.item_name(receipt.entity,immortal)
+				fx.affixes = count
+				fx.modifiers = loot.inspect_drop(receipt.entity,immortal).get("modifiers",[])
+				fx.modifier = fx.modifiers.front() if not fx.modifiers.is_empty() else {}
+				_sound("equipment_collected")
 		_refresh_drops()
 		loot_queued = false
 	effects = effects.filter(func(fx): return tick - fx.start < fx.life)
-	sounds.clear()
 	for key in counters:
 		counters[key] = maxi(0, counters[key] - 1)
-	if tick >= mark_end or by_id(marked).is_empty():
-		marked = 0
+	_advance_mark()
 	if spire != null and outcome == "":
 		spire.advance(tick)
 	var action := _auto_intent() if auto or smoke_driver else input.duplicate()
@@ -410,7 +460,7 @@ func step(input: Dictionary) -> void:
 			if waves.is_empty():
 				if expedition != null:
 					attacks.clear()
-					arrows.clear()
+					_close_flights("cleared")
 					draw_id = 0
 					if not expedition.cleared_pack(self):
 						_pickup(collect)
@@ -430,6 +480,20 @@ func step(input: Dictionary) -> void:
 				if site != "blight":
 					hp = minf(maximum, hp + maximum * 0.15)
 	_pickup(collect)
+
+# The same rules feed the combat counters and the sweep on each icon.
+func cooldown_ticks(id: String) -> int:
+	if spire != null:
+		if id == "dash":
+			return 17 if "spring" in spire.kit else 26
+		if id == "hunter_mark":
+			return 14
+	return Skills.cooldown_ticks(id, talents)
+
+
+func mark_duration_ticks() -> int:
+	return Skills.mark_duration_ticks(talents)
+
 
 func _player(action: Dictionary) -> void:
 	var move := clampf(float(action.get("move", 0)), -1.0, 1.0)
@@ -454,25 +518,27 @@ func _player(action: Dictionary) -> void:
 			mobility = key
 			pending.erase(key)
 			if key == "dodge":
-				counters.dodge = maxi(1, roundi(Skills.DODGE_COOLDOWN_TICKS * (1.0 - float(talents.get("dodge_cooldown_reduction",0)))))
+				counters.dodge = cooldown_ticks("basic_dodge")
 				motion_left = Skills.DODGE_DURATION_TICKS
 				velocity = dir * Skills.DODGE_SPEED / RATE
 				_sound("attack_resolved", "ranger", "avoided")
 			else:
-				counters.dash = Skills.DASH_COOLDOWN_TICKS
-				motion_left = maxi(1,roundi(Skills.DASH_DURATION_TICKS * (1.0 + float(talents.get("dash_duration_multiplier",0)))))
+				_sound("dash_started")
+				counters.dash = cooldown_ticks("dash")
+				motion_left = Skills.dash_duration_ticks(talents)
 				velocity = dir * Skills.DASH_TOTAL_DISTANCE / motion_left
 				if spire != null:
 					spire.dash_target = marked
-					counters.dash = 17 if "spring" in spire.kit else 26
 					velocity = dir * 64.0 / motion_left
 				rhythm = 3 if rhythm == 2 else 0
-			if draw_id != 0:
+			if draw_id != 0 and not talents.get("mobility_preserves_mark_and_lineage", false):
 				draw_id = 0
 				counters.attack = 0
 			facing = dir
 			break
 	if motion_left > 0:
+		if pending.has("attack") and talents.get("mobility_preserves_mark_and_lineage", false):
+			pending.attack.until += 1
 		x = clampf(x + velocity, EDGE, right_edge)
 		motion_left -= 1
 		return
@@ -488,12 +554,12 @@ func _player(action: Dictionary) -> void:
 	if spire != null and not spire.can_mark(tick):
 		action.erase("mark")
 	if action.get("mark", false) and "hunter_mark" in skills and counters.mark == 0 and not t.is_empty() and absf(t.x - x) <= stats.d * Skills.HUNTER_MARK_RANGE_MULTIPLIER:
+		pursuit_id = 0
 		marked = t.id
-		mark_end = tick + roundi(Skills.HUNTER_MARK_DURATION_TICKS * (1.0 + float(talents.get("hunter_mark_duration_multiplier", 0))))
-		counters.mark = Skills.HUNTER_MARK_COOLDOWN_TICKS
+		mark_end = tick + mark_duration_ticks()
+		counters.mark = cooldown_ticks("hunter_mark")
 		if spire != null:
 			spire.mark(tick)
-			counters.mark = 14
 		rhythm = 2 if rhythm == 1 else 0
 	if draw_id != 0:
 		var locked := by_id(draw_id)
@@ -505,16 +571,22 @@ func _player(action: Dictionary) -> void:
 			if tick >= release_tick:
 				_release(locked)
 				draw_id = 0
-	if pending.has("attack") and counters.attack == 0 and not t.is_empty() and absf(t.x - x) <= stats.d:
+	if pending.has("attack") and counters.attack == 0:
+		t = shot_target()
+		if t.is_empty() or absf(t.x - x) > stats.d:
+			return
 		pending.erase("attack")
 		draw_id = t.id
 		facing = 1 if t.x >= x else -1
 		var delay := Skills.PIERCING_ARROW_WINDUP_TICKS
+		quickdraw_tick = -100
 		if rhythm == 3:
 			delay = int(talents.get("three_skill_rhythm_windup_ticks", delay))
+			if delay < Skills.PIERCING_ARROW_WINDUP_TICKS:
+				quickdraw_tick = tick
 		rhythm = 1
 		release_tick = tick + delay
-		counters.attack = Skills.PIERCING_ARROW_COOLDOWN_TICKS
+		counters.attack = cooldown_ticks("piercing_arrow")
 
 func _technique(key: String, aim: Dictionary) -> bool:
 	var rule: Dictionary = Skills.TECHNIQUES[key]
@@ -533,8 +605,10 @@ func _technique(key: String, aim: Dictionary) -> bool:
 			return false
 	counters[key] = rule.cooldown_ticks
 	shots += 1
-	_effect(center, key, rule.life, "", rule.radius)
-	_sound("projectile_spawned")
+	var effect := _effect(center,key,rule.life,"",rule.radius)
+	effect.boss = aim.boss
+	effect.direction = facing
+	_sound("frost_cast" if key == "frost" else "volley_cast")
 	var power: float = rule.power * stats.damage
 	if expedition != null and expedition.charges > 0:
 		power *= Journey.MIGHT
@@ -552,11 +626,14 @@ func _technique(key: String, aim: Dictionary) -> bool:
 	return true
 
 
-func _damage_target(foe: Dictionary, power: float, count: int, critical: bool, direction := 0) -> void:
+func _damage_target(foe: Dictionary, power: float, count: int, critical: bool, direction := 0, follow_up := false) -> void:
 	var multiplier := Skills.HUNTER_MARK_DAMAGE_MULTIPLIER if foe.id == marked else 1.0
 	var amount := power * multiplier * count
 	if spire == null:
-		foe.hp = maxf(0, foe.hp - amount)
+		# The straw round accepts ordinary impacts and returns for as
+		# long as the player wants to practise. It cannot die or pay loot.
+		if not foe.get("practice",false):
+			foe.hp = maxf(0, foe.hp - amount)
 	else:
 		# A whole arrow group multiplied by an integer power is a
 		# finite decimal coefficient, even when the product exceeds int64.
@@ -573,9 +650,11 @@ func _damage_target(foe: Dictionary, power: float, count: int, critical: bool, d
 		hit.burst_tick = tick
 		hit.direction = direction
 		hit.burst_size = count
+		hit.follow_up = follow_up
 	elif direction != 0 and count > hit.burst_size:
 		# A bigger group may arrive while the previous sparks are in flight.
 		hit.burst_size = count
+		hit.follow_up = follow_up
 		hit.direction = direction
 	_sound("damage_applied")
 	if foe.hp == 0:
@@ -585,6 +664,14 @@ func _damage_target(foe: Dictionary, power: float, count: int, critical: bool, d
 # Saturate totals before addition to keep very large impacts and labels finite.
 static func _add_impact_counts(total: int, count: int) -> int:
 	return total + mini(count, MAX_COUNTER - total)
+
+
+## The crest follows one accepted draw through release. Losing the
+## target or interrupting the draw extinguishes it immediately.
+func quickdraw_age() -> int:
+	if quickdraw_tick<0 or (draw_id==0 and last_shot_tick<quickdraw_tick):
+		return -1
+	return tick-quickdraw_tick
 
 
 func _release(foe: Dictionary) -> void:
@@ -600,7 +687,7 @@ func _release(foe: Dictionary) -> void:
 	if crit and first_critical:
 		first_critical = false
 		extra = int(talents.get("first_critical_bonus_generations", 0))
-	arrows.append({"origin":x, "x":x, "target":foe.id, "start":tick, "expiry":tick+roundi(stats.T*RATE),
+	arrows.append({"shot":shots, "origin":x, "x":x, "target":foe.id, "start":tick, "expiry":tick+roundi(stats.T*RATE),
 		"bonus":extra, "damage":payload, "crit":crit, "count":1, "dir":facing, "generation":0})
 	_sound("projectile_spawned")
 
@@ -615,6 +702,7 @@ func _flight() -> void:
 			foe = target()
 			if foe.is_empty() or absf(foe.x - arrow.x) > stats.d:
 				arrow_trace.lost += 1
+				shot_progress.emit(arrow.get("shot",0),0,"lost",tick)
 				continue
 			arrow.target = foe.id
 			arrow.origin = arrow.x
@@ -622,6 +710,7 @@ func _flight() -> void:
 		if tick > arrow.expiry and arrow.bonus <= 0:
 			_effect(arrow.x, "expire", 6)
 			arrow_trace.expired += 1
+			shot_progress.emit(arrow.get("shot",0),0,"expired",tick)
 			reserve = maxf(reserve, arrow.damage * float(talents.get("expiry_payload_retention",0)))
 			continue
 		var dx: float = foe.x - arrow.x
@@ -636,6 +725,7 @@ func _flight() -> void:
 			_effect(foe.x, "release", 3, "", foe.x - arrow.origin)
 		if shielded(foe):
 			arrow_trace.blocked += 1
+			shot_progress.emit(arrow.get("shot",0),0,"blocked",tick)
 			_effect(foe.x, "block", 12, "", 0.0, foe.id)
 			_sound("attack_resolved", "", "blocked")
 			continue
@@ -645,12 +735,14 @@ func _flight() -> void:
 		arrow_trace.generation = maxi(arrow_trace.generation, arrow.generation)
 		if spire != null:
 			spire.contact(arrow.damage, landed, arrow.generation, arrow.crit, stats.v, moving)
-		_damage_target(foe, arrow.damage, landed, arrow.crit, arrow.dir)
+		_damage_target(foe, arrow.damage, landed, arrow.crit, arrow.dir,
+			arrow.generation > 0 or arrow.get("redirect", false))
 		# Equal-position descendants share one flight and one integer count.
 		var offspring := 2 if build.R > stats.p else 1
 		var count := ArrowSampler.successes(landed, stats.p, rng) * offspring
 		if count == 0:
 			arrow_trace.failed += 1
+			shot_progress.emit(arrow.get("shot",0),landed,"failed",tick)
 			continue
 		var next := {}
 		var best_distance := float(stats.d)
@@ -663,7 +755,9 @@ func _flight() -> void:
 			next = foe
 		if next.is_empty():
 			arrow_trace.lost += 1
+			shot_progress.emit(arrow.get("shot",0),landed,"lost",tick)
 			continue
+		shot_progress.emit(arrow.get("shot",0),landed,"",tick)
 		if tick > arrow.expiry:
 			arrow.bonus -= 1
 		arrow.count = mini(count, MAX_ARROW_COUNT)
@@ -691,7 +785,7 @@ func _kill(foe: Dictionary) -> void:
 	attacks = attacks.filter(func(a): return a.source != foe.id)
 	# Keep only the visual facts needed after the enemy leaves the target list.
 	effects.append({"x":foe.x,"kind":"death","start":tick,"life":24 if foe.boss else 14,
-		"actor":foe.kind,"facing":foe.dir,"elite":foe.elite,"boss":foe.boss})
+		"actor":foe.kind,"id":foe.id,"facing":foe.dir,"elite":foe.elite,"boss":foe.boss})
 	_sound("death_applied")
 	if loot.enabled() and (expedition == null or expedition.finale()):
 		loot.spawn_for_source(tick, "enemy_death", foe.id, Vector2(foe.x,0))
@@ -704,12 +798,14 @@ func _kill(foe: Dictionary) -> void:
 func _enemies() -> void:
 	for foe in foes.duplicate():
 		foe.moving = false
+		if foe.get("practice",false):
+			continue
 		var dx: float = x - foe.x
 		var dir := 1 if dx >= 0.0 else -1
 		if foe.elite and not foe.summoned and "summon_reinforcements" in room.elite_rule_ids and foe.hp <= foe.max * 0.5:
 			foe.summoned = true
 			_spawn("melee_pursuer", x + (165 if x < LENGTH/2 else -165), false)
-		if foe.boss and foe.phase == 1 and foe.hp <= foe.max * 0.60:
+		if foe.boss and foe.phase == 1 and foe.hp <= foe.max * PHASE_TWO_AT:
 			foe.phase = 2
 			foe.action = ""
 			foe.until = 0
@@ -720,7 +816,7 @@ func _enemies() -> void:
 			foe.x = move_toward(foe.x, foe.charge_to, CHARGE_STEP)
 			if absf(foe.x - x) < CHARGE_RADIUS and not foe.hit:
 				foe.hit = true
-				_hurt(foe.profile.action("charge").damage, "charging_raider")
+				_hurt(foe.profile.action("charge").damage, "charging_raider", "charge")
 			continue
 		if tick < foe.next:
 			continue
@@ -784,6 +880,55 @@ func _boss_attack(foe: Dictionary) -> void:
 			for offset in [-224,-112,0,112,224]:
 				_warn(foe.id,kind,x+offset,32,warning,16)
 
+# Each step is shorter than the contact diameter, so the first and last
+# possible centres enclose one continuous danger zone. The first hit check
+# happens one tick after the warning expires. A dodge also consumes it.
+func _charge_steps(foe: Dictionary, priming: bool) -> int:
+	if foe.is_empty() or (not priming and foe.hit):
+		return 0
+	return foe.profile.action("charge").active_ticks if priming else maxi(0, foe.charge_end-tick-1)
+
+
+func charge_bounds(foe: Dictionary, priming := false) -> Vector2:
+	var steps := _charge_steps(foe, priming)
+	if steps == 0:
+		return Vector2(INF, -INF)
+	var first := move_toward(foe.x, foe.charge_to, CHARGE_STEP)
+	var last := move_toward(foe.x, foe.charge_to, CHARGE_STEP * steps)
+	return Vector2(minf(first, last) - CHARGE_RADIUS, maxf(first, last) + CHARGE_RADIUS)
+
+
+## The first contact at the current Ranger position. Recheck each tick
+## so moving, dodging and turning at a wall cannot leave a stale countdown.
+## A running charge uses the remaining steps. Pass the ticks to launch
+## while the raider is still winding up.
+func charge_contact_ticks(foe: Dictionary, windup_ticks := -1) -> int:
+	var steps := _charge_steps(foe, windup_ticks >= 0)
+	if steps == 0:
+		return -1
+	var center: float = foe.x
+	for i in steps:
+		center = move_toward(center, foe.charge_to, CHARGE_STEP)
+		if absf(center-x) < CHARGE_RADIUS:
+			return maxi(0, windup_ticks)+i+1
+	return -1
+
+
+func _fireline_step(at_tick: int) -> float:
+	return FIRELINE_STEP if (at_tick / Director.HAZARD_CYCLE_TICKS) % 2 == 0 else -FIRELINE_STEP
+
+
+func strike_bounds(strike: Dictionary) -> Vector2:
+	if strike.kind == "charge":
+		return charge_bounds(by_id(strike.source), true)
+	var center: float = strike.x
+	if strike.kind == "moving_fireline":
+		# The moving spark is harmless until impact. Mark its landing place.
+		for t in range(tick + 1, strike.due + 1):
+			center += _fireline_step(t)
+	return Vector2(center - strike.radius, center + strike.radius)
+
+
 func _warn(source: int, kind: String, center: float, radius: float, delay: int, damage: float) -> void:
 	var start := tick + maxi(0, delay - 27) if kind in ["ironfall", "prism"] else tick
 	attacks.append({"source":source,"kind":kind,"x":center,"radius":radius,"start":start,"due":tick+delay,"damage":damage})
@@ -832,7 +977,7 @@ func _proof_pattern() -> void:
 			# Sustained rot lasts until the keeper falls. Faster kills
 			# leave a larger margin for the final intervals.
 			if beat % 30 == 0 and not foes.is_empty() and not immortal:
-				hp = maxf(0, hp - 4)
+				_wound(4, "blight", "drain")
 				_effect(x, "hurt", 18, "-4")
 			if beat % 48 == 0:
 				_warn(0, "blight", x, 43 + phase * 6, 19, 11)
@@ -860,7 +1005,7 @@ func _threats() -> void:
 			_warn(0,hazard,x,39,Director.HAZARD_WARNING_TICKS,8)
 	for a in attacks.duplicate():
 		if a.kind == "moving_fireline":
-			a.x += 1.8 if (tick / Director.HAZARD_CYCLE_TICKS) % 2 == 0 else -1.8
+			a.x += _fireline_step(tick)
 		if a.due > tick:
 			continue
 		attacks.erase(a)
@@ -869,10 +1014,17 @@ func _threats() -> void:
 			source.charge_end = tick + source.profile.action("charge").active_ticks + 1
 			source.hit = false
 			continue
-		_effect(a.x, a.kind if a.kind in ["ironfall", "prism"] else "strike", 8, "", a.radius)
+		var impact := _effect(a.x, a.kind if a.kind in ["ironfall", "prism"] else "strike", 8, "", a.radius)
+		impact.attack = a.kind
+		impact.direction = int(source.get("dir", 1))
 		if absf(x - a.x) <= a.radius:
+			if hunt_rank >= 2 and mobility == "dodge" and a.kind in ["ironfall","prism"]:
+				var skill := "frost" if a.kind == "ironfall" else "volley"
+				if counters[skill] > 0:
+					counters[skill] = 0
+					show_recovery("Frost ready" if skill == "frost" else "Volley ready",true)
 			var before := last_damage
-			_hurt(a.damage, a.kind if source.is_empty() else source.kind)
+			_hurt(a.damage, a.kind if source.is_empty() else source.kind, a.kind)
 			if site == "prism" and a.kind == "prism" and mobility != "dodge":
 				missed = true
 			if spire != null and a.kind in ["silence","prism"] and mobility != "dodge":
@@ -891,11 +1043,24 @@ func _threats() -> void:
 			if a.kind == "ironfall" and last_damage != before:
 				x = clampf(x + (32 if x > a.x else -32), EDGE, right_edge)
 
-func _hurt(amount: float, source: String) -> void:
+# The slow drain bypasses Dodge and the normal hit lock. Both paths
+# leave the same receipt, only on the transition from living to fallen.
+func _wound(amount: float, source: String, attack: String) -> void:
+	var before := hp
+	# A 12% Health bonus can produce 112.00000000000001. An exact
+	# 16 HP hit must end at zero, without rounding real fractions away.
+	var remainder := hp-amount
+	hp = remainder if remainder>1.0e-9 else 0.0
+	if before>0 and hp==0:
+		finishing_blow = {"source":source,"attack":attack,"tick":tick,"site":site,
+			"health":minf(before,amount),"damage":amount,"dash":mobility=="dash","dodge_wait":counters.dodge}
+
+
+func _hurt(amount: float, source: String, attack: String) -> void:
 	if mobility == "dodge" or tick-last_damage < 8:
 		return
 	if not immortal:
-		hp = maxf(0,hp-amount)
+		_wound(amount,source,attack)
 	last_damage = tick
 	damage_source = source
 	_effect(x, "hurt", 18, "Immortal" if immortal else "-%d" % roundi(amount))
@@ -947,15 +1112,28 @@ func _pickup(requested: bool) -> void:
 		if not item.is_empty():
 			loot_queued = loot.request_pickup(tick,true,outcome!="",outcome=="victory",item.loot_entity_id).ok
 
+## The optional goal runs only during the marked fight. Time on the
+## road and time spent picking up a reward are outside its clock.
+func speed_goal_ticks() -> int:
+	var stop := end_tick if outcome!="" else tick
+	var start_tick := expedition.encounter_tick if expedition != null else 0
+	return Director.TIMED_BREAK_BONUS_TICKS - (stop - start_tick)
+
+
+func _close_flights(reason: String) -> void:
+	for arrow in arrows:
+		shot_progress.emit(arrow.get("shot",0),0,reason,tick)
+	arrows.clear()
+
+
 func _end(result: String) -> void:
 	outcome = result
 	end_tick = tick
 	attacks.clear()
-	arrows.clear()
+	_close_flights("cleared" if result=="victory" else "ended")
 	draw_id = 0
 	if result == "victory":
-		var encounter_time := tick - expedition.encounter_tick if expedition != null else tick
-		bonus_time = room.objective_id == "timed_break" and encounter_time <= Director.TIMED_BREAK_BONUS_TICKS
+		bonus_time = room.objective_id == "timed_break" and speed_goal_ticks()>=0
 		if loot.enabled():
 			loot.spawn_for_source(tick,"wave_clear",0,Vector2(x,0))
 			_refresh_drops()
@@ -972,7 +1150,11 @@ func finish(abandon := false) -> Dictionary:
 	if outcome != "abandoned":
 		rules.project_terminal(outcome=="victory",bonus_time,float(ticks)/RATE,shots-_start_shots,defeated-_start_defeated)
 	var state := rules.snapshot()
-	return Result.build(config, {"sim_tick":ticks, "elapsed":float(ticks)/RATE,
-		"shots":shots-_start_shots, "arrow_hits":hits-_start_hits, "defeated":defeated-_start_defeated, "last_damage_source_id":damage_source,
-		"last_damage_tick":last_damage, "room_loot_settlement":receipt.settlement,
+	var fallen := outcome=="defeat" and not finishing_blow.is_empty()
+	var result := Result.build(config, {"sim_tick":ticks, "elapsed":float(ticks)/RATE,
+		"shots":shots-_start_shots, "arrow_hits":hits-_start_hits, "defeated":defeated-_start_defeated, "last_damage_source_id":finishing_blow.source if fallen else damage_source,
+		"last_damage_tick":finishing_blow.tick if fallen else last_damage, "room_loot_settlement":receipt.settlement,
 		"battle_report":state.report,"room_reward_snapshot":state.room_reward_snapshot}, outcome)
+	if fallen and result.get("outcome")=="defeat":
+		result["finishing_blow"] = finishing_blow.duplicate()
+	return result

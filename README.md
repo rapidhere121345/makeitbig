@@ -6,11 +6,13 @@ Hearthside is losing heat. Take a Ranger onto the old road, bring back gear and 
 
 [Download the game](https://github.com/rapidhere121345/makeitbig/releases/latest) · [Roadmap](docs/ROADMAP.md) · [How growth works](docs/SYSTEMS_DESIGN.md) · [Story with spoilers](docs/narrative/README.md)
 
-**v1.0.0 · The Silent Spire** completes the Ranger’s story in side view. Learn the roads by hand, send a proxy to hunt, earn permanent Immortality and put a theory to the test against Spire Zero. The Ranger is the only playable class.
+**[v1.1.0 · Northstar](https://github.com/rapidhere121345/makeitbig/releases/tag/v1.1.0)** brings new pixel art, searchable loot and a graph of your best shot to the Ranger campaign. Learn the roads by hand, send a proxy to hunt, earn permanent Immortality and put a theory to the test against Spire Zero. The Ranger is the only playable class.
 
 ## The First Breakthrough
 
-Start a **Training Trial** with your equipped gear. At Iven’s workbench, try two more percentage points of continuation. If each hit produces more than one new arrow on average, how much difference would one extra turn make? Toggle speed or lifetime to find out. The experiment spends nothing.
+Test your equipped gear at **Iven’s Range**. Try the Chain Chance preview. With Split Shot and Shared Prey active, going from 49% to 51% takes you from 0.98 to 1.02 arrows per hit. Once a chain can grow, try Arrow Speed and Chain Duration to see what another generation is worth. Previews are free.
+
+Use **Compare saved trials** to see a previous curve beside your current one. A forked arrow means two arrows on a successful roll. Fading, Steady and Exponential describe the average size of each generation. The gold line follows your equipped gear. Open the list and use Home, End or Page Up and Page Down to move through a long history.
 
 Compare a real drop in **Loadout**, take it on the road, then open **Battle Report → Details**. Compare your largest group of arrows with the number that actually hit. Read Iven’s note in **Town News** after the trip.
 
@@ -19,7 +21,7 @@ Compare a real drop in **Loadout**, take it on the road, then open **Battle Repo
 To play the released source with Godot 4.7.2, run
 
 ```bash
-git clone --branch v1.0.0 https://github.com/rapidhere121345/makeitbig.git
+git clone --branch v1.1.0 https://github.com/rapidhere121345/makeitbig.git
 cd makeitbig
 godot --path .
 ```
@@ -42,7 +44,7 @@ restrictions.
 | Action | Input |
 | --- | --- |
 | Move | A / D or Left / Right |
-| Shoot | Hold Space for assisted aim or click an enemy to target it |
+| Shoot | Hold Space for assisted aim. Click an enemy or its health bar to target it and shoot. Hovering a bar brings that enemy to the front. Click empty ground to clear the target and shoot with assisted aim. |
 | Dodge | Shift / Ctrl / right mouse button |
 | Equipped skills | Q for Hunter's Mark and E for a long Dash. Only Dodge protects you during movement. |
 | Ranger techniques | R for Volley at level 3. X for Frost Ring at level 5. |
@@ -50,11 +52,13 @@ restrictions.
 | Hearthside | Click to walk, Tab to select a stop, Enter to approach and E to interact. C opens character, J opens the journal and P opens Farther Along after the Colossus. |
 | Menus | Esc to go back or pause, F1 for settings and Tab for the combat report |
 
-The game opens in a side view. Walk, dodge and land a shot in the opening drill, then enter Hearthside. Talk to the five residents or visit the Contract Board, Loadout, Tempering Anvil, Training and Auto stations. Use the gate icon to walk to the East Gate and press E to leave town. The Contract Board offers the same hunt selection. Choose Manual or Auto when departing. The mode stays fixed for that contract.
+Walk, dodge and land a shot on the straw target. If your arrow returns, the drill shows how many hits came from one shot. Press Enter to reach Hearthside. Talk to the five residents or visit the Contract Board, Loadout, Tempering Anvil, Iven’s Range and Proxy Bay. Use the gate icon to walk to the East Gate and press E to leave town. The Contract Board offers the same hunt selection. Choose Manual or Auto when departing. The mode stays fixed for that contract.
 
 Hover over a town icon or select it with Tab to see its name. A gold dot marks unread journal entries or available talent points. The bell opens Town News, including your level, objectives and recent results.
 
-In Manual combat, the circular icons show equipped actions and their keys. The rings dim during cooldowns. Auto hides the action row. Open the bar chart or press Tab to see enemy health, range and combat details.
+In Manual combat, the icons show equipped actions, keys and cooldowns. Press Tab or click the crossed swords to see enemy health and range. Use Page Up and Page Down to switch between the live totals and flight details.
+
+**Best shot** follows one arrow and all its descendants. A trail of **1 → 2 → 4** means seven hits in total. The largest group was four. Auto shows the best chain below the fight once an arrow lands more than once. Both modes keep it in the expedition report. Select **Best shot** for a graph. Hover the bars or use Left and Right to inspect the running total and the reason the chain stopped. An ellipsis skips middle groups. The graph keeps up to 32 groups, and the total includes them all.
 
 Each side-view contract is one continuous journey, designed for about 2–3 minutes. The line beneath the location name tracks your progress. Move east or keep holding Space between fights. Health and cooldowns carry over as the scenery changes.
 
@@ -64,15 +68,23 @@ The five battlefields share one horizontal lane. Watch the striped floor warning
 
 Volley hits a group around your target every six seconds. Frost Ring hits nearby enemies and freezes ordinary foes for 1.5 seconds on a nine-second cooldown. Both unlock automatically from earned XP, including on existing saves. Auto chooses when to use them. The character page shows your next unlock and talent points up to level 50.
 
+**Carry an effect forward.** Wear the gloves from Main 03 or the ring from Main 05, then select a different pair of gloves or a ring from a hunt. In Loadout, tick the move option to preview the new build with Split Shot or Shared Prey. **Move & equip** transfers the effect for free. Both items keep their affixes. To reverse it, select the old item and move the effect back. Salvaging the item that carries the effect destroys it. The dialog asks you to confirm the loss separately. Cancel and move the effect first to keep it.
+
+**Read a drop.** After a fight, stand beside an item for a moment to read its bonuses. On an **Agile Ash Longbow of Focus**, *Agile* shortens Turn Time and *of Focus* adds Crit Chance. The first two bonuses name the item. Inspect the remaining bonuses under the bag or beside the comparison.
+
+**Find a roll.** In **Loadout → Filter**, select a stat to see every spare with that bonus in the current slot. `Echoing` also finds *of Echoes*, even as a third or fourth bonus. Use `echoes + speed` to find either order. Type a full name such as `Swift Ash Longbow of Echoes` to match that exact order across tiers.
+
+**Compare a find.** On Results, choose a drop to see what wearing it would change. If swapping it would break a split, the preview shows when you can move the old effect at Loadout and how many hits that would preserve. These are full-range estimates. Open **Best shot** in the battle report to see what actually landed.
+
 Rare pack leaders can drop bonus equipment on regular equipment routes. Two or three lights above a drop show its affix count. Later rewards favor higher tiers and combinations such as damage with critical chance. Stonechannel retains its three targeted reward rolls.
 
-For equipment drops, follow the loot arrow and tap F within reach or hold F while running past. Holding F between drops leaves shrine choices to a fresh press. Going far enough east or pressing Enter leaves it behind. Auto collects available drops. Collected equipment goes to the backpack at settlement. Forge previews are free and confirming the forge spends Law Tokens.
+For equipment drops, follow the loot arrow and tap F within reach or hold F while running past. Holding F between drops leaves shrine choices to a fresh press. Going far enough east or pressing Enter leaves it behind. Auto collects available drops. Clearing a stretch of road secures your pickups. If you fall, you keep gear from cleared stretches and lose pickups from the unfinished stretch. Forge previews are free and confirming the forge spends Law Tokens.
 
 ## Chapter 2 · Farther Along
 
 After your first Manual Colossus victory, press **P** in Hearthside. Existing side-view saves pick up here. You can take the four proofs in Manual immediately. Auto certification opens the two additional Stonechannel roads below.
 
-**Auto patrol.** Clear a repeatable road once, select it in Farther Along and send your proxy for one hunt, three hunts or continuous repeats. You can stop when a tier III or IV continuation roll drops. Gear and proxy changes apply on the next departure. The proxy uses real combat, keeps the finds and never equips or salvages them. Visit Training, Loadout or the forge while it runs. Stop the patrol to fight in person. A defeat, return to title or exit ends it. The game saves completed hunts. There are no offline rewards.
+**Auto patrol.** Clear a repeatable road once, select it in Farther Along and send your proxy for one hunt, three hunts or continuous repeats. Stop for a Tier III or IV stat, three affixes, more arrows per hit (R) or at least 10% more estimated hits per shot. The last two options compare a direct equip with the gear you wear at settlement, without moving a rune or law. Select **Inspect find** to compare the matching item in Loadout. Gear and proxy changes apply on the next departure. The proxy uses real combat, keeps the finds and never equips or salvages them. Visit Iven’s Range, Loadout or the Tempering Anvil while it runs. Stop the patrol to fight in person. A defeat, return to title or exit ends it. The game saves completed hunts. There are no offline rewards.
 
 **Four proofs.** Enter any site in Manual or Auto. The first diamond records the guardian kill. The other three each record an eight-second interval. Keep moving after a fast kill. Completed diamonds survive defeat, leaving and reload.
 
@@ -92,7 +104,9 @@ Finish Auto certification, return to Hearthside and open the Contract Board. A c
 | Hunt | What to watch | Victory gear focus |
 | --- | --- | --- |
 | Ironfall | Falling presses knock you back. Higher ranks add outward strikes and a second hit in the middle. | Maximum Health |
-| Prism Ford | Beams hit three lanes. Higher ranks sweep the gaps before lighting the original lanes again. | Piercing Arrow Continuation Chance |
+| Prism Ford | Beams hit three lanes. Higher ranks sweep the gaps before lighting the original lanes again. | Chain Chance |
+
+At ranks II and III, dodge through a falling press or shockwave to refresh Frost Ring. Dodge through a beam to refresh Volley. You have to be inside the strike when it lands.
 
 Each victory grants 220 XP and three gear rolls. Rank I guarantees one focused roll, Rank II guarantees two and Rank III guarantees all three. Each hunt advances independently on victory. Rank III remains replayable. The town counter tracks the six ranks until Everlife changes the focus to the Spire.
 
@@ -103,8 +117,12 @@ After Everlife, stop your patrol. Open **P → The Silent Spire**. Your road equ
 1. Choose a guardian. Its target and time limit appear under the picture. The first asks for 10^100.
 2. Pick Manual or Auto. In Manual, move within bow range and hold **Space + Q + E**. Piercing Arrow charges Mark. Mark can spend a result immediately or seal it for Dash. Only Dodge protects the handoff. Watch for violet pulses and blue beams.
 3. The top bar counts down. Compare the best sequence with the target. After the fight, check the first result, the peak and any interruptions. The next run starts with empty hands.
-4. Win Spire fights for equipment, XP and new parts. After Everlife, cleared side hunts and Spire victories also give study points. Spend two after the Loom to learn a missing part. Patrols count.
+4. Win Spire fights for equipment, XP and new parts. After Everlife, cleared side hunts and Spire victories also give study points. After the Loom, pick a missing research part from the list and spend two points to learn it. Patrols count.
 5. The Loom opens a direct challenge to Zero. The longer route teaches folds and returns. Defeat Zero, finish the repair, then revisit the fights or replay the ending.
+
+**Test A / B** compares five uninterrupted casts per sequence, each with 100 charge and three beats. This isolates how the seals, steps and return paths work. In combat you have to earn the charge and finish the handoff. The 64 marks around Spire Zero track the depth of the highest term reached.
+
+**Review kit** shows your fastest win at the selected site. Manual and Auto keep separate records. Green parts will change if you apply the kit to the selected sequence. Try a win without interruptions or change the seal, Dash or return path for a second solution.
 
 The [growth rules](docs/SYSTEMS_DESIGN.md) explain the notation and example builds with spoilers.
 
@@ -112,7 +130,7 @@ The [growth rules](docs/SYSTEMS_DESIGN.md) explain the notation and example buil
 
 The original overhead mode remains available with `godot --path . -- --classic`. Both modes use the existing profile and progression system.
 
-F1 opens settings. Choose **English** or **Simplified Chinese**, change menu scale
+F1 opens settings. Adjust music and sound effects separately. Choose **English** or **Simplified Chinese**, change menu scale
 (100%, 115%, 125%), or select windowed/fullscreen display settings. Language changes
 apply immediately, including during a paused battle, and preferences survive restart.
 Presets include 16:10 laptops, 1440p, ultrawide, 4K, and 5K when they fit the display.

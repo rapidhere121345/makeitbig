@@ -4,6 +4,8 @@ const Ledger := preload("res://src/game/application/arrow_ledger.gd")
 const Notes := preload("res://src/presentation/arrow_notes.gd")
 const Reports := preload("res://src/systems/training_report_builder.gd")
 const Resolver := preload("res://src/systems/build_resolver.gd")
+const Counts := preload("res://src/presentation/count_text.gd")
+const Estimate := preload("res://src/presentation/shot_estimate.gd")
 const Comparison := preload("res://src/presentation/equipment_comparison.gd")
 const Locale := preload("res://src/localization/game_locale.gd")
 
@@ -36,6 +38,19 @@ func _run() -> void:
 	comparison.present(resolved.final_parameters, resolved.final_parameters, "When Equipped",
 		{"R": 0.98, "generation_count": 80}, {"R": 1.02, "generation_count": 77})
 	_expect(comparison.get_child_count() == 12 and comparison.get_child(6).text == "1.02", "growth preview missing")
+	var first := {"R":0.98,"total_events":{"layer":0,"magnitude":42.5144947476205}}
+	var second := {"R":1.04,"total_events":{"layer":0,"magnitude":972.869854281914}}
+	var gain := Estimate.change(first,second)
+	_expect(gain.before=="42.51" and gain.after=="972.87" and gain.delta=="×22.88","self-found shot estimates")
+	_expect(Estimate.change(second,first).delta=="÷22.88","reversing the comparison")
+	_expect(Estimate.change(first,first).is_empty() and Estimate.change(first,{}).is_empty(),"invented totals")
+	var large := {"total_events":{"layer":1,"magnitude":600.0}}
+	var larger := {"total_events":{"layer":1,"magnitude":602.0}}
+	_expect(Estimate.change(large,larger).delta=="×100","large estimates lost their ratio")
+	comparison.present(resolved.final_parameters,resolved.final_parameters,"When Equipped",first,second)
+	var estimate := comparison.get_node_or_null("EstimatedHits") as Label
+	_expect(estimate and estimate.text=="Est. hits per shot" and comparison.get_child(-1).text=="×22.88",
+		"comparison did not distinguish the full-range estimate from landed hits")
 	comparison.free()
 
 	var a := {"shots": 9, "hits": 30, "peak": 8, "generation": 5, "expired": 1, "lost": 2, "blocked": 1, "failed": 5}
@@ -57,8 +72,25 @@ func _run() -> void:
 	_expect(Notes.readings(missing).is_empty(), "partial run was counted")
 	Locale.install()
 	Locale.select("en")
+	_expect(Counts.compact(44946885.0)=="44.95M" and Counts.compact(19612.0)=="19,612","familiar English units")
+	_expect(Counts.compact(999999999.0)=="1B" and Counts.compact(99999999999999980.0)=="1e17","carry across large units")
+	_expect(Counts.estimate(BigValue.from_power10(600.0))=="1e600","layered estimate lost its exponent")
+	_expect(Counts.estimate(BigValue.from_float(44946885.92),true)=="44,946,885.92","precise estimate grouping")
+	var single := {"hits":231,"shots":178,"peak":1,"generation":4,"previous_peak":1}
+	_expect(Notes.headline(single)=="1.3 hits per shot    ·    Reached G4","plain shot impact on the first road")
+	single.hits = 1
+	single.shots = 310
+	_expect(Notes.headline(single).begins_with("<0.01 hits per shot"),"a rare hit must not display as zero")
 	_expect(Notes.headline(run).contains("16") and Notes.town_note(run).contains("16"), "new record feedback")
+	var home := {"ending":6,"best":[0,0,64,4],"best_half":false}
+	_expect(Notes.hearthside_record(run,{}).contains("16") and
+		Notes.hearthside_record(run,home).contains("Graham’s number"),"distinguish expedition arrows from a Spire hit")
+	home.best = [0,0,64,27]
+	home.best_half = true
+	_expect(Notes.hearthside_record({},home).contains("Past Graham"),"a larger split hit")
 	Locale.select("zh_CN")
+	_expect(not Notes.hearthside_record({},home).contains("Graham"),"translated homecoming")
+	_expect(Counts.compact(44946885.0)==Locale.text("%s × 10,000")%"4495" and Counts.compact(99999999.0)==Locale.text("%s × 100,000,000")%"1","localized ten-thousand units")
 	_expect(not Notes.headline(run).contains("record") and not Notes.town_note(run).contains("Iven"), "localized notes")
 	Locale.shutdown()
 	for error in failures:

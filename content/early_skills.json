@@ -15,7 +15,7 @@
       "displacement_units": 0.0,
       "speed_units_per_second": 0.0,
       "equipment_parameters": ["p", "T", "v", "d", "turn", "damage"],
-      "synergies": ["Hunter's Mark provides target priority and 1.25x damage.", "Runes and Laws can change arrow event continuation, branching, and hit records."],
+      "synergies": ["Hunter's Mark provides target priority and 1.25x damage.", "Split Shot and Shared Prey let each hit send two arrows onward."],
       "limitations": ["The target must be alive and in range when drawing begins. Direction, range, projectile speed, and damage lock at that moment; released arrows never home or turn. Only the original target's hit area can intersect the frozen path to register a hit. Moving out of that path or range causes a miss.", "Holding the left mouse button retains the original target without silently switching. If that target becomes invalid, firing stops; release and press again to lock a new target.", "A cast input within 4 ticks of windup or cooldown ending is buffered once. Holding the input chains one shot at each valid opening.", "Only player-visible outcomes are shown here, not internal derivations."],
       "invulnerable": false
     },
@@ -32,7 +32,7 @@
       "displacement_units": 0.0,
       "speed_units_per_second": 0.0,
       "equipment_parameters": ["d"],
-      "synergies": ["Piercing Arrow prioritizes a valid marked target.", "The Pack Hunt Mark Law can track hit history on the marked target separately for each arrow branch."],
+      "synergies": ["Piercing Arrow prioritizes a valid marked target.", "Both branches of a split shot get the damage bonus against the marked enemy."],
       "limitations": ["The mark ends immediately when the target dies, the mark expires, or the target becomes invalid.", "Players do not cast this skill manually in Auto mode."],
       "invulnerable": false
     },
@@ -49,7 +49,7 @@
       "displacement_units": 180.0,
       "speed_units_per_second": 0.0,
       "equipment_parameters": [],
-      "synergies": ["The Fleeting Shadow rune can pause existing arrow lineage lifetimes during Dash."],
+      "synergies": ["Fleeting Shadow pauses the chain timer during a dash."],
       "limitations": ["Dash does not grant damage immunity.", "Cannot activate again if unequipped, on cooldown, or already dashing."],
       "invulnerable": false
     },

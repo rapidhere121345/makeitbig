@@ -65,6 +65,16 @@ func _test_facility_routes(failures: Array[String]) -> void:
 		_expect(router.can_transition(SceneRouter.ROUTE_BASE), "scene router: %s cannot return to base" % facility, failures)
 		router.request(SceneRouter.ROUTE_BASE)
 		router.commit()
+	router.request(SceneRouter.ROUTE_IMMORTALITY)
+	router.commit()
+	var review := {"review_instance_id":"prize", "focus_slot":"main_hand", "return_route":SceneRouter.ROUTE_IMMORTALITY,
+		"spire_review":{"item_id":"prize","site":"loom","research":"fold"}}
+	_expect(router.request(SceneRouter.ROUTE_LOADOUT,review).ok,"scene router: inspect Spire prize",failures)
+	_expect(router.commit().payload==review,"scene router: preserve selected hall and research",failures)
+	_expect(router.request(SceneRouter.ROUTE_IMMORTALITY).ok,"scene router: return to prize",failures)
+	router.commit()
+	router.request(SceneRouter.ROUTE_BASE)
+	router.commit()
 	router.request(SceneRouter.ROUTE_TRAINING)
 	router.commit()
 	_expect(router.can_transition(SceneRouter.ROUTE_RESEARCH), "scene router: training cannot open research", failures)

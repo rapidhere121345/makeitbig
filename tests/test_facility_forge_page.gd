@@ -46,11 +46,11 @@ func _run() -> void:
 		await process_frame
 	text = screen.get_visible_text()
 	_expect(screen.get_action_button("ForgeReveal") != null
-		and screen.get_action_button("ForgeReveal").text == "Forecast with Inscribe Law Tokens · No Tokens Spent Yet"
+		and screen.get_action_button("ForgeReveal").text == "Forecast Inscribe  ·  Free"
 		and String(screen.get_action_button("ForgeOperation_inscribe").text).replace("\n", " ").begins_with("Inscribe ×")
 		and String(screen.get_action_button("ForgeOperation_rewrite").text).replace("\n", " ").begins_with("Rewrite ×")
 		and String(screen.get_action_button("ForgeOperation_refine").text).replace("\n", " ").begins_with("Refine ×")
-		and text.contains("No future has been forecast") and not text.contains("Candidate "),
+		and text.contains("Choose an item and a token") and not text.contains("Candidate "),
 		"facility: unrevealed forge did not keep the two-stage zero-spend foresight state", failures)
 	_expect(not text.contains("Destiny Dice") and not text.contains("ADD") and not text.contains("REROLL") and not text.contains("REFINE"),
 		"facility: forge leaked retired dice or operation terminology", failures)
@@ -128,7 +128,7 @@ func _run() -> void:
 	screen.present("forge", {}, {}, "", revealed_forge)
 	text = screen.get_visible_text()
 	_expect(text.contains("Candidate 1 / 2") and text.contains("Automatic Rewrite: Piercing Arrow Continuation Chance Tier II → Maximum Health Tier III")
-		and text.contains("Current Build Changes After Commit") and text.contains("Gained: Breedable Child Arrows")
+		and text.contains("Changes your worn gear") and text.contains("Gained: Split Shot")
 		and screen.find_child("ForgeBuildComparison", true, false) != null,
 		"facility: revealed forge lost its cost, item change, interface or immediate build comparison", failures)
 	var result_detail := screen.get_action_button("ForgeFullResultDetail")
@@ -139,7 +139,7 @@ func _run() -> void:
 		_expect(complete_text.contains("Forecast Outcome") and complete_text.contains("Base Stats")
 			and complete_text.contains("Affixes") and complete_text.contains("Rune") and complete_text.contains("Law")
 			and complete_text.contains("Critical Chance") and complete_text.contains("Turn Time (Lower Is Better)")
-			and complete_text.contains("Ash Longbow") and complete_text.contains("Interfaces Gained: Breedable Child Arrows")
+			and complete_text.contains("Ash Longbow") and complete_text.contains("Effects Gained: Split Shot")
 			and not complete_text.contains("ashwood_longbow") and not complete_text.contains("maximum_health"),
 			"facility: forge detail lost the complete readable item and build comparison", failures)
 		(screen.find_child("ItemDetailDialog", true, false) as AcceptDialog).hide()
@@ -153,16 +153,16 @@ func _run() -> void:
 		inventory_candidate["preview_impact"] = "equip_after_commit"
 	screen.present("forge", {}, {}, "", inventory_target_forge)
 	text = screen.get_visible_text()
-	_expect(text.contains("Commit leaves current build unchanged; expected changes when equipped")
-		and text.contains("Gained: Breedable Child Arrows")
+	_expect(text.contains("The Forge changes the stored item. Your current gear stays on.")
+		and text.contains("Gained: Split Shot")
 		and not text.contains("loot:bow/6") and not text.contains("ashwood_longbow"),
 		"facility: inventory forge target did not render the no-auto-equip semantic or leaked internal ids", failures)
 	var next_candidate := screen.get_action_button("ForgeNextCandidate")
 	if next_candidate != null:
 		next_candidate.pressed.emit()
 	_expect(actions.is_empty(), "facility: browsing a forge candidate emitted a domain action", failures)
-	_expect(screen.get_visible_text().contains("Candidate 2 / 2 · Selecting costs 2 Rewrite Law Tokens")
-		and screen.get_visible_text().contains("Viewing · Not Selected"),
+	_expect(screen.get_visible_text().contains("Candidate 2 / 2 · Forge for 2 Rewrite Law Tokens")
+		and screen.get_visible_text().contains("Preview only"),
 		"facility: the nth candidate did not retain its nth-item cost", failures)
 	var explicit_select := screen.get_action_button("ForgeSelectCandidate")
 	_expect(explicit_select != null and screen.get_action_button("ForgeConfirmSelection") == null,
@@ -179,7 +179,7 @@ func _run() -> void:
 		previous_candidate.pressed.emit()
 	_expect(actions.is_empty(), "facility: browsing away from an authoritative selection emitted an action", failures)
 	var browsing_state: Label = screen.find_child("ForgeBrowseSelectionState", true, false) as Label
-	_expect(browsing_state != null and browsing_state.text.contains("Viewing a New Future · Candidate 2 Selected")
+	_expect(browsing_state != null and browsing_state.text.contains("Preview · Candidate 2 selected")
 		and browsing_state.text.contains("Candidate 1 / 2") and browsing_state.text.contains("Maximum Health"),
 		"facility: browsing another forge result did not identify the browsing candidate", failures)
 	_expect(screen.get_action_button("ForgeSelectCandidate") != null
@@ -192,10 +192,10 @@ func _run() -> void:
 	browsing_state = screen.find_child("ForgeBrowseSelectionState", true, false) as Label
 	var confirm_armed := screen.get_action_button("ForgeConfirmSelection")
 	_expect(confirm_armed != null and not confirm_armed.disabled
-		and confirm_armed.text == "Confirm Commit · Spend 2 Rewrite Law Tokens"
+		and confirm_armed.text == "Forge  ·  Spend 2 Rewrite Law Tokens"
 		and screen.get_action_button("ForgeSelectCandidate") == null,
 		"facility: authoritative selection did not expose only the explicit commit action", failures)
-	_expect(browsing_state != null and browsing_state.text.contains("Current Future Selected · Ready to Commit")
+	_expect(browsing_state != null and browsing_state.text.contains("Selected · Ready to forge")
 		and browsing_state.text.contains("Projectile Lifetime Tier III"),
 		"facility: authoritative selection did not stay on the single candidate detail surface", failures)
 	if confirm_armed != null:

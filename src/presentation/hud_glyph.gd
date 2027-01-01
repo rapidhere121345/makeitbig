@@ -3,6 +3,7 @@ extends Button
 ## deliberately larger than the drawing. Tooltips and access names stay textual.
 const Pixels := preload("res://src/presentation/hud_pixel_art.gd")
 const Shell := preload("res://src/presentation/shell_theme.gd")
+const Enamel := preload("res://src/presentation/art/enamel_icons.gd")
 const INK := Color("081321")
 const IVORY := Color("fff0d2")
 const AMBER := Color("ffce79")
@@ -11,6 +12,7 @@ var symbol: String
 var active := false
 var locked := false
 var notified := false
+var street_sign := false
 var caption := ""
 
 
@@ -23,6 +25,20 @@ func _init(kind: String = "", id: String = "") -> void:
 	clear_chrome(self)
 	for event in [mouse_entered, mouse_exited, focus_entered, focus_exited]:
 		event.connect(queue_redraw)
+	mouse_entered.connect(_redraw_focus)
+	mouse_exited.connect(_redraw_focus)
+
+
+func _redraw_focus() -> void:
+	var other := get_viewport().gui_get_focus_owner()
+	if other!=null and other!=self:
+		other.queue_redraw()
+
+
+func _get_tooltip(_point: Vector2) -> String:
+	# The full caption is painted next to the symbol. Do not cover it
+	# with a second label from the OS-positioned tooltip.
+	return tooltip_text if symbol.is_empty() else ""
 
 
 static func clear_chrome(button: Button) -> void:
@@ -50,9 +66,19 @@ static func shade(parent: Control, depth: float) -> void:
 
 func describe(label: String, detail := "", alert := false) -> void:
 	caption = label
-	accessibility_name = tr(label)
 	tooltip_text = detail if detail != "" else label
 	notified = alert
+	_refresh_caption()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED and not caption.is_empty():
+		_refresh_caption()
+
+
+func _refresh_caption() -> void:
+	accessibility_name = tr(caption)
+	accessibility_description = tr(tooltip_text)
 	queue_redraw()
 
 
@@ -61,32 +87,91 @@ func _draw() -> void:
 		return
 	var hover := is_hovered() or has_focus()
 	var center := (size * 0.5).round()
-	if hover or active:
-		draw_circle(center, 20, Color("101923cb"), true, -1, true)
-		draw_arc(center, 20, 0, TAU, 40, AMBER, 1.5, true)
-	var icon := Pixels.texture(symbol)
-	var extent := icon.get_size() * 2
-	var color := Color("adc0ce") if locked else Color.WHITE
-	if active or hover:
-		color = Color(1.17, 1.15, 1.1)
-		for side in [-1, 1]:
-			var tip := center + Vector2(22 * side, 0)
-			draw_colored_polygon(PackedVector2Array([tip + Vector2(-4,0), tip + Vector2(0,-4), tip + Vector2(4,0), tip + Vector2(0,4)]), AMBER)
-	draw_texture_rect(icon, Rect2(center - extent / 2, extent), false, color)
+	var selected := active or hover
+	var horizontal := symbol == "left" or symbol == "right"
+	var icon: Texture2D = Enamel.get_icon(symbol)
+	var extent := Vector2(40,40)
+	if icon == null:
+		icon = Pixels.texture(symbol)
+		extent = icon.get_size()*2
+	elif symbol in ["settings","pause","report"]:
+		extent = Vector2(36,36)
+	if selected:
+		_mount(center)
+		for side in [-1,1]:
+			_stone(center+Vector2(side*23,0),5,AMBER)
+	var tint := Color("9facbe") if locked else Color.WHITE
+	if selected:
+		tint = Color(1.12,1.12,1.05)
+	elif street_sign:
+		extent = Vector2(32,32)
+		if symbol == "talk":
+			extent = Vector2(26,20) if notified else Vector2(22,16)
+			tint = Color("ffea9c") if notified else Color("b9e0f5cb")
+	elif horizontal:
+		tint = Color("ffd692")
+	if is_pressed():
+		center.y += 2
+	draw_texture_rect(icon,Rect2(center-extent*0.5,extent),false,tint)
+	if street_sign and selected:
+		for y in 5:
+			var edge := Vector2(6-y,0)
+			var top := center+Vector2(0,25+y)
+			draw_line(top-edge,top+edge,INK,4)
+		for y in 5:
+			draw_rect(Rect2(center+Vector2(y-5,25+y),Vector2(10-2*y,1)),AMBER)
 	if locked:
-		var latch := center + Vector2(15, -12)
-		draw_circle(latch, 9, INK, true, -1, true)
-		draw_arc(latch + Vector2.UP, 3, PI, TAU, 12, IVORY, 2, true)
-		draw_rect(Rect2(latch - Vector2(5, 1), Vector2(10, 6)), IVORY)
-	if notified:
-		var badge := center + Vector2(15, -14)
-		draw_circle(badge, 6, INK, true, -1, true)
-		draw_circle(badge, 4, AMBER, true, -1, true)
+		var latch := center+Vector2(15,-12)
+		draw_rect(Rect2(latch-Vector2(8,3),Vector2(16,12)),INK)
+		draw_arc(latch+Vector2.UP,4,PI,TAU,8,INK,8)
+		draw_arc(latch+Vector2.UP,4,PI,TAU,8,IVORY,2)
+		draw_rect(Rect2(latch-Vector2(6,1),Vector2(12,8)),IVORY)
+		draw_rect(Rect2(latch-Vector2(1,0),Vector2(2,5)),INK)
+	elif notified and symbol!="talk":
+		_stone(center+Vector2(16,-14),8,Color("f88949"))
 	if hover and not caption.is_empty() and (not active or is_hovered()):
-		var font := Shell.data_font()
-		var label := tr(caption)
-		var w := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
-		var x := clampf(center.x - w / 2, 12 - position.x, get_parent_control().size.x - position.x - w - 12)
-		var at := Vector2(x, size.y + 17 if position.y < 100 else -6)
-		draw_string_outline(font, at, label, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, 5, INK)
-		draw_string(font, at, label, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, IVORY)
+		var over := get_viewport().gui_get_hovered_control()
+		if is_hovered() or over==null or over==self or over.get_script()!=get_script():
+			_caption(center)
+
+
+func _caption(center: Vector2) -> void:
+	var lines := tr(tooltip_text).split("\n",false,1)
+	if lines.is_empty():
+		return
+	var font := Shell.data_font()
+	var base := size.y+20 if position.y<100 else -10.0
+	if position.y>=100 and lines.size()>1:
+		base-=24
+	var limit := get_parent_control().size.x
+	var top := position.y<100
+	for i in lines.size():
+		var points := 19 if i==0 else 18
+		var w := font.get_string_size(lines[i],HORIZONTAL_ALIGNMENT_LEFT,-1,points).x
+		var x := clampf(center.x-w*.5,8-position.x,limit-position.x-w-8)
+		var at := Vector2(x,base+24*i).round()
+		var tint := IVORY if i==0 else AMBER
+		draw_string_outline(font,at,lines[i],HORIZONTAL_ALIGNMENT_LEFT,-1,points,6 if top else 5,INK)
+		draw_string(font,at,lines[i],HORIZONTAL_ALIGNMENT_LEFT,-1,points,tint)
+
+
+func _mount(at: Vector2) -> void:
+	var corners := [Vector2(-11,-22), Vector2(11,-22), Vector2(22,-11), Vector2(22,11),
+		Vector2(11,22), Vector2(-11,22), Vector2(-22,11), Vector2(-22,-11), Vector2(-11,-22)]
+	var rim := PackedVector2Array()
+	for p: Vector2 in corners:
+		rim.append(p+at)
+	draw_colored_polygon(rim.slice(0,8),Color("071425ef"))
+	draw_polyline(rim,INK,5)
+	draw_polyline(rim,Color("aa6b37"),3)
+	draw_polyline(rim,AMBER,1)
+	draw_line(at+Vector2(-10,-22),at+Vector2(10,-22),IVORY,2)
+
+
+func _stone(p: Vector2, r: float, shade: Color) -> void:
+	var h := Vector2(r,0)
+	var v := Vector2(0,r)
+	var path := PackedVector2Array([p-h,p-v,p+h,p+v,p-h])
+	draw_polyline(path,INK,3)
+	draw_polygon(path.slice(0,4),PackedColorArray([shade,IVORY,shade,shade.darkened(0.5)]))
+	draw_rect(Rect2(p-Vector2.ONE,Vector2(2,2)),IVORY)

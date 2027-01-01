@@ -67,9 +67,15 @@ func _run() -> void:
 	_expect(action.get_theme_stylebox("focus") == theme.get_stylebox("focus", "Button"),
 		"material leaves keyboard focus intact")
 	action.free()
-	var focus := theme.get_stylebox("focus", "Button") as StyleBoxFlat
-	_expect(focus != null and focus.border_width_left >= 2 and focus.bg_color.a == 0.0,
-		"keyboard focus remains visible without obscuring the control")
+	var focus := theme.get_stylebox("focus", "Button") as StyleBoxTexture
+	_expect(focus != null and focus.texture != null, "keyboard trim is loaded")
+	if focus != null and focus.texture != null:
+		var pixels := focus.texture.get_image()
+		var y := pixels.get_height() / 2
+		_expect(pixels.get_pixel(0, y).a > 0.9 and pixels.get_pixel(1, y).a > 0.9
+			and pixels.get_pixel(pixels.get_width() - 2, y).a > 0.9
+			and pixels.get_pixel(pixels.get_width() / 2, y).a == 0.0,
+			"visible focus marks on both sides leave the text unobscured")
 	_expect(theme.get_stylebox("panel", "PopupPanel").bg_color.a == 1.0,
 		"popup reading surface remains opaque")
 	_preserve("res://art/production/p1/early_loop_v01/skills_actions.png", "skills_actions.png")

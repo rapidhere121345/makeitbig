@@ -6,6 +6,7 @@ extends "res://tests/helpers/application_state_suite.gd"
 func run() -> Array[String]:
 	var failures: Array[String] = []
 	_test_persistent_payload(failures)
+	_test_saved_training_curve(failures)
 	_test_old_schema_rejected(failures)
 	_test_restore_clears_transient_state(failures)
 	_test_restore_rejects_atomically(failures)
@@ -27,6 +28,28 @@ func _test_persistent_payload(failures: Array[String]) -> void:
 	(payload.profile.resources.law_tallies as Dictionary)["inscribe"] = 100
 	_expect(int(state.profile.resources.law_tallies.inscribe) == 0, "payload: exported profile leaked internal state", failures)
 	_expect(state.persistent_payload("battle").safe_route == "base", "payload: invalid route should fall back to base", failures)
+
+
+func _test_saved_training_curve(failures: Array[String]) -> void:
+	var source := ApplicationState.new()
+	source.start_new_profile()
+	var trial := source.run_training_trial()
+	var saved: Dictionary = JSON.parse_string(JSON.stringify(source.persistent_payload("base"),"",false,true))
+	var key: String = trial.report.build_fingerprint
+	var model: Dictionary = saved.profile.training.reports_by_fingerprint[key]
+	var points: Array = model.growth_curve
+	points.append_array([{"generation":0.5},{"generation":"6"},null])
+	var target := ApplicationState.new()
+	_expect(target.restore_persistent_payload(saved).ok, "restore: saved Ranger trial", failures)
+	var read: Dictionary = target.profile.training.reports_by_fingerprint[key]
+	_expect(typeof(read.g)==TYPE_INT and read.g==trial.report.g,"restore: trained generation count",failures)
+	for i in trial.report.growth_curve.size():
+		var point: Dictionary = read.growth_curve[i]
+		_expect(typeof(point.generation)==TYPE_INT and point.generation==trial.report.growth_curve[i].generation and
+			point.events_display==trial.report.growth_curve[i].events_display,"restore: missing training sample",failures)
+	_expect(typeof(points[0].generation)==TYPE_FLOAT,"restore: changed caller's samples",failures)
+	_expect(read.growth_curve[-3].generation==0.5 and read.growth_curve[-2].generation=="6",
+		"restore: rounded or retyped a malformed sample",failures)
 
 
 func _test_old_schema_rejected(failures: Array[String]) -> void:

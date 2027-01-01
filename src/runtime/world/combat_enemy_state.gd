@@ -1,6 +1,7 @@
 class_name CombatEnemyState
 extends RefCounted
 
+const Profiles := preload("res://src/content/early_enemy_profile_registry.gd")
 const StatusEffectLedgerScript := preload("res://src/runtime/combat/entity_status_ledger.gd")
 
 ## Mutable room-local enemy state.
@@ -88,11 +89,7 @@ func _init(
 func public_label() -> String:
 	if is_boss:
 		return "Threshold Colossus"
-	match kind_id:
-		"melee_pursuer": return "Melee Pursuer"
-		"charging_raider": return "Charging Raider"
-		"fan_ranged": return "Fan-Shot Hunter"
-	return "Enemy"
+	return Profiles.DISPLAY_NAMES.get(kind_id,"Enemy")
 
 
 func apply_status_effect(

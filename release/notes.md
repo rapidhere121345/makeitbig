@@ -1,10 +1,13 @@
-## On the Run
+## Northstar
 
-**Hold F to collect gear as you run past.** Tap F if you prefer to pick up one item at a time. To heal at a shrine, release F and press it again while in reach.
+![Hearthside under the northern lights](https://raw.githubusercontent.com/rapidhere121345/makeitbig/v1.1.0/art/production/p1/northstar_v01/skyline.png)
 
-- **See what you picked up.** Gear rises above nearby chests and shrines. The prompt shows the item’s name in English or Simplified Chinese. The item flies to the Ranger when you collect it.
-- **Follow each hit.** Sparks travel in the arrow’s direction. Groups of four or more leave a crescent of light on impact. Damage and arrow growth rules are unchanged.
-- **Visit Hearthside at night.** Look for silver fir banners under snowy eaves, swaying pennants, flickering lanterns and smoke rising above the forge.
+**Can one more point of Chain Chance change a fight?** Try it at Iven’s Range. With Split Shot and Shared Prey, raising your chance from 50% to 51% takes you from 1.00 to 1.02 arrows per hit. Each generation can now grow on average. Take the build out on the road and see how far your best shot travels before time runs out.
+
+- **Read a drop.** On *Agile Guide Gloves of Echoes*, **Agile** shortens Turn Time and **of Echoes** adds Chain Chance. Search `echoes + speed` in Loadout to find both bonuses in either order. Compare the change before equipping or moving an effect.
+- **Follow the fight.** New pixel art, arrow trails and floor warnings make it easier to see who is attacking and where to dodge. Open **Best shot** in the battle report to follow one chain and see why it ended.
+- **Give your patrol a goal.** Ask Auto to stop for a find that raises arrows per hit or improves estimated hits per shot by at least 10%. **Inspect find** opens the comparison. You decide whether to equip it.
+- **Return to Hearthside.** Watch the windows light up as heat returns. Visit the residents, read the illustrated journal and compare saved trials. Press **F1** to switch between English and Simplified Chinese.
 
 ## Installation
 
@@ -14,4 +17,4 @@
 
 The Windows and Linux builds are unsigned. The macOS app is ad-hoc signed without Apple notarization.
 
-[Previous stable release · Follow the Arrow v1.0.1](https://github.com/rapidhere121345/makeitbig/releases/tag/v1.0.1)
+[Previous stable release · On the Run v1.0.2](https://github.com/rapidhere121345/makeitbig/releases/tag/v1.0.2)

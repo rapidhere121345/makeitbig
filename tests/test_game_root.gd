@@ -119,7 +119,7 @@ func _test_complete_route_loop_and_resume(failures: Array[String]) -> void:
 		and "Build Fingerprint: " not in build_label.text and growth_conclusion == "Unverified"
 		and "exponential" not in build_label.text.to_lower(),
 		"game root: contract did not present the real unverified Build safely", failures)
-	_expect(skill_label != null and skill_label.text == "Piercing Arrow" and "Breeding Split" in build_details and "Pack Hunt Mark" in build_details, "game root: contract Build did not use the player-facing component names", failures)
+	_expect(skill_label != null and skill_label.text == "Piercing Arrow" and "Split Shot" in build_details and "Shared Prey" in build_details, "game root: contract Build did not use the player-facing component names", failures)
 	_expect(mode_picker != null and mode_picker.selected == 0 and mode_picker.is_item_disabled(1), "game root: fresh contract was not Manual with Auto disabled", failures)
 	_expect(contract_picker != null and _selected_contract_id(contract_picker) == "mainline_01_first_hunt", "game root: contract board did not select the first available authored node", failures)
 	game.auto_smoke.session = true

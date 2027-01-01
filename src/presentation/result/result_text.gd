@@ -8,6 +8,7 @@ extends RefCounted
 
 const PlayerFacingStatusScript = preload("res://src/presentation/player_facing_status.gd")
 const ShellThemeScript = preload("res://src/presentation/shell_theme.gd")
+const CoreNames := preload("res://src/localization/core_names.gd")
 const UiKit := preload("res://src/presentation/ui_kit.gd")
 
 const EMPTY_FACTS_TEXT := "This result has no report fields; use the result, time, and room progress shown above."
@@ -71,9 +72,9 @@ const FIRST_REWARD_LABELS := {
 	"hunter_mark_skill": "New skill: Hunter's Mark (Skill Slot 2)",
 	"dash_skill": "New skill: Dash (Skill Slot 3)",
 	"equipment_compare_unlock": "Equipment comparison unlocked",
-	"breeding_split_item": "Breeding Split equipment added to storage",
-	"law_forge_unlock": "Law Token Forge unlocked",
-	"pack_hunt_mark_item": "Pack Hunt Mark equipment added to storage",
+	"breeding_split_item": "Split Shot equipment added to storage",
+	"law_forge_unlock": "Tempering Anvil unlocked",
+	"pack_hunt_mark_item": "Shared Prey equipment added to storage",
 	"early_campaign_complete": "Early journey complete: manual combat and proxy expeditions mastered",
 }
 ## Skill grants get their own compact cue (name, authored battle key, slot and a
@@ -227,8 +228,12 @@ static func reward_lines(result: Dictionary, rewards: Dictionary, equipment_item
 	var lines: Array[String] = []
 	if is_first_proxy_unlock(result, rewards):
 		lines.append("Proxy Bay Unlocked!")
-		lines.append("Four fixed Common cores obtained: %s" % ", ".join(proxy_core_names(result, rewards)))
-		lines.append("Next Step: visit the Proxy Bay for Auto contracts")
+		if starter_ready(result,rewards):
+			lines.append("Your four starter cores are installed.")
+			lines.append("Choose the Auto Trial at the East Gate.")
+		else:
+			lines.append("Four fixed Common cores obtained: %s" % ", ".join(proxy_core_names(result, rewards)))
+			lines.append("Next Step: visit the Proxy Bay for Auto contracts")
 	var first_reward := first_reward_text(result)
 	if not first_reward.is_empty():
 		lines.append(first_reward)
@@ -249,14 +254,14 @@ static func reward_lines(result: Dictionary, rewards: Dictionary, equipment_item
 static func compact_reward_parts(result: Dictionary, rewards: Dictionary, equipment_items: Array, proxy_items: Array) -> Array[String]:
 	var parts: Array[String] = []
 	if not equipment_items.is_empty():
-		parts.append("New Equipment: %d Items" % equipment_items.size())
+		parts.append("Gear received  %d" % equipment_items.size())
 	if is_first_proxy_unlock(result, rewards):
-		parts.append("Proxy Cores: %d" % proxy_core_names(result, rewards).size())
+		parts.append("4 cores installed" if starter_ready(result,rewards) else "Proxy Cores: %d" % proxy_core_names(result, rewards).size())
 	if not proxy_items.is_empty():
-		parts.append("Proxy Components: %d" % proxy_items.size())
+		parts.append("Proxy parts  %d" % proxy_items.size())
 	var first_rewards := first_reward_text(result).split("\n")
 	if first_rewards.size() > 1:
-		parts.append("First Clears: %d" % (first_rewards.size() - 1))
+		parts.append("First-clear rewards  %d" % (first_rewards.size() - 1))
 	var tally_delta := UiKit.as_dictionary(rewards.get("law_tallies_delta", {}))
 	var tally_total := 0
 	for operation in ["inscribe", "rewrite", "refine"]:
@@ -274,10 +279,17 @@ static func compact_reward_parts(result: Dictionary, rewards: Dictionary, equipm
 static func follow_up_text(result: Dictionary, outcome: String, proxy_component_count: int) -> String:
 	if outcome in ["defeat", "error"]:
 		return "Review the battle report, then return to town to adjust"
+	if result.get("expedition",false):
+		if outcome=="final_victory":
+			return "Press P in Hearthside for Auto Patrol."
+		if proxy_component_count==1:
+			var components := proxy_component_entries(result)
+			if components.size()==1 and components[0].get("id","") in ["marking_prism","distance_keeping_gait"]:
+				return ""
 	if proxy_component_count > 0:
-		return "Proxy component stored; install it after returning to town"
+		return "Install your new core at the Proxy Bay." if result.get("expedition",false) else "Proxy component stored · Install at the Proxy Bay"
 	if is_first_proxy_unlock(result, UiKit.as_dictionary(result.get("rewards", {}))):
-		return "Proxy Bay unlocked; return to town to install cores"
+		return "Auto ready  ·  Try the Auto Trial" if starter_ready(result,UiKit.as_dictionary(result.get("rewards",{}))) else "Check your cores at the Proxy Bay."
 	return ""
 
 
@@ -293,6 +305,21 @@ static func first_reward_headline(result: Dictionary) -> String:
 
 ## Known reward fields written as Chinese player copy. A zero delta stays out (it is
 ## not a reward), and the boolean bonus pair reports a real loss as Not Obtained.
+## A timed encounter is recorded on its own leg. The aggregate rewards may
+## contain no flags or both flags when a repeatable route has several clocks.
+static func speed_goals(result: Dictionary) -> Vector2i:
+	var score := Vector2i.ZERO
+	var legs := UiKit.as_array(result.get("room_results",[]))
+	if legs.is_empty():
+		legs = [result]
+	for raw: Variant in legs:
+		var receipt := UiKit.as_dictionary(UiKit.as_dictionary(raw).get("rewards",{}))
+		if bool(receipt.get("bonus_earned",false)) != bool(receipt.get("bonus_lost",false)):
+			score.x += int(receipt.get("bonus_earned",false))
+			score.y += 1
+	return score
+
+
 static func reward_field_lines(rewards: Dictionary) -> Array[String]:
 	var lines: Array[String] = []
 	var bonus_earned := bool(rewards.get("bonus_earned", false))
@@ -347,6 +374,16 @@ static func first_reward_text(result: Dictionary) -> String:
 	return "First-Clear Rewards\n%s" % "\n".join(lines) if not lines.is_empty() else ""
 
 
+static func starter_ready(result: Dictionary, rewards: Dictionary) -> bool:
+	if not result.get("expedition",false) or not is_first_proxy_unlock(result,rewards):
+		return false
+	var granted := proxy_core_names(result,rewards)
+	for id in FIXED_CORE_IDS:
+		if not CoreNames.TITLES[id] in granted:
+			return false
+	return true
+
+
 static func is_first_proxy_unlock(result: Dictionary, rewards: Dictionary) -> bool:
 	for source in [result, rewards]:
 		if bool(source.get("first_proxy_unlock", source.get("proxy_unlocked", false))):
@@ -389,6 +426,8 @@ static func proxy_core_names(result: Dictionary, rewards: Dictionary) -> Array[S
 		var core_name := String((value as Dictionary).get("name", "")) if value is Dictionary else ""
 		if core_name.is_empty():
 			core_name = String(PROXY_CORE_LABELS.get(core_id.to_lower(), core_id))
+		if result.get("expedition",false) and core_name==PROXY_CORE_LABELS.get(core_id,""):
+			core_name = CoreNames.TITLES.get(core_id,core_name)
 		if not core_name.is_empty():
 			names.append(core_name)
 	if names.is_empty():

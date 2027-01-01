@@ -1,0 +1,72 @@
+{
+  "patrol": {
+    "speaker": "taren",
+    "line": "The proxy took the long route. I had time to mend my boots. Both of them.",
+    "hint": "Clear a hunt once. Then send your proxy back with a stat to look for. You can work on your gear while it hunts."
+  },
+  "iron": {
+    "speaker": "oren",
+    "line": "I made that door hinge from a sliver of the old gallery rail. You can still see the hammer marks.",
+    "hint": "Dodge the hammer as the warning closes. Later strikes land on either side of the first blow."
+  },
+  "prism": {
+    "speaker": "leia",
+    "line": "Hold this glass against the window. See the blue stripe on the floor? It reaches all the way to the stove.",
+    "hint": "Stay clear of the blue beams for eight seconds to earn a mark. If one hits you, try the next interval."
+  },
+  "blight": {
+    "speaker": "mira",
+    "line": "I’m tying a white thread around your sleeve. If it turns green, wash outside. I mean it.",
+    "hint": "The garden drains your life until the keeper falls. Kill it early and save your dodges for the patches of rot."
+  },
+  "hush": {
+    "speaker": "iven",
+    "line": "The clock kept ticking. I know because the hands moved. I couldn’t hear a thing.",
+    "hint": "A pulse can break your draw and erase your mark. Dodge out of the wave, then mark the guardian again."
+  },
+  "altar": {
+    "speaker": "mira",
+    "line": "I’ll keep a space for your medicine. Give me a nod if you want me to clear it.",
+    "hint": "Review which health bonuses will change. You can still walk away before you accept immortality."
+  },
+  "immortal": {
+    "speaker": "mira",
+    "line": "I put hazelnuts in your old medicine pouch. You still get hungry, don’t you?",
+    "hint": "Hits can still interrupt a cast. Take your bow to the Silent Spire and see how far one chain can grow."
+  },
+  "archive": {
+    "speaker": "iven",
+    "line": "I wrote a one, then a hundred zeroes. It took three lines. There must be a shorter way.",
+    "hint": "Shoot to build 100 charge. With Ember seal and Loose string, Mark releases ten to that power in one shot."
+  },
+  "loom": {
+    "speaker": "taren",
+    "line": "My mother taught me to count threads. I’d have to count my whole life to finish one row here.",
+    "hint": "Pair Ember seal with Echo step. Cast Mark, then Dash before the violet bar runs out to add another power of ten."
+  },
+  "kiln": {
+    "speaker": "oren",
+    "line": "There’s a groove all the way round the rim. See where the end joins the start?",
+    "hint": "Fit the Crown of Return. Each quick Mark and Dash carries the last result into the next cast."
+  },
+  "vault": {
+    "speaker": "leia",
+    "line": "First I heard three knocks. Then I heard the whole pattern three times. That’s how I knew you’d got through.",
+    "hint": "Try Pattern seal with Fold step and the Crown. Build three beats, then use Mark and Dash. Repeat for a second fold."
+  },
+  "gauge": {
+    "speaker": "mira",
+    "line": "I used to measure you against the doorpost. One little cut each winter. Where would I put the mark now?",
+    "hint": "Keep the result through three folds. A ward can protect the chain when you miss a dodge."
+  },
+  "zero": {
+    "speaker": "iven",
+    "line": "I used to leave a wider margin. Now I write down what the next arrow must do.",
+    "hint": "Start with four arrows between two threes. Let each answer set the next arrow count. The 64th answer is Graham’s number."
+  },
+  "home": {
+    "speaker": "mira",
+    "line": "Leave your bow by the door. Mind the stool. It stays there now.",
+    "hint": "The outer pipes are warm. You can revisit the Spire, try another build or stay a while in Hearthside."
+  }
+}

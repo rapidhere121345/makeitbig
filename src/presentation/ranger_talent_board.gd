@@ -1,32 +1,32 @@
 class_name RangerTalentBoard
 extends Control
-## All fifteen Ranger talents on one non-scrolling, hand-routed board.
+## All fifteen Ranger talents share a single board with point gates between tiers.
 ##
 ## The board owns only presentation.  Allocation state comes from authoritative
 ## node dictionaries and every interaction remains a normal focusable Button.
 
 signal talent_selected(talent_id: String)
+signal action_focus_requested
 
 const ProgressionIconsScript = preload("res://src/presentation/progression_icons.gd")
+const Hunt := preload("res://src/presentation/art/hunt_icons.gd")
+const Inlay := preload("res://src/presentation/arena_hud/engraved_meter.gd")
+const Signs := preload("res://src/presentation/contract/dispatch_art.gd")
 const SharedPalette := preload("res://src/presentation/palette.gd")
 const UiKit := preload("res://src/presentation/ui_kit.gd")
 
-const SLATE := Color("1b2630")
-const SLATE_RAISED := Color("273743")
-const SLATE_DEEP := Color("17222b")
-const PAPER := Color("c8ab78")
-const COPPER_DULL := Color("8e6743")
-const COPPER := SharedPalette.COPPER_EDGE
-const COPPER_BRIGHT := Color("d7a46b")
-const LAW := Color("8fb7b2")
+const SLATE_DEEP := Color("0c1c30")
+const LEARNED := Color("175457")
+const BRASS := Color("ffce80")
+const JADE := Color("7df7cb")
+const BLUE := Color("80c0ff")
 const BONE := SharedPalette.BONE
-const NEUTRAL := Color("8a94a1")
+const NEUTRAL := Color("bbcade")
 const INK := SharedPalette.SLATE_INK
-const NODE_SIZE := Vector2(56, 56)
-const MEDALLION_RADIUS := 32.0
+const NODE_SIZE := Vector2(64, 64)
+const MEDALLION_RADIUS := 36.0
 const ROW_LABEL_WIDTH := 64.0
 const ROW_LABEL_GUTTER := 88.0
-const GATE_LABEL_WIDTH := 280.0
 
 var _buttons: Array[Button] = []
 var _tier_headings: Array[Label] = []
@@ -84,7 +84,11 @@ func _build() -> void:
 		var heading := Label.new()
 		heading.name = "TalentTierHeading_%d" % (tier + 1)
 		heading.add_theme_font_size_override("font_size", 22)
-		heading.add_theme_color_override("font_color", COPPER_BRIGHT)
+		heading.add_theme_color_override("font_color", BRASS)
+		heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		heading.add_theme_constant_override("outline_size",4)
+		heading.add_theme_constant_override("line_spacing",-3)
+		heading.add_theme_color_override("font_outline_color",INK)
 		heading.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		add_child(heading)
 		_tier_headings.append(heading)
@@ -93,11 +97,13 @@ func _build() -> void:
 			gate.name = "TalentTierGate_%d" % (tier + 1)
 			gate.add_theme_font_size_override("font_size", 18)
 			gate.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			gate.add_theme_color_override("font_color", COPPER_BRIGHT)
-			gate.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+			gate.add_theme_color_override("font_color", BRASS)
+			gate.add_theme_constant_override("outline_size",3)
+			gate.add_theme_color_override("font_outline_color",INK)
+			gate.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			gate.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 			gate.custom_minimum_size = Vector2(64, 40)
-			gate.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			gate.mouse_filter = Control.MOUSE_FILTER_PASS
 			add_child(gate)
 			_gate_labels.append(gate)
 		for slot in range(5):
@@ -105,6 +111,13 @@ func _build() -> void:
 			button.name = "TalentSlot_%d_%d" % [tier + 1, slot + 1]
 			button.focus_mode = Control.FOCUS_ALL
 			button.toggle_mode = true
+			button.mouse_default_cursor_shape = CURSOR_POINTING_HAND
+			button.mouse_entered.connect(queue_redraw)
+			button.mouse_exited.connect(queue_redraw)
+			button.focus_entered.connect(queue_redraw)
+			button.focus_entered.connect(_focus_talent.bind(button))
+			button.gui_input.connect(_button_input.bind(button))
+			button.focus_exited.connect(queue_redraw)
 			button.clip_text = true
 			button.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 			button.add_theme_font_size_override("font_size", 22)
@@ -112,12 +125,24 @@ func _build() -> void:
 			add_child(button)
 			var mark := Label.new()
 			mark.name = "AllocationMark"
-			mark.position = Vector2(43, 3)
-			mark.add_theme_font_size_override("font_size", 18)
+			mark.position = Vector2(47, -11)
+			mark.size = Vector2(28,28)
+			mark.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			mark.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			mark.add_theme_constant_override("outline_size",3)
+			mark.add_theme_color_override("font_outline_color",INK)
+			mark.add_theme_stylebox_override("normal",UiKit.flat_style(Color("091627"),Color("9f7c50"),1,14,Vector4.ZERO))
+			mark.add_theme_font_size_override("font_size", 19)
 			mark.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			button.add_child(mark)
+			var lock := TextureRect.new()
+			lock.name = "Closed"
+			lock.position = Vector2(48,-6)
+			lock.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			lock.texture = Signs.stamp(Signs.LOCKED)
+			button.add_child(lock)
 			## The medallion's own text stays empty: names live in a separate
-			## two-line lane under the circle, so long titles never clip.
+			## caption lane under the circle, so long titles never clip.
 			var name_label := Label.new()
 			name_label.name = "TalentName"
 			name_label.add_theme_font_size_override("font_size", 18)
@@ -126,13 +151,16 @@ func _build() -> void:
 			name_label.add_theme_constant_override("line_spacing", -8)
 			name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			name_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			name_label.mouse_filter = Control.MOUSE_FILTER_STOP
+			name_label.mouse_default_cursor_shape = CURSOR_POINTING_HAND
+			name_label.gui_input.connect(_caption_input.bind(button))
 			button.add_child(name_label)
 			_buttons.append(button)
 
 
 func _sync_buttons() -> void:
 	var index := 0
+	var prior := 0
 	for tier in range(1, 4):
 		var nodes: Array = _nodes_by_tier.get(tier, []) as Array
 		for slot in range(5):
@@ -154,27 +182,38 @@ func _sync_buttons() -> void:
 			button.set_meta("talent_id", node_id)
 			button.text = ""
 			(button.get_node("TalentName") as Label).text = String(node.get("name", node_id))
-			button.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+			button.vertical_icon_alignment = VERTICAL_ALIGNMENT_CENTER
 			button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			button.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-			button.expand_icon = false
-			button.add_theme_constant_override("icon_max_width", 32)
+			button.expand_icon = true
+			button.add_theme_constant_override("icon_max_width", 48)
 			button.add_theme_constant_override("icon_separation", 0)
-			button.icon = _icons.icon("talent.%s" % node_id)
+			var original: Texture2D = _icons.icon("talent.%s" % node_id)
+			button.icon = Hunt.emblem(node_id,original) if _icons.is_ready() else null
 			button.disabled = not _interactive
 			button.set_pressed_no_signal(node_id == _selected_id)
-			button.tooltip_text = "%s / %s" % [String(node.get("name", node_id)), String(node.get("description", ""))]
+			button.accessibility_name = tr(String(node.get("name", node_id)))
+			button.tooltip_text = button.accessibility_name
 			_apply_node_style(button, node, node_id == _selected_id)
 			var mark := button.get_node("AllocationMark") as Label
-			mark.text = "✓" if bool(node.get("allocated", false)) else ("+" if bool(node.get("can_allocate", false)) else "-")
-			mark.add_theme_color_override("font_color", INK if bool(node.get("allocated", false)) else BONE)
+			var learned := bool(node.get("allocated",false))
+			mark.visible = learned or bool(node.get("can_allocate",false))
+			mark.text = "✓" if learned else "+"
+			mark.add_theme_color_override("font_color", JADE if learned else BRASS)
+			button.get_node("Closed").visible = not mark.visible
 		# Row labels deliberately carry no gate copy: the shared gate below is the
 		# only place that describes the tier-total rule.
 		_tier_headings[tier - 1].text = "%s\n%s" % ["Ⅰ" if tier == 1 else ("Ⅱ" if tier == 2 else "Ⅲ"), "Start" if tier == 1 else ("Hunt" if tier == 2 else "Key")]
 		_tier_headings[tier - 1].tooltip_text = "Beginnings" if tier == 1 else ("Deep Hunt" if tier == 2 else "Mastery")
 		if tier > 1:
-			(_gate_labels[tier - 2] as Label).text = "%d prior pts" % (3 if tier == 2 else 8)
-			(_gate_labels[tier - 2] as Label).tooltip_text = "Total points required in previous tiers"
+			var gate := _gate_labels[tier - 2]
+			var limit := 3 if tier==2 else 8
+			gate.text = "%d / %d pts" % [mini(limit,prior),limit]
+			gate.tooltip_text = "Spend 3 points in Tier I to open Tier II." if tier==2 else \
+				"Spend 8 points across Tiers I and II to open Tier III."
+			gate.add_theme_color_override("font_color",JADE if prior>=limit else BRASS)
+		for node: Dictionary in nodes:
+			prior += int(node.get("allocated",false))
 
 
 func _layout() -> void:
@@ -188,12 +227,12 @@ func _layout() -> void:
 			# Thresholds occupy the left gutter between the two row headings.
 			var midpoint := (_row_y(tier) + _row_y(tier + 1)) * 0.5
 			gate_label.position = Vector2(2, midpoint - 25.0)
-			gate_label.size = Vector2(72, 50)
+			gate_label.size = Vector2(84, 50)
 		for slot in range(5):
 			var button := _buttons[index]
 			index += 1
 			var center := node_center(tier + 1, slot)
-			button.position = center - NODE_SIZE * 0.5
+			button.position = (center - NODE_SIZE * 0.5).round()
 			button.size = NODE_SIZE
 			## Name lane: centered under the medallion, as wide as the slot
 			## spacing allows without touching the neighbour's circle.
@@ -202,7 +241,7 @@ func _layout() -> void:
 			# A dedicated caption below the entire 64px medallion silhouette.
 			# A 140px row reserves 66px for three lines, independently of icon size.
 			lane.vertical_alignment = VERTICAL_ALIGNMENT_TOP
-			lane.position = Vector2((NODE_SIZE.x - lane_width) * 0.5, 62.0)
+			lane.position = Vector2((NODE_SIZE.x - lane_width) * 0.5, 70.0)
 			lane.size = Vector2(lane_width, 66.0)
 
 
@@ -225,144 +264,80 @@ func usable_slot_spacing() -> float:
 
 func _row_y(tier: int) -> float:
 	var row_height := size.y / 3.0
-	return 38.0 + (row_height - 140.0) * 0.5 + float(tier - 1) * row_height
+	return maxf(42, floorf(44.0 + (row_height - 150.0) * 0.5)) + float(tier - 1) * row_height
 
 
 func _draw() -> void:
-	draw_rect(Rect2(Vector2.ZERO, size), SLATE)
-
-	# Warm work-paper behind the routes, framed by cold stone.
-	var paper_margin := Vector2(18, 16)
-	var paper_rect := Rect2(paper_margin, size - paper_margin * 2.0)
-	draw_rect(paper_rect, Color(0.13, 0.14, 0.12, 0.58))
-	draw_rect(paper_rect, Color(PAPER.r, PAPER.g, PAPER.b, 0.20), false, 2.0)
-
-	# Three route bands: broad, faded and slightly uneven.
-	for tier in range(3):
-		var y := _row_y(tier + 1)
-		var band := Rect2(Vector2(24, y - 34), Vector2(size.x - 48, 68))
-		draw_rect(band, Color(SLATE_RAISED.r, SLATE_RAISED.g, SLATE_RAISED.b, 0.52 if tier == 1 else 0.38))
-		draw_line(Vector2(28, band.position.y), Vector2(size.x - 28, band.position.y), Color(COPPER.r, COPPER.g, COPPER.b, 0.24), 2.0)
-		draw_line(Vector2(28, band.end.y), Vector2(size.x - 28, band.end.y), Color(COPPER.r, COPPER.g, COPPER.b, 0.18), 2.0)
-
-	# Tier totals, not adjacent-node prerequisites: every node in a tier feeds a
-	# shared collector, then one threshold medallion fans out to the next tier.
-	for tier in range(1, 3):
-		var target_nodes: Array = _nodes_by_tier.get(tier + 1, []) as Array
-		var opened := false
-		for node in target_nodes:
-			opened = opened or bool((node as Dictionary).get("allocated", false)) or bool((node as Dictionary).get("can_allocate", false))
-		_draw_tier_conduit(tier, tier + 1, opened)
-
-	# Engraved rings turn each button's circular hitbox into a visible medallion.
-	for button in _buttons:
-		if String(button.get_meta("talent_id", "")).is_empty():
-			continue
-		var center := button.position + button.size * 0.5
-		var points := PackedVector2Array()
-		for side in range(6):
-			var angle := PI / 6.0 + TAU * float(side) / 6.0
-			points.append(center + Vector2(cos(angle), sin(angle)) * MEDALLION_RADIUS)
-		draw_colored_polygon(points, Color(0, 0, 0, 0))
-		draw_polyline(points, Color(PAPER.r, PAPER.g, PAPER.b, 0.20), 2.0)
-		draw_arc(center, 30.0, 0.0, TAU, 40, Color(COPPER.r, COPPER.g, COPPER.b, 0.22), 1.0)
-
-	# Law-light pools mark allocated medallions; a copper nail marks locked ones.
-	for button in _buttons:
-		var talent_id := String(button.get_meta("talent_id", ""))
-		if talent_id.is_empty():
-			continue
-		var node := _find_node(talent_id)
-		var center := button.position + button.size * 0.5
-		if bool(node.get("allocated", false)):
-			for ring in range(4):
-				draw_circle(center, 38.0 + ring * 8.0, Color(LAW.r, LAW.g, LAW.b, 0.050 - ring * 0.009))
-		elif not bool(node.get("can_allocate", false)):
-			draw_circle(center + Vector2(20, 20), 3.0, Color(COPPER.r, COPPER.g, COPPER.b, 0.70))
-
-	# Corner rivets and a warm reading lamp keep the board materially anchored.
-	for corner in [Vector2(14, 14), Vector2(size.x - 14, 14), Vector2(14, size.y - 14), Vector2(size.x - 14, size.y - 14)]:
-		draw_circle(corner, 4.0, Color(COPPER.r, COPPER.g, COPPER.b, 0.65))
-	for ring in range(5):
-		draw_circle(Vector2(size.x * 0.90, size.y * 0.10), 35.0 + ring * 28.0, Color(0.92, 0.66, 0.31, 0.025 - ring * 0.003))
-
-
-func _draw_tier_conduit(from_tier: int, to_tier: int, opened: bool) -> void:
-	var collector_y := (_row_y(from_tier) + _row_y(to_tier)) * 0.5
-	var gate := Vector2(size.x * 0.5, collector_y)
-	var from_first := node_center(from_tier, 0)
-	var from_last := node_center(from_tier, 4)
-	# Both routes remain traceable in greyscale. Open routes carry a broader,
-	# brighter paper/copper stroke; locked routes keep a recessed copper trace.
-	var line_color := Color(PAPER.r, PAPER.g, PAPER.b, 0.82 if opened else 0.38)
-	var copper_color := Color(COPPER.r, COPPER.g, COPPER.b, 0.78 if opened else 0.32)
-	var width := 4.0 if opened else 2.5
-
-	for slot in range(5):
-		_draw_curve(node_center(from_tier, slot), Vector2(node_center(from_tier, slot).x, collector_y), line_color, width)
-	draw_line(Vector2(from_first.x, collector_y), Vector2(from_last.x, collector_y), copper_color, 4.0 if opened else 3.0)
-	# The threshold is written in the gutter; a central badge would cover names.
-	for slot in range(5):
-		_draw_curve(gate, node_center(to_tier, slot), line_color, width)
-
-
-func _draw_curve(from: Vector2, to: Vector2, color: Color, width: float) -> void:
-	var control_offset := Vector2((to.x - from.x) * 0.12, (to.y - from.y) * 0.30)
-	var points := PackedVector2Array()
-	for step in range(10):
-		var t := float(step) / 9.0
-		var direct := from.lerp(to, t)
-		points.append(direct + control_offset * sin(PI * t))
-	draw_polyline(points, color, width)
-
-
-func _draw_hex_gate(center: Vector2, opened: bool) -> void:
-	var points := PackedVector2Array()
-	for side in range(6):
-		var angle := TAU * float(side) / 6.0
-		points.append(center + Vector2(cos(angle), sin(angle)) * 16.0)
-	draw_colored_polygon(points, Color("1c2833") if opened else Color("161f27"))
-	draw_polyline(points, COPPER_BRIGHT if opened else Color("8e7352"), 3.0 if opened else 2.0)
-	draw_arc(center, 23.0, 0.0, TAU, 24, Color(PAPER.r, PAPER.g, PAPER.b, 0.35 if opened else 0.14), 1.0)
+	if _nodes_by_tier.is_empty():
+		return
+	draw_rect(Rect2(0,0,81,size.y),Color("06152398"))
+	draw_rect(Rect2(81,8,1,size.y-16),Color("58657594"))
+	var invested := 0
+	for tier in range(1,4):
+		var nodes: Array = _nodes_by_tier[tier]
+		if tier > 1:
+			var limit := 3 if tier==2 else 8
+			var gate := _gate_labels[tier-2]
+			var at := gate.position+Vector2(gate.size.x*0.5-1,gate.size.y-3)
+			for n in limit:
+				var loc := at+Vector2(9*(n-(limit-1)*0.5),0)
+				Inlay.stone(self,loc.round(),4,JADE if n<invested else Color("506781"))
+		var y := _row_y(tier)
+		draw_rect(Rect2(82,y-1,size.x-85,2),Color("5983b076"))
+		for slot in mini(5,nodes.size()):
+			var index := (tier-1)*5+slot
+			var node: Dictionary = nodes[slot]
+			var learned := bool(node.get("allocated",false))
+			if learned:
+				invested += 1
+			var center := node_center(tier,slot).round()
+			var button := _buttons[index]
+			var color := JADE if learned else BRASS if node.get("can_allocate",false) else Color("647894")
+			var key := bool(node.get("keystone",false))
+			if button.is_hovered() or button.has_focus():
+				color = BLUE
+			# Cast shadow, narrow brass edge and inlay reflect the same light
+			# as the mounted gems in the equipment screen.
+			draw_circle(center+Vector2(0,2),MEDALLION_RADIUS+3,Color("030612df"))
+			for band in [37,34]:
+				draw_arc(center,band,0,TAU,32,color.darkened(0.55 if band==37 else 0.28),2)
+			draw_arc(center,36,-2.8,-0.7,20,color,2)
+			if key:
+				for side in [-1,1]:
+					Inlay.stone(self,center+Vector2(side*37,0),7,color)
+					Inlay.stone(self,center+Vector2(side*45,0),3,color)
+			if button.button_pressed:
+				for n in 4:
+					var a := n*PI*0.5
+					draw_arc(center,40,a-.48,a+.48,10,Color("ffdf88"),2)
+					Inlay.stone(self,(center+Vector2.from_angle(a)*40).round(),5,Color("ffefaf"))
+			elif button.is_hovered() or button.has_focus():
+				draw_arc(center,40,0,TAU,32,BLUE,2)
 
 
 func _apply_node_style(button: Button, node: Dictionary, selected: bool) -> void:
-	var allocated := bool(node.get("allocated", false))
+	var learned := bool(node.get("allocated", false))
 	var available := bool(node.get("can_allocate", false))
-	var keystone := bool(node.get("keystone", false))
-	var fill := SLATE_DEEP
-	var border := COPPER_DULL
-	var font_color := BONE if allocated or available else Color("9da5ab")
-	if allocated:
-		fill = COPPER_BRIGHT
-		border = BONE
-		font_color = INK
-	elif available:
-		border = COPPER_BRIGHT
-	elif keystone:
-		border = LAW
-	var normal := _node_box(fill, border, 2 if selected else 1)
-	button.add_theme_stylebox_override("normal", normal)
-	button.add_theme_stylebox_override("hover", _node_box(COPPER_BRIGHT if allocated else Color("31424f"), border, 2))
-	button.add_theme_stylebox_override("pressed", _node_box(COPPER_BRIGHT if allocated else Color("243642"), border, 2))
-	button.add_theme_stylebox_override("hover_pressed", _node_box(COPPER_BRIGHT if allocated else Color("31424f"), border, 2))
-	button.add_theme_stylebox_override("disabled", _node_box(Color("16202a"), Color("2b3742"), 1))
-	button.add_theme_stylebox_override("focus", _node_box(Color(0, 0, 0, 0), LAW, 3))
-	button.add_theme_color_override("font_color", font_color)
-	## Names cross the medallion's lower edge and the slate below it. The ink
-	## outline keeps these state colors readable against both backgrounds.
-	var lane := button.get_node_or_null("TalentName") as Label
-	if lane != null:
-		lane.add_theme_color_override("font_color",
-			COPPER_BRIGHT if allocated else (BONE if available else NEUTRAL))
-	button.add_theme_color_override("font_hover_color", INK if allocated else BONE)
-	button.add_theme_color_override("font_pressed_color", INK if allocated else BONE)
-	button.add_theme_color_override("font_hover_pressed_color", INK if allocated else BONE)
-	button.add_theme_color_override("font_disabled_color", NEUTRAL)
+	var fill := LEARNED if learned else SLATE_DEEP
+	var ink := JADE if learned else BRASS if available else Color("526785")
+	var shine := Color("ffd384") if selected else ink
+	button.add_theme_stylebox_override("normal", _node_box(fill,shine,1))
+	button.add_theme_stylebox_override("hover", _node_box(fill.lightened(.14),BLUE,2))
+	button.add_theme_stylebox_override("pressed", _node_box(fill.lightened(.09),shine,2))
+	button.add_theme_stylebox_override("hover_pressed", _node_box(fill.lightened(.16),BLUE,2))
+	button.add_theme_stylebox_override("disabled", _node_box(fill,ink,1))
+	button.add_theme_stylebox_override("focus", _node_box(Color.TRANSPARENT,BLUE,2))
+	button.add_theme_color_override("icon_normal_color",Color.WHITE if learned or available else Color("98a2af"))
+	for mode in ["hover","pressed","hover_pressed","focus"]:
+		button.add_theme_color_override("icon_%s_color"%mode,Color.WHITE)
+	var title := button.get_node("TalentName") as Label
+	title.add_theme_color_override("font_color",JADE if learned else BRASS if selected else BONE if available else NEUTRAL)
 
 
 func _node_box(fill: Color, border: Color, width: int) -> StyleBoxFlat:
-	return UiKit.flat_style(fill, border, width, 54, Vector4(3.0, 6.0, 3.0, 0.0))
+	var box := UiKit.flat_style(fill,border,width,32,Vector4(4,4,4,4))
+	box.anti_aliasing = false
+	return box
 
 
 func _find_node(talent_id: String) -> Dictionary:
@@ -373,6 +348,25 @@ func _find_node(talent_id: String) -> Dictionary:
 	return {}
 
 
+
+
+func _focus_talent(button: Button) -> void:
+	if not button.disabled and button.get_meta("talent_id","")!=_selected_id:
+		_on_button_pressed(button)
+
+
+func _button_input(event: InputEvent, button: Button) -> void:
+	if button.disabled:
+		return
+	if event is InputEventKey and event.keycode in [KEY_ENTER,KEY_KP_ENTER] and event.pressed and not event.echo:
+		button.accept_event()
+		action_focus_requested.emit()
+
+
+func _caption_input(event: InputEvent, button: Button) -> void:
+	if event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT and not button.disabled:
+		button.grab_focus()
+		button.accept_event()
 
 
 func _on_button_pressed(button: Button) -> void:

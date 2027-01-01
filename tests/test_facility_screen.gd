@@ -60,7 +60,7 @@ func _run() -> void:
 	text = screen.get_visible_text()
 	_expect(text.contains("Preset A") and not text.contains("Exponential") and not text.contains("EXPONENTIAL"), "facility: unverified build title leaked its growth conclusion", failures)
 	_expect(text.contains("Continuation Chance: 0.61") and text.contains("Growth Conclusion: Unverified"), "facility: unverified build did not expose the readable continuation chance while withholding the conclusion", failures)
-	_expect(text.contains("Skill: Piercing Arrow") and text.contains("Rune: Breeding Split") and text.contains("Law: Pack Hunt Mark"), "facility: ranger component names were not rendered", failures)
+	_expect(text.contains("Skill: Piercing Arrow") and text.contains("Rune: Split Shot") and text.contains("Law: Shared Prey"), "facility: ranger component names were not rendered", failures)
 	_expect(screen.compact_skill_text({"name":"Roll", "key_bindings":["Space"], "cooldown_ticks":13}, 1) == "Roll\nSpace 0.43s"
 		and screen.compact_skill_text({"name":"Dodge", "key_bindings":["Shift"], "cooldown_ticks":35}, 1) == "Dodge\nShift 1.17s",
 		"facility: compact skill text no longer keeps complete key words on its second line", failures)
@@ -298,7 +298,7 @@ func _snapshot(verified: bool) -> Dictionary:
 		"available_builds": [{
 			"id": "exponential", "name": "Exponential", "p": 0.61, "selected": true, "verified": verified,
 			"state": "EXPONENTIAL", "R": 1.22, "skill_id": "piercing_arrow",
-			"rune": {"name": "Breeding Split"}, "law_id": "pack_hunt_mark",
+			"rune": {"name": "Split Shot"}, "law_id": "pack_hunt_mark",
 			"equipment": {"calibration": "Growth Chance Calibration +0.12"},
 		}],
 		"active_build": {"id": "exponential", "name": "Exponential"},

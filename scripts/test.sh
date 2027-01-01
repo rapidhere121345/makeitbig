@@ -156,6 +156,7 @@ verify_art p1_ranger_actions_v01/verify.py --output art/production/p1/ranger_act
 verify_art p1_ranger_actions_v01/verify.py --output art/production/p1/enemy_actions_v01 \
   --config docs/art-production/p1-enemy-actions-v01/recipe.final.json
 verify_art ui_crafted_v01/build.py --verify
+verify_art northstar_v01/verify.py
 
 # ------------------------------------------------------- repository policy ----
 RUNTIME_RESOURCE_VIOLATIONS="$(grep -R -n -E --include='*.gd' --include='*.tscn' 'preload\([[:space:]]*"res://(tools|build)/|load\([[:space:]]*"res://build/' src || true)"

@@ -5,6 +5,7 @@ extends Translation
 ## Exact source_messages are preferred. Legacy, already-formatted labels are matched against
 ## authored printf templates; numeric captures are kept verbatim (no rounding twice).
 
+const Names := preload("res://src/localization/gear_names.gd")
 const CATALOG_PATH := "res://content/localization/zh_CN.json"
 const CACHE_LIMIT := 2048
 const MAX_DEPTH := 8
@@ -13,7 +14,7 @@ var _patterns: Array[Dictionary] = []
 var _cache: Dictionary = {}
 var _anchor := RegEx.new()
 var _placeholder := RegEx.new()
-var _splitter := RegEx.new()
+var _splitters: Array[RegEx] = []
 var _decorated_label := RegEx.new()
 
 
@@ -24,10 +25,16 @@ func _init() -> void:
 		push_error("Cannot load translation catalog: " + CATALOG_PATH)
 		return
 	source_messages = parsed
+	Names.install(source_messages)
 	_install_dialogue_fragments()
 	_placeholder.compile("%(?:[-+0 #]*[0-9]*(?:\\.[0-9]+)?)?[sdf]|%%")
 	_anchor.compile("[A-Za-z]{2,}")
-	_splitter.compile("(\\n+| · |  ·  | • |   +| → |: |：|, |; | / | \\| | \\+ )")
+	# Peel off one layer at a time. A whole line may already be a translated
+	# sentence containing a comma, a talent name or another UI separator.
+	for boundary in ["\\n+", " +[·•] +", " +\\| +", " / ", "   +", " → ", ": |：", "; ", ", ", " \\+ "]:
+		var separator := RegEx.new()
+		separator.compile(boundary)
+		_splitters.append(separator)
 	_decorated_label.compile("\\A(.+?)( (?:T[0-9]+|Tier IV|Tier I{1,3})| [+-]?[0-9][0-9.,%/ xs+\\-]*)\\z")
 	for source: String in source_messages:
 		var tokens := _placeholder.search_all(source)
@@ -54,11 +61,19 @@ func _init() -> void:
 		# unconstrained recursive template which would match arbitrary prose.
 		if literal_count < 3 or slots == 0 or _anchor.search(_placeholder.sub(source, "", true)) == null:
 			continue
+		# Adjacent untyped placeholders such as "%s%s units/s" are for
+		# formatting signs and values. They split off the first letter of a
+		# longer label on reverse lookup, so match the single-value form.
+		# In a multi-line label the same ambiguity splits an ownership
+		# message at its first letter. Translate those lines individually.
+		if source.begins_with("%s%s ") or source.contains("%s%s\n"):
+			continue
 		var matcher := RegEx.new()
 		if matcher.compile(regex) != OK:
 			continue
 		_patterns.append({"regex": matcher, "target": String(source_messages[source]),
-			"prefix": source.substr(0, tokens[0].get_start()), "weight": literal_count})
+			"prefix": source.substr(0, tokens[0].get_start()), "weight": literal_count,
+			"multiline": source.contains("\n")})
 	_patterns.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.weight > b.weight)
 
 
@@ -106,10 +121,24 @@ func render(source: String, depth: int = 0) -> String:
 func _render_uncached(source: String, depth: int) -> String:
 	# Item tiers and stat deltas are attached to known display names. Translate
 	# only an exact catalog name followed by a typed suffix, never prose words.
+	for marker: String in ["◆  ", "◇ ", "◆ ", "✓ ", "• "]:
+		if source.begins_with(marker):
+			return marker + render(source.trim_prefix(marker), depth + 1)
 	var decorated := _decorated_label.search(source)
 	if decorated != null and source_messages.has(decorated.get_string(1)):
 		return String(source_messages[decorated.get_string(1)]) + render(decorated.get_string(2), depth + 1)
+	# Two known titles outrank a verb template. In "Mark Prism ·
+	# Perception Slot", the first two words name a single piece of gear.
+	var divider := source.find(" · ")
+	if divider>0:
+		var left := source.left(divider)
+		var right := source.substr(divider+3)
+		if source_messages.has(left) and source_messages.has(right):
+			return String(source_messages[left])+" · "+String(source_messages[right])
+	var multiline := source.contains("\n")
 	for pattern: Dictionary in _patterns:
+		if multiline and not pattern.multiline:
+			continue
 		if not source.begins_with(String(pattern.prefix)):
 			continue
 		var found: RegExMatch = (pattern.regex as RegEx).search(source)
@@ -126,7 +155,8 @@ func _render_uncached(source: String, depth: int) -> String:
 				var capture := found.get_string(group)
 				# A self capture is an unconstrained wrapper. Let separators
 				# handle it, so lookup always makes progress.
-				if capture == source: break
+				if capture == source or capture.begins_with("· ") or capture.begins_with("/ "):
+					break
 				result += render(capture, depth + 1)
 				group += 1
 			cursor = token.get_end()
@@ -135,13 +165,16 @@ func _render_uncached(source: String, depth: int) -> String:
 	# Composite rows are authored from independently named items and sentences.
 	# Split only at UI separators; never substitute words inside arbitrary prose,
 	# identifiers, file paths, or BBCode tags.
-	var output := ""
-	var start := 0
-	for separator: RegExMatch in _splitter.search_all(source):
-		output += render(source.substr(start, separator.get_start() - start), depth + 1)
-		output += separator.get_string()
-		start = separator.get_end()
-	if start > 0:
+	for splitter: RegEx in _splitters:
+		var boundaries := splitter.search_all(source)
+		if boundaries.is_empty():
+			continue
+		var output := ""
+		var start := 0
+		for separator: RegExMatch in boundaries:
+			output += render(source.substr(start, separator.get_start() - start), depth + 1)
+			output += separator.get_string()
+			start = separator.get_end()
 		return output + render(source.substr(start), depth + 1)
 	var trimmed := source.strip_edges()
 	if trimmed != source and source_messages.has(trimmed):

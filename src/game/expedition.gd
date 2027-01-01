@@ -20,8 +20,12 @@ var leg_cleared := 0
 var leg_start_tick := 0
 var encounter_tick := 0
 var next_x := 0.0
+# Only the final gate has an identifiable guardian on the road in.
+var guardian_offset := 0.0
 var traveling := false
 var shrine_x := INF
+# One receipt at most per pack. Keep the spent landmarks on the road.
+var claimed: Array[Dictionary] = []
 var treasure := false
 var charges := 0
 var rare := false
@@ -107,6 +111,11 @@ func _depart(sim) -> void:
 		gap = 350 + roundi((gap - 360) * 40.0 / 140.0)
 	next_x = _frontier + gap
 	_frontier = next_x
+	# The last wave is authored, so its position is the next road draw.
+	# Reserve it here. Waiting or backtracking never rolls a new location.
+	guardian_offset = 0.0
+	if sim.boss_room:
+		guardian_offset = spawn_offset(0)
 
 
 func prepare_encounter(sim) -> void:
@@ -139,10 +148,20 @@ func prepare_encounter(sim) -> void:
 			_apply_first_hunt_pack(kinds)
 	elif pick >= 0:
 		kinds[0] = RAIDER if pick else ARCHER
+	# On the deeper hunts, switch roles between the two sides of a pincer.
+	# A raider on the rear flank has a different answer from a bow at range.
+	if sim.hunt_rank >= 2 and cleared % 4 == 3:
+		var bow_in_front: bool = (cleared / 4 + sim.hunt_rank) % 2 == 0
+		kinds[0] = ARCHER if bow_in_front else RAIDER
+		kinds[1] = RAIDER if bow_in_front else ARCHER
+		for i in range(2,kinds.size()):
+			kinds[i] = MELEE
 	sim.waves.append({"kinds": kinds, "delay": 0})
 
 
 func spawn_offset(i: int) -> float:
+	if guardian_offset>0.0 and i==0:
+		return guardian_offset
 	if cleared == 0:
 		return 205.0 + 63.0 * i
 	if i == 1 and cleared % 4 == 3:
@@ -178,13 +197,23 @@ func advance(sim, action: Dictionary) -> void:
 		prepare_encounter(sim)
 
 
+func shrine_recovery(sim) -> float:
+	if sim.immortal:
+		return 0.0
+	return clampf(sim.maximum - sim.hp, 0.0, ceilf(sim.maximum * 0.40))
+
+
 func _claim(sim, heal: bool) -> void:
-	if heal or treasure:
-		var before: float = sim.hp
-		sim.hp = minf(sim.maximum, sim.hp + ceilf(sim.maximum * 0.40))
-		if sim.hp > before:
-			sim.show_recovery("+%d" % roundi(sim.hp - before))
-	if not heal or treasure:
+	var recovery := shrine_recovery(sim)
+	var restores := (heal or treasure) and recovery > 0
+	var empowers := not heal or treasure or recovery <= 0
+	claimed.append({"tick":sim.tick,"pack":cleared,"x":shrine_x,"treasure":treasure,
+		"healing":restores,"power":empowers})
+	if restores:
+		sim.hp += recovery
+		sim.show_recovery("+" + String.num(recovery,1).trim_suffix(".0"))
+	# At full health and after Everlife, a tap must not waste the shrine.
+	if empowers:
 		charges = CHARGE_COUNT
 		sim.show_recovery("+40%", true)
 	shrine_x = INF

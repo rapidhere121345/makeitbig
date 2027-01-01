@@ -12,6 +12,9 @@ const UiKit := preload("res://src/presentation/ui_kit.gd")
 const FacilityWidgets := preload("res://src/presentation/facility_widgets.gd")
 const FacilityItemText := preload("res://src/presentation/facility/item_text.gd")
 
+const Labels := preload("trial_labels.gd")
+const Practice := preload("res://src/presentation/facility/ranger_range.gd")
+var _draft := {}
 var _screen
 
 
@@ -27,17 +30,28 @@ func _init(screen) -> void:
 ## the page's own reference toggle. A fingerprint that has not passed the range
 ## shows Unverified on both sides; unknown is never written as a failure, and a report
 ## from another build is never drawn as this build's reading.
-func _build_training() -> void:
+func _build_training(shoot := false) -> void:
 	var resolved := _training_resolved_build()
 	if resolved.is_empty():
 		var unavailable: VBoxContainer = _screen.section("Training Data Unavailable", "TrainingUnavailable")
-		unavailable.add_child(FacilityWidgets.body_label("The current build cannot be resolved: stats, connected interfaces, and growth conclusions are unavailable."))
+		unavailable.add_child(FacilityWidgets.body_label("This build is unavailable. Check your gear and try again."))
 		_screen.add_payload_action("Run Training Trial", "run_training_trial", {}, "RunTrainingTrial")
 		return
 	var training := UiKit.as_dictionary(_screen.facility_data.get("training", {}))
 	var fingerprint := String(resolved.get("build_fingerprint", "")).strip_edges()
 	var matched := FacilityItemText.matched_training_report(training, fingerprint)
 	var verified := not matched.is_empty()
+	if _screen.facility_data.get("expedition",false):
+		var record := _comparison_record(matched,fingerprint)
+		var range_view := Practice.new()
+		_screen.cards.add_child(range_view)
+		_screen.facility_root = range_view
+		var mode := fingerprint if not record.is_empty() else ""
+		var records := _saved_records(training,mode)
+		if shoot or _draft.get("fingerprint","")!=mode:
+			_draft = {"fingerprint":mode}
+		range_view.setup(_screen,resolved,matched if not record.is_empty() else {},records,_draft,shoot)
+		return
 	var row: HBoxContainer = _screen.page_lead_row()
 	var current_panel: VBoxContainer = FacilityWidgets.section_in(row, "Current Build", "TrainingActiveBuild")
 	var growth_conclusion := "Unverified"
@@ -46,14 +60,15 @@ func _build_training() -> void:
 		if not classification.is_empty():
 			growth_conclusion = String(_screen.TRAINING_GROWTH_NAMES.get(classification, classification))
 	_training_card(current_panel, "Growth Conclusion", growth_conclusion, true, "TrainingConclusionCard")
-	current_panel.add_child(FacilityWidgets.note_label("Growth conclusions appear only after this fingerprint passes Training; unverified does not mean failure."))
-	_training_card(current_panel, "Connected Interfaces", FacilityItemText.training_interface_text(resolved.get("connected_interfaces", [])), false, "TrainingConnectedCard")
-	_training_card(current_panel, "Missing Interfaces", FacilityItemText.training_interface_text(resolved.get("missing_interfaces", [])), false, "TrainingMissingCard")
+	if not verified:
+		current_panel.add_child(FacilityWidgets.note_label("Train after changing gear to see how your arrows grow."))
+	_training_card(current_panel, "Linked Effects", FacilityItemText.training_interface_text(resolved.get("connected_interfaces", [])), false, "TrainingConnectedCard")
+	_training_card(current_panel, "Missing Effects", FacilityItemText.training_interface_text(resolved.get("missing_interfaces", [])), false, "TrainingMissingCard")
 	var report_panel: VBoxContainer = FacilityWidgets.section_in(row, "Current Build Training Report", "TrainingLastReport")
 	var identity: Label = FacilityWidgets.note_label("Status: Complete · This report belongs to the current build") if verified else FacilityWidgets.note_label("Status: Not Yet Trained\nNext Step: Run Training Trial")
 	identity.name = "TrainingReportIdentity"
 	report_panel.add_child(identity)
-	var action := String(matched.get("action", "")).strip_edges()
+	var action := FacilityItemText.training_advice(matched)
 	if not action.is_empty():
 		_training_card(report_panel, "Next Step", action, false, "TrainingNextStepCard")
 	var readings: Label = FacilityWidgets.body_label(FacilityItemText.training_readings_text(matched))
@@ -66,30 +81,38 @@ func _build_training() -> void:
 		report_panel.add_child(FacilityWidgets.note_label("These readings come from the current build's training results."))
 		_add_saved_build_comparison(report_panel, training, fingerprint, matched)
 	if verified and resolved.get("connected_interfaces") is Array and resolved.get("final_parameters", {}) is Dictionary and (resolved.get("final_parameters", {}) as Dictionary).has_all(["p", "T", "v", "d", "turn"]):
-		_build_experiment(resolved)
+		_build_experiment(current_panel, resolved)
 	_build_training_details(resolved, training, fingerprint, verified)
 	_screen.add_payload_action("Run Training Trial", "run_training_trial", {}, "RunTrainingTrial")
 
 
-## Expected values of one other saved record (A) beside the current matching
-## report (B), in controls of their own: the current readings, trace and identity
-## line are never rewritten. Candidates are ordered by fingerprint, which is never
-## shown, so the numbering implies no chronology. Malformed records are skipped.
-func _add_saved_build_comparison(parent: Container, training: Dictionary, fingerprint: String, matched: Dictionary) -> void:
-	var current := _comparison_record(matched, fingerprint)
-	if current.is_empty():
-		return
+func _saved_records(training: Dictionary, fingerprint: String) -> Array:
+	if fingerprint.is_empty():
+		return []
 	var reports := UiKit.as_dictionary(training.get("reports_by_fingerprint", {}))
 	var candidates := {}
 	for key: Variant in reports:
 		if key is String and key != fingerprint:
-			var record := _comparison_record(reports[key], key)
+			var record := _comparison_record(reports[key],key)
 			if not record.is_empty():
+				record["growth_curve"] = reports[key].get("growth_curve",[])
+				record["ratio"] = reports[key].get("R",reports[key].get("r"))
 				candidates[key] = record
-	if candidates.is_empty():
-		return
 	candidates.sort()
-	var saved: Array = candidates.values()
+	return Labels.order(candidates.values())
+
+
+## Expected values of one other saved record (A) beside the current matching
+## report (B), in controls of their own: the current readings, trace and identity
+## line are never rewritten. Both views sort by growth, with a stable
+## tie break. Missing and malformed records are skipped.
+func _add_saved_build_comparison(parent: Container, training: Dictionary, fingerprint: String, matched: Dictionary) -> void:
+	var current := _comparison_record(matched, fingerprint)
+	if current.is_empty():
+		return
+	var saved := _saved_records(training,fingerprint)
+	if saved.is_empty():
+		return
 
 	var toggle := Button.new()
 	toggle.name = "SavedBuildToggle"
@@ -103,21 +126,15 @@ func _add_saved_build_comparison(parent: Container, training: Dictionary, finger
 	parent.add_child(content)
 	toggle.toggled.connect(content.set_visible)
 
-	var selector := OptionButton.new()
-	selector.name = "SavedBuildSelector"
-	selector.accessibility_name = "Saved build to compare"
-	selector.fit_to_longest_item = false
-	selector.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	for index in saved.size():
-		selector.add_item("Saved record %d · R %s · Generation %d" % [index + 1, saved[index].R, saved[index].g])
+	var selector := Labels.new(saved)
 	content.add_child(selector)
 	var reading := FacilityWidgets.body_label("")
 	reading.name = "SavedBuildReading"
 	content.add_child(reading)
 	var show_reading := func(index: int) -> void:
 		var record: Dictionary = saved[index]
-		reading.text = "A (saved record %d) vs B (current)\nSuccessors R: A %s · B %s\nGeneration: A %d · B %d\nExpected hits: A %s · B %s\nThese are expected values, not measured damage." % [
-			index + 1, record.R, current.R, record.g, current.g, record.hits, current.hits,
+		reading.text = "Saved trial → This build\nArrows per hit (R)  %s → %s\nLast generation  %d → %d\nExpected hits  %s → %s\nThese estimates count arrow hits. Damage varies by target." % [
+			record.R, current.R, record.g, current.g, record.hits, current.hits,
 		]
 	selector.item_selected.connect(show_reading)
 	selector.select(0)
@@ -143,22 +160,40 @@ func _comparison_record(value: Variant, fingerprint: String) -> Dictionary:
 		return {}
 	if not hits is String or String(hits).strip_edges().is_empty():
 		return {}
-	return {"R": FacilityItemText.format_value(float(ratio)), "g": int(generation), "hits": String(hits).strip_edges()}
+	var chance: Variant = report.get("p")
+	var arrows := Labels.branches(chance,ratio)
+	return {"R": FacilityItemText.format_value(float(ratio)), "g": int(generation), "hits": String(hits).strip_edges(),
+		"branches":arrows,"p":float(chance) if arrows>0 else -1.0}
 
 
-func _build_experiment(resolved: Dictionary) -> void:
-	var panel: VBoxContainer = _screen.section("Iven’s workbench", "ArrowWorkbench")
-	panel.add_child(FacilityWidgets.note_label("Above 1 successor per hit, arrow groups grow on average. Try combinations without changing your gear."))
+func _build_experiment(panel: VBoxContainer, resolved: Dictionary) -> void:
+	var heading: Label = FacilityWidgets.heading_label("Iven’s workbench")
+	heading.name = "ArrowWorkbench"
+	heading.add_theme_color_override("font_color", Color("f7bd6e"))
+	panel.add_child(heading)
+	var tip := "Raise Arrow Speed or Chain Duration to fit in more turns."
+	if "breedable_event" not in resolved.connected_interfaces:
+		tip = "Try the Split gloves from Main 03 with the Mark ring from Main 05."
+	elif "branch_target_history" not in resolved.connected_interfaces:
+		tip = "Add the Mark ring from Main 05 to let Split branch."
+	elif Reports.experiment(resolved,false,false,false).ratio <= 1.0:
+		tip = "With both effects, raise Chain Chance above 50% to grow."
+	panel.add_child(FacilityWidgets.note_label(tip))
 	var choices := HFlowContainer.new()
 	choices.add_theme_constant_override("h_separation", 10)
 	panel.add_child(choices)
 	var buttons: Array[Button] = []
-	for option in [["Chance", "Continuation +2 pp"], ["Speed", "Speed +10%"], ["Lifetime", "Lifetime +12%"]]:
+	var current := float(resolved.final_parameters.p)
+	var preview := tr("100% · Max") if current>=1.0 else Practice.chance_change(current)
+	for option in [["Chance","Chain Chance  "+preview],["Speed","Arrow Speed +10%"],["Lifetime","Chain Duration +12%"]]:
 		var button := CheckBox.new()
+		_screen.style_check(button)
 		button.name = "Try" + option[0]
 		button.text = option[1]
 		button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		button.custom_minimum_size.x = 310.0 if buttons.is_empty() else 218.0
+		if option[0]=="Chance" and current>=1.0:
+			UiKit.set_action_disabled(button,true)
+		button.custom_minimum_size.x = 245.0 if buttons.is_empty() else 186.0
 		choices.add_child(button)
 		buttons.append(button)
 	var reading := FacilityWidgets.body_label("")
@@ -172,7 +207,11 @@ func _build_experiment(resolved: Dictionary) -> void:
 func _refresh_experiment(resolved: Dictionary, buttons: Array[Button], reading: Label) -> void:
 	var original := Reports.experiment(resolved, false, false, false)
 	var trial := Reports.experiment(resolved, buttons[0].button_pressed, buttons[1].button_pressed, buttons[2].button_pressed)
-	reading.text = tr("Avg. successors  %s → %s     ·     Turns  %d → %d     ·     Expected hits  %s → %s") % [
+	for button in buttons:
+		button.add_theme_color_override("font_color", Color("78ebd4") if button.button_pressed else Color("efddbe"))
+		button.add_theme_color_override("font_pressed_color", Color("78ebd4"))
+	reading.add_theme_color_override("font_color", Color("78ebd4") if trial.ratio > 1.0 else Color("ffd58d"))
+	reading.text = tr("Arrows per hit  %s → %s   ·   Last generation  %d → %d\nExpected hits  %s → %s") % [
 		String.num(original.ratio, 4), String.num(trial.ratio, 4), original.turns, trial.turns,
 		original.expected, trial.expected,
 	]
@@ -184,11 +223,20 @@ func _training_card(parent: Container, title_text: String, value_text: String, _
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	card.add_theme_stylebox_override("panel", FacilityWidgets.plain_cell_box())
 	parent.add_child(card)
-	var content := VBoxContainer.new()
-	content.add_theme_constant_override("separation", 4)
+	var compact := node_name in ["TrainingConclusionCard", "TrainingMissingCard"] and value_text.length() < 17
+	var content: BoxContainer = HBoxContainer.new() if compact else VBoxContainer.new()
+	content.add_theme_constant_override("separation", 12 if compact else 4)
 	card.add_child(content)
-	content.add_child(FacilityWidgets.note_label(title_text))
-	content.add_child(FacilityWidgets.body_label(value_text))
+	var caption: Label = FacilityWidgets.note_label(title_text)
+	var value: Label = FacilityWidgets.body_label(value_text)
+	if compact:
+		caption.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		caption.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		value.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		value.add_theme_color_override("font_color", Color("8de9d3"))
+	content.add_child(caption)
+	content.add_child(value)
 	return card
 
 
@@ -213,8 +261,8 @@ func _build_training_details(resolved: Dictionary, training: Dictionary, fingerp
 	for parameter in PlayerReadableBuildScript.PARAMETER_ORDER:
 		parameter_lines.append(_screen.readable_build.format_parameter(parameter, parameters.get(parameter, null)))
 	FacilityWidgets.fact_label(section, "Final Stats", "  ·  ".join(parameter_lines))
-	FacilityWidgets.fact_label(section, "Connected Interfaces", FacilityItemText.training_interface_text(resolved.get("connected_interfaces", [])))
-	FacilityWidgets.fact_label(section, "Missing Interfaces", FacilityItemText.training_interface_text(resolved.get("missing_interfaces", [])))
+	FacilityWidgets.fact_label(section, "Linked Effects", FacilityItemText.training_interface_text(resolved.get("connected_interfaces", [])))
+	FacilityWidgets.fact_label(section, "Missing Effects", FacilityItemText.training_interface_text(resolved.get("missing_interfaces", [])))
 	section.add_child(FacilityWidgets.body_label(FacilityItemText.training_report_text(training, fingerprint, verified)))
 
 

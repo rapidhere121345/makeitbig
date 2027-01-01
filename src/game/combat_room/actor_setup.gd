@@ -32,6 +32,7 @@ const ACTOR_VISUAL_IDS: Array[String] = ["ranger.south.idle", "enemy.melee.idle"
 var _main: MainArena
 ## The room authority; read at use time, never cache its replaced members.
 var _session: RoomSession
+var _standalone_world: SimulationWorld
 var _charge_movement_policy = null
 var _mobility_movement_policy = null
 
@@ -39,6 +40,18 @@ var _mobility_movement_policy = null
 func _init(main: MainArena) -> void:
 	_main = main
 	_session = main.session
+
+
+# SceneRuntime owns mounted worlds. Only worlds created below need us to
+# sever the kernel -> ports -> actor registry -> kernel cycle.
+func close_standalone_world() -> void:
+	if _standalone_world == null:
+		return
+	var kernel := _standalone_world.kernel
+	if kernel.encounter_port is RoomEncounterPort:
+		kernel.encounter_port.shutdown()
+	kernel.shutdown()
+	_standalone_world = null
 
 
 func _configure_actor_registry() -> bool:
@@ -49,6 +62,7 @@ func _configure_actor_registry() -> bool:
 	if _session.scene_runtime != null and not _session.scene_runtime.is_ready():
 		push_error("actor_registry_configuration_failed:scene_runtime_not_ready")
 		return false
+	close_standalone_world()
 	var injected_runtime: bool = _session.scene_runtime != null
 	if injected_runtime:
 		# SceneRuntime is the only authority for a mounted room: its actor
@@ -165,7 +179,8 @@ func _configure_standalone_room_access(room_key: String) -> bool:
 	var encounter_port = RoomEncounterPortScript.new()
 	var presentation_port = RoomPresentationPortScript.new()
 	var raw_registry = ActorRegistryScript.new()
-	_session.simulation_world = SimulationWorldScript.new(spatial_port, combat_port, encounter_port, presentation_port, raw_registry)
+	_standalone_world = SimulationWorldScript.new(spatial_port, combat_port, encounter_port, presentation_port, raw_registry)
+	_session.simulation_world = _standalone_world
 	var configured = _session.simulation_world.configure(_session.actor_registry_instance_id, _session.actor_registry_revision, MainArena.SIM_TICKS_PER_SECOND)
 	if not configured.ok:
 		return false

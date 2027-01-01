@@ -42,7 +42,8 @@ func _run() -> void:
 	_expect(screen.find_child("ContractModePanel", true, false) != null
 		and screen.find_child("ModeHeading", true, false) != null,
 		"contract screen: mode selection was not grouped into its own decision block", failures)
-	_expect(String(screen.call("_tag_summary", ["breeding_split_item", "pack_hunt_mark_item"])).contains("equip it at the Loadout after obtaining it"),
+	var awards := String(screen.call("_tag_summary", ["breeding_split_item", "pack_hunt_mark_item"]))
+	_expect("Guide Gloves with Split Shot" in awards and "Hawkeye Ring with Shared Prey" in awards and awards.count("Equip at Loadout")==2,
 		"contract screen: semantic item rewards omitted manual-equip guidance", failures)
 	screen.call("_on_start_pressed")
 	_expect(starts.size() == 1 and starts[0].contract_id == "mainline_01_first_hunt" and starts[0].mode == "Manual" and int(starts[0].room_count) == 1, "contract screen: mainline start payload did not use selected authored node", failures)
@@ -69,21 +70,25 @@ func _run() -> void:
 	# Repeatable progress + suggested seed on first present, node switching, and pity copy.
 	var pity_snapshot := _snapshot(true, "auto_certification")
 	_set_node_fields(pity_snapshot, "side_targeted_equipment", {
-		"completion_count": 2, "next_attempt_number": 3, "suggested_seed": 8123,
+		"completion_count": 2, "next_attempt_number": 3, "suggested_seed": 8123, "pickup_affix":"maximum_health",
 	})
 	_set_node_fields(pity_snapshot, "side_affix_and_law_tallies", {
-		"completion_count": 2, "next_attempt_number": 3, "suggested_seed": 9001,
+		"completion_count": 2, "next_attempt_number": 3, "suggested_seed": 9001, "cycle_affix":"carrier_power", "cycle_due":true,
 	})
 	screen.present({"initial_class": "ranger"}, {"contract_id": "side_targeted_equipment"}, "", pity_snapshot)
 	_expect(_selected_id(picker) == "side_targeted_equipment", "contract screen: repeatable side node from previous config was not selected", failures)
 	_expect(seed_edit != null and seed_edit.text == "8123", "contract screen: suggested_seed was not applied on first present", failures)
-	_expect("Completed 2 times / Run 3" in info_label.text, "contract screen: repeatable completion/attempt copy missing", failures)
+	_expect("Wins  2  ·  Run  3" in info_label.text, "contract screen: repeatable completion/attempt copy missing", failures)
 	_expect("Guaranteed Drop" not in info_label.text, "contract screen: non-pity side node showed pity copy", failures)
 	_expect("Recommended" not in info_label.text and "Power" not in info_label.text, "contract screen: contract summary leaked power/tier recommendation copy", failures)
+	_expect(first_reward.text=="Max Health" and screen.get("_first_caption").text=="Road pickup",
+		"the pickup is not a story unlock",failures)
 	var fate_index := _index_of(picker, "side_affix_and_law_tallies")
 	picker.select(fate_index)
 	screen.call("_on_contract_selected", fate_index)
 	_expect("Guaranteed targeted equipment this run" in info_label.text and "Guaranteed targeted equipment every 3 completions" in String(screen.call("_repeatable_progress_text", screen.call("_selected_contract"))), "contract screen: third-attempt pity copy missing", failures)
+	_expect(first_reward.text=="Damage" and screen.get("_first_caption").text=="Guaranteed on victory",
+		"the repeatable guarantee identifies the current stat",failures)
 	_expect(seed_edit.text == "9001", "contract screen: switching node did not apply its suggested_seed", failures)
 	seed_edit.text = "4242"
 	screen.call("_on_start_pressed")
@@ -104,6 +109,8 @@ func _run() -> void:
 	var route_copy := route_dialog.find_child("RouteAndRewards", true, false) as Label
 	_expect(route_dialog.visible and "Guaranteed targeted equipment every 3 completions" in route_copy.text and "Loot focus" in route_copy.text,
 		"contract screen: compact view discarded full reward/pity receipt", failures)
+	_expect("First-clear rewards" not in route_copy.text and "Guaranteed on victory" in route_copy.text,
+		"the full receipt must agree with repeatable rewards", failures)
 	route_dialog.hide()
 	route_dialog.canceled.emit()
 	_expect(route_button.has_focus(), "contract screen: route receipt did not restore focus", failures)
@@ -114,8 +121,8 @@ func _run() -> void:
 		"completion_count": 3, "next_attempt_number": 4, "suggested_seed": 9002,
 	})
 	screen.present({"initial_class": "ranger"}, {"contract_id": "side_affix_and_law_tallies"}, "", pity_snapshot_2)
-	_expect("guarantee in 2 runs" in info_label.text and "Guaranteed drop this run" not in info_label.text, "contract screen: off-cycle pity remaining-count copy wrong", failures)
-	_expect("Completed 3 times / Run 4" in info_label.text, "contract screen: repeated attempt copy after completion not shown", failures)
+	_expect("Targeted drop on win 6" in info_label.text and "Guaranteed targeted equipment this run" not in info_label.text, "contract screen: off-cycle pity remaining-count copy wrong", failures)
+	_expect("Wins  3  ·  Run  4" in info_label.text, "contract screen: repeated attempt copy after completion not shown", failures)
 
 	# Legacy snapshot without the optional fields keeps previous_config seed / 52969 fallback.
 	screen.present({"initial_class": "ranger"}, {}, "", _snapshot(false, "mainline_01_first_hunt"))
@@ -176,7 +183,7 @@ func _run() -> void:
 	_expect("Growth Conclusion: Unverified" in details_label.text, "contract screen: unverified build did not show Unverified", failures)
 	_expect("exponential" not in _all_text(screen), "contract screen: unverified build leaked growth classification", failures)
 	_expect("Preset" not in _all_text(screen), "contract screen: resolved summary leaked preset A/B/C naming", failures)
-	_expect("Rune: Breeding Split" in details_label.text and "Law: Pack Hunt Mark" in details_label.text, "contract screen: rune/law English mapping missing", failures)
+	_expect("Rune: Split Shot" in details_label.text and "Law: Shared Prey" in details_label.text, "contract screen: rune/law English mapping missing", failures)
 	_expect("Loadout" in details_button.tooltip_text and "Switch" not in build_label.text, "contract screen: read-only guidance did not point at real equipment", failures)
 
 	# Verified fingerprint unlocks the real growth classification.
@@ -284,6 +291,62 @@ func _run() -> void:
 			"contract screen: build details action is partially cropped at " + str(viewport_size), failures)
 
 	await _check_localized_layout(app.profile, real_snapshot, failures)
+	await _check_hunt_language_switch(failures)
+
+	var delivery := _snapshot(false,"mainline_04_hazard_and_forge")
+	delivery.expedition = true
+	delivery.campaign.nodes.append(_node("mainline_04_hazard_and_forge",true,false,false,["Manual"],["refine_tally"],["law_forge_unlock"]))
+	delivery.campaign.available_node_ids.append("mainline_04_hazard_and_forge")
+	screen.present(app.profile,{"contract_id":"mainline_04_hazard_and_forge"},"",delivery)
+	_expect(objective.text.contains("Oren") and "Optional" in info_label.text and "30 s" in info_label.text
+		and "Tempering Anvil" in first_reward.text,"explain the optional goal and use the town name of the unlock",failures)
+	var road_snapshot := real_snapshot.duplicate(true)
+	road_snapshot.expedition = true
+	var eternal: Dictionary = app.profile.duplicate(true)
+	eternal.immortality.unlocked = true
+	screen.present(eternal, {}, "", road_snapshot)
+	_expect(_parameter_text(screen,"max_health") == "Immortal", "contract screen: Everlife still shows finite life", failures)
+	screen.present(app.profile, {}, "", road_snapshot)
+	_expect(_parameter_text(screen,"max_health").is_valid_float(), "contract screen: Everlife leaked into a mortal build", failures)
+	_expect("Taren" in objective.text and "Optional" not in info_label.text,"returning to First Hunt clears the timed note",failures)
+	screen.size = Vector2(1280,1024)
+	await _wait_frames(4)
+	var portrait := screen.find_child("GatePortrait",true,false) as TextureRect
+	var crop := portrait.texture as AtlasTexture
+	_expect(crop != null and crop.region.encloses(Rect2(343,43,53,43)), "contract screen: tall screen crops out the Ranger's face", failures)
+	screen.size = Vector2(1280,720)
+	details_button.pressed.emit()
+	await _wait_frames(4)
+	var guide = details.find_child("RangerGuide",true,false)
+	_expect(guide!=null and guide.is_visible_in_tree() and not details_label.is_visible_in_tree(),
+		"contract screen: side view opened the classic rules", failures)
+	if guide!=null:
+		_expect(guide.readings.unlocks.has("hunter_mark") and guide.readings.unlocks.has("volley")
+			and not guide.readings.unlocks.has("basic_dodge"), "contract screen: guide offered unearned skills", failures)
+		_expect(guide.find_child("ExpectedSuccessors",true,false)==null, "contract screen: untested build claimed a Training reading", failures)
+		for skill in ["piercing_arrow","hunter_mark","dash","basic_dodge","volley","frost"]:
+			guide.find_child("Guide_"+skill,true,false).pressed.emit()
+			await _wait_frames(2)
+			var strip = guide.find_child("FieldExample",true,false)
+			var body := guide.find_child("GuideScroll",true,false) as ScrollContainer
+			_expect(strip!=null and strip.action==skill and body.get_v_scroll_bar().max_value<=body.size.y+1.0,
+				"contract screen: skill example or fit for "+skill, failures)
+		details.hide()
+		var measured := road_snapshot.duplicate(true)
+		measured.resolved_build.final_parameters.p = 0.51
+		measured.resolved_build.R = 1.02
+		measured.active_build.runes = ["breeding_split"]
+		measured.active_build.laws = ["pack_hunt_mark"]
+		var key: String = measured.resolved_build.build_fingerprint
+		measured.training.reports_by_fingerprint[key] = {"build_fingerprint":key,"state":"exponential","R":1.02}
+		screen.present(app.profile, {}, "", measured)
+		details_button.pressed.emit()
+		await _wait_frames(3)
+		var row := guide.find_child("ExpectedSuccessors",true,false) as Label
+		_expect(row!=null and "51% × 2 = 1.02" in row.text, "contract screen: incorrect branching example", failures)
+		_expect(guide.readings.names.Rune==["Split Shot"] and guide.readings.names.Law==["Shared Prey"],
+			"contract screen: descriptions or ids leaked into effect names",failures)
+		details.hide()
 
 	# A visible transition locks every commitment control and emits the exact
 	# validated config once completion is forced through the public test hook.
@@ -341,6 +404,16 @@ func _run() -> void:
 	)
 	timed_screen.set_presentation_enabled(true)
 	timed_screen.call("_on_start_pressed")
+	var review := timed_screen.find_child("ReviewDepartureButton",true,false) as Button
+	_expect(review!=null and timed_screen.find_child("DepartureContract",true,false).text=="Main 01 · First Hunt",
+		"contract screen: missing departure identity or back action", failures)
+	if review!=null:
+		review.pressed.emit()
+		await _wait_frames(2)
+		_expect(timed_starts.is_empty() and not timed_screen.get("_start_transition_active")
+			and timed_screen.find_child("StartButton",true,false).has_focus() and timed_screen.get("_seed_edit").text=="4242",
+			"contract screen: review committed a contract or lost the selection",failures)
+		timed_screen.call("_on_start_pressed")
 	var confirmation_button := timed_screen.find_child("ConfirmDepartureButton", true, false) as Button
 	_expect(confirmation_button != null and confirmation_button.has_focus(),
 		"contract screen: departure confirmation did not expose a focused keyboard/mouse control", failures)
@@ -541,3 +614,30 @@ func _check_localized_layout(profile: Dictionary, snapshot: Dictionary, failures
 			root.remove_child(host)
 			host.free()
 	Locale.select(previous_locale)
+
+func _check_hunt_language_switch(failures: Array[String]) -> void:
+	var original := Locale.current()
+	var board := ContractScreenScript.new()
+	board.set_presentation_enabled(false)
+	root.add_child(board)
+	var snapshot := _snapshot(true, "auto_certification")
+	for site in ["stonechannel_ironfall", "stonechannel_prism"]:
+		var hunt := _node(site, true, false, true, ["Manual","Auto"], [], [])
+		hunt.merge({"hunt_rank": 3, "completion_count": 2, "experience_reward": 220})
+		snapshot.campaign.nodes.append(hunt)
+		Locale.select("zh_CN")
+		board.present({"initial_class":"ranger"}, {"contract_id":site, "mode":"Auto"}, "", snapshot)
+		await _wait_frames(2)
+		var picker := board.find_child("ContractPicker", true, false) as OptionButton
+		var mode := board.find_child("ModePicker", true, false) as OptionButton
+		mode.grab_focus()
+		for language in ["en", "zh_CN", "en"]:
+			Locale.select(language)
+			await _wait_frames(2)
+			for field in ["_objective_label", "_objective_meta", "_risk_label", "_reward_label", "_contract_info_label"]:
+				var label := board.get(field) as Label
+				var translated := label.tr(label.text)
+				_expect(translated != "" and (translated == label.text) == (language == "en"), "hunt text failed to switch " + field, failures)
+			_expect(_selected_id(picker) == site and mode.has_focus() and mode.selected == 1, "language switch reset the hunt or combat mode", failures)
+	board.free()
+	Locale.select(original)

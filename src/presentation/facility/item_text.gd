@@ -82,7 +82,11 @@ static func training_readings_text(report: Dictionary) -> String:
 	]
 
 
-## The complete raw report line of the one matching report. It is the reference
+static func training_advice(report: Dictionary) -> String:
+	return EarlyInterfaceVocabularyScript.advice_for_display(String(report.get("action", "")).strip_edges())
+
+
+## The complete report line of the one matching report. It is the reference
 ## layer, not the reading: it restates the matched numbers and adds the state word,
 ## the reproducible seed, the complete generational string and the report's own
 ## action sentence. A mismatching or unverified build gets the stand-in sentence and
@@ -98,7 +102,7 @@ static func training_report_text(training: Dictionary, fingerprint: String, veri
 	var curve := growth_curve_line(report.get("growth_curve", []))
 	if not curve.is_empty():
 		lines.append("Event Growth Curve: %s" % curve)
-	var action := String(report.get("action", "")).strip_edges()
+	var action := training_advice(report)
 	if not action.is_empty():
 		lines.append("Next Step: %s" % action)
 	return "\n".join(lines)
@@ -261,14 +265,14 @@ static func component_text(build: Dictionary, key: String, fallback: String) -> 
 	if text.is_empty():
 		return fallback
 	var labels := {
-		"piercing_arrow": "Piercing Arrow", "spawning_split": "Breeding Split", "spawn_split": "Breeding Split",
-		"pack_hunt_mark": "Pack Hunt Mark", "group_hunt_mark": "Pack Hunt Mark",
+		"piercing_arrow": "Piercing Arrow", "spawning_split": "Split Shot", "spawn_split": "Split Shot",
+		"pack_hunt_mark": "Shared Prey", "group_hunt_mark": "Shared Prey",
 	}
 	return String(labels.get(text.to_lower(), text))
 
 
 ## The stable id behind a legacy component field, when the snapshot carries one.
-## A display-only object such as {"name": "Breeding Split"} has no id, so the lookup
+## A display-only object such as {"name": "Split Shot"} has no id, so the lookup
 ## stays empty and the component keeps its text without borrowing other art.
 static func component_id(build: Dictionary, key: String) -> String:
 	var value: Variant = build.get("%s_id" % key, build.get(key, null))

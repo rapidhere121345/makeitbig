@@ -6,7 +6,7 @@ The Wanderer leaves Hearthside because the hall is getting cold. The first quest
 
 ## The first surprise
 
-Imagine a Ranger with Breeding Split and Pack Hunt Mark. Each time an arrow continues, it produces two successors. A new quiver raises continuation from 49% to 51%. On average, each generation now grows until time runs out. Yet the boss survives. The quiver cost the Ranger speed, and every arrow in the family expires at the same time. Could a pair of gloves buy one more generation?
+Imagine a Ranger with Split Shot and Shared Prey. Each time an arrow continues, it produces two successors. A new quiver raises continuation from 49% to 51%. On average, each generation now grows until time runs out. Yet the boss survives. The quiver cost the Ranger speed, and every arrow in the family expires at the same time. Could a pair of gloves buy one more generation?
 
 That moment of doubt is the reason to go hunting again. Players should be able to invent a theory, chase a missing property, try the change and explain what happened. A lucky find can complete a plan. The game must also recognize solutions its designers never prescribed.
 

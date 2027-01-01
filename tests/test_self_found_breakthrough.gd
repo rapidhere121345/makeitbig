@@ -9,11 +9,11 @@ extends SceneTree
 ## facility action its own screen emits. No calibration preset is selected, no
 ## ItemInstance is written by the test and the profile is never edited.
 ##
-## Continuation chance p and reproduction R (R = 2p once Breeding Split and
-## Pack Hunt Mark are both equipped):
+## Continuation chance p and reproduction R (R = 2p once Split Shot and
+## Shared Prey are both equipped):
 ##   fixed starter                      p 0.31  R 0.31  convergent
-##   Breeding Split gloves (quest 03)   p 0.25  R 0.25  still missing the mark
-##   Pack Hunt Mark ring (quest 05)     p 0.25  R 0.50  branches, odds too low
+##   Split Shot gloves (quest 03)   p 0.25  R 0.25  still missing the mark
+##   Shared Prey ring (quest 05)     p 0.25  R 0.50  branches, odds too low
 ##   quiver drop, refined to tier II    p 0.32  R 0.64
 ##   side-hunt drops, two inscriptions  p 0.46  R 0.92
 ##   targeted-hunt bow                  p 0.49  R 0.98
@@ -71,16 +71,16 @@ func _breakthrough(baseline: Dictionary) -> void:
 	_play(CHAPTER[0])
 	_play(CHAPTER[1])
 	_play(CHAPTER[2])
-	_equip(_reward("gloves", "breeding_split"), "Breeding Split gloves")
-	var split: Dictionary = _resolved("Breeding Split gloves")
+	_equip(_reward("gloves", "breeding_split"), "Split Shot gloves")
+	var split: Dictionary = _resolved("Split Shot gloves")
 	if not _expect_reading(split, 0.25, 0.25, "convergent"):
 		return
 	_expect("branch_target_history" in (split.get("missing_interfaces", []) as Array), "split gloves alone still miss the mark interface")
 
 	_play(CHAPTER[3])
 	_play(CHAPTER[4])
-	_equip(_reward("ring_1", "pack_hunt_mark"), "Pack Hunt Mark ring")
-	var marked: Dictionary = _resolved("Pack Hunt Mark ring")
+	_equip(_reward("ring_1", "pack_hunt_mark"), "Shared Prey ring")
+	var marked: Dictionary = _resolved("Shared Prey ring")
 	if not _expect_reading(marked, 0.25, 0.50, "convergent"):
 		return
 	_expect((marked.get("missing_interfaces", []) as Array).is_empty(), "both interfaces connected by the campaign rewards")
@@ -98,6 +98,7 @@ func _breakthrough(baseline: Dictionary) -> void:
 	# Hunt for a better quiver and Law Tokens.
 	for attempt in range(6):
 		_play(SIDE_HUNT)
+	_try_effects()
 	_equip(_owned("off_hand", [[CONTINUATION, 3], ["projectile_lifetime", 2], ["turn_response", 1]]), "tier III continuation quiver")
 	_expect_reading(_resolved("tier III quiver"), 0.34, 0.68, "convergent")
 	_equip(_owned("main_hand", [["seeking_distance", 4]]), "targeting bow")
@@ -204,6 +205,42 @@ func _breakthrough(baseline: Dictionary) -> void:
 		if not _expect(fight.finished and not sim.auto and game.application_state.profile.spire.wins.has(id), "self-found victory " + id):
 			return
 	_expect(game.application_state.profile.spire.ending == 1 and game.application_state.profile.spire.best == [0,0,64,4],"Manual Graham hit")
+
+
+func _try_effects() -> void:
+	for slot in ["gloves", "ring_1"]:
+		var profile: Dictionary = game.application_state.profile
+		var worn: String = profile.active_build.equipped_item_ids[slot]
+		var drop := ""
+		var obtained := {}
+		for item in profile.inventory.equipment:
+			if item.slot == slot and item.source.type == "campaign_drop":
+				drop = item.instance_id
+				obtained = item.duplicate(true)
+				break
+		if not _expect(not drop.is_empty(), "replacement drop for " + slot):
+			return
+		var preview: Dictionary = game.application_state.move_effect(drop, worn, false)
+		_expect(preview.ok and game.application_state.profile == profile, "transfer preview is read only")
+		if not preview.ok:
+			return
+		var receipt := {"expedition":true,"rewards":{"equipment_drops":[obtained]}}
+		var options: Dictionary = game.route_snapshots.reward_previews(receipt).get(drop,{})
+		_expect(options.get("transfer",{}).get("build")==preview.resolved_build
+			and options.get("candidate")==game.application_state.preview_equip_item(drop).resolved_build
+			and profile==game.application_state.profile,"receipt offers the same two builds without equipping "+slot)
+		_expect(not game.application_state.move_effect(drop, profile.active_build.equipped_item_ids.main_hand, true).ok, "reject wrong slot")
+		game.open_facility("loadout")
+		var result: Dictionary = game.request_facility_action("loadout", "equip_item", {"instance_id":drop, "move_from":worn})
+		_expect(result.ok and result.resolved_build == preview.resolved_build, "commit matches transfer preview")
+		game.leave_facility()
+		_reload()
+		_expect(game.application_state.resolved_build_snapshot().build_fingerprint == preview.resolved_build.build_fingerprint, "transferred build survives reload")
+		_expect(_reward(slot, preview.effect) == drop, "only the replacement carries the effect")
+		_expect(game.route_snapshots.reward_previews(receipt).is_empty(),"receipt lost its old transfer option")
+		_expect(not game.application_state.move_effect(drop, worn, true).ok, "reject stale transfer")
+		_expect(game.application_state.move_effect(worn, drop, true).ok, "reverse transfer")
+		_expect(game.application_state.profile.inventory.equipment == profile.inventory.equipment, "exact restoration")
 
 
 func _colossus_with_starter() -> Dictionary:
@@ -440,8 +477,18 @@ func _forge(instance_id: String, operation: String, family_id: String, tier: int
 		return
 	changed = game.request_facility_action("forge", "forge_select_candidate", {"session_id": String(session.session_id), "candidate_id": String(candidate.candidate_id)})
 	if _expect(bool(changed.get("ok", false)), "select the forecast for %s: %s" % [step, changed.get("error", "")]):
+		var crossing := operation == "refine" and family_id == CONTINUATION and tier == 4
+		var header := game.current_screen.find_child("GrowthChange", true, false) as Control
+		_expect(header and not header.visible, "selecting a forecast must never announce a change in worn gear")
+		if crossing:
+			var word := game.current_screen.find_child("ForgeAffixChange", true, false) as Label
+			_expect(word and word.text.contains("of Echoes") and word.text.count("Chain Chance") == 1, "refine identifies the suffix without repeating the stat")
 		changed = game.request_facility_action("forge", "forge_commit", {"session_id": String(session.session_id)})
 		if _expect(bool(changed.get("ok", false)), "commit %s: %s" % [step, changed.get("error", "")]):
+			_expect(header and header.visible == crossing, "a new growth state must be shown only when earned")
+			if crossing and header:
+				for reading in ["Fading","Exponential","0.98","1.04","Est. hits per shot","42.51","972.87","×22.88"]:
+					_expect(header.accessibility_name.contains(reading), "confirmed first crossing lacks " + reading)
 			print("FORGE %-34s %s %s tier %d for %d %s Law Tokens" % [step, operation, family_id, tier, int(changed.get("cost", 0)), operation])
 			_expect(int(changed.get("cost", -1)) == cost, "%s costs %d %s Law Tokens, paid %d" % [step, cost, operation, int(changed.get("cost", -1))])
 	game.leave_facility()

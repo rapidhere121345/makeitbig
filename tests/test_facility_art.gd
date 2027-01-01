@@ -359,8 +359,8 @@ func _test_screen_glyphs(failures: Array[String]) -> void:
 		"facility screen: the art pass dropped the focused current item's unequip action", failures)
 	_expect(screen.get_action_button("Equip_equipped_main") == null,
 		"facility screen: an equipped item still offers an equip action", failures)
-	_expect(text.contains("Unequipped") and text.contains("Ash Longbow") and text.contains("Rune Breeding Split")
-		and text.contains("Law Pack Hunt Mark")
+	_expect(text.contains("Unequipped") and text.contains("Ash Longbow") and text.contains("Rune Split Shot")
+		and text.contains("Law Shared Prey")
 		and not text.contains("instance_id: equipped_main"),
 		"facility screen: the default card lost its readable facts or exposed raw fields", failures)
 	var current_toggle: Button = screen.get_action_button("CurrentItemFieldsToggle_main_hand")
@@ -409,7 +409,7 @@ func _test_screen_glyphs(failures: Array[String]) -> void:
 		var reference_text: Label = screen.find_child("ItemDetailText", true, false) as Label
 		var reference_dialog: AcceptDialog = screen.find_child("ItemDetailDialog", true, false) as AcceptDialog
 		_expect(reference_dialog != null and reference_dialog.visible and reference_text != null
-			and reference_text.text.contains("Breeding Split") and reference_text.text.contains("Pack Hunt Mark"),
+			and reference_text.text.contains("Split Shot") and reference_text.text.contains("Shared Prey"),
 			"facility screen: complete build reference lost active rune or law names", failures)
 		if reference_dialog != null:
 			reference_dialog.hide()

@@ -135,26 +135,28 @@ func _check_portrait_and_person_filter(screen: StoryScreen) -> void:
 		"person filtering did not show only the selected resident's entries")
 	var portrait := screen.find_child("ConversationPortrait", true, false) as TextureRect
 	_expect(portrait != null and portrait.texture != null
-		and portrait.texture.resource_path.ends_with("story_portraits_r14/mira.png"), "Mira's first line did not load her formal portrait")
+		and portrait.texture.resource_path.ends_with("northstar_v01/voices/mira.png"), "Mira's first line did not load her formal portrait")
 	var detail := screen.find_child("ConversationDetail", true, false)
 	var next := detail.find_child("NextPage", true, false) as Button
 	next.pressed.emit()
 	await _settle()
 	portrait = screen.find_child("ConversationPortrait", true, false) as TextureRect
-	_expect(portrait != null and portrait.texture == null, "the player line reused an NPC portrait")
+	_expect(portrait != null and portrait.texture != null
+		and portrait.texture.resource_path.ends_with("northstar_v01/voices/ranger.png"),
+		"the player line did not switch to the Ranger's portrait")
 	filter = screen.find_child("ConversationPersonFilter", true, false) as OptionButton
 	filter.item_selected.emit(0)
 	await _settle()
 	_expect(screen.find_child("Conversation_talk_p00_leia_stool", true, false) != null, "All people did not restore the opening directory")
 	portrait = screen.find_child("ConversationPortrait", true, false) as TextureRect
 	_expect(portrait != null and portrait.texture != null
-		and portrait.texture.resource_path.ends_with("story_portraits_r14/leia.png"), "Leia's first line did not load her formal portrait")
+		and portrait.texture.resource_path.ends_with("northstar_v01/voices/leia.png"), "Leia's first line did not load her formal portrait")
 	detail = screen.find_child("ConversationDetail", true, false)
 	(detail.find_child("NextPage", true, false) as Button).pressed.emit()
 	await _settle()
 	portrait = screen.find_child("ConversationPortrait", true, false) as TextureRect
 	_expect(portrait != null and portrait.texture != null
-		and portrait.texture.resource_path.ends_with("story_portraits_r14/mira.png"), "cross-speaker line did not follow Mira within Leia's conversation")
+		and portrait.texture.resource_path.ends_with("northstar_v01/voices/mira.png"), "cross-speaker line did not follow Mira within Leia's conversation")
 	_expect(screen.saved_story() == saved_before, "filtering and paging changed the read journal or marked a conversation read")
 
 
@@ -189,7 +191,8 @@ func _check_latest_conversation_selected(screen: StoryScreen) -> void:
 	_expect(detail != null, "latest conversation detail is missing")
 	if detail == null:
 		return
-	_expect(detail.get_child(0) is Label and String((detail.get_child(0) as Label).text).contains("Taren"),
+	_expect(detail.get_child(0) is Label and (detail.get_child(0) as Label).text == "A Hauler’s Question"
+		and (detail.find_child("ConversationSpeakerCaption", true, false) as Label).text == "Taren",
 		"returning to town did not select the newest-stage conversation first")
 
 

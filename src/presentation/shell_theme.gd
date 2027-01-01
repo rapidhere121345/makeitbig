@@ -4,6 +4,7 @@ extends RefCounted
 ## Presentation only; content margins stay stable so this skin does not trade
 ## away the established readable text and compact-window layout contracts.
 
+const Metal := preload("res://src/presentation/metal_controls.gd")
 const SharedPalette := preload("res://src/presentation/palette.gd")
 const UiKit := preload("res://src/presentation/ui_kit.gd")
 const ArtSets := preload("res://src/presentation/art/art_sets.gd")
@@ -67,7 +68,7 @@ const DEEP_BLUE := SharedPalette.SHELL_DEEP_BLUE
 const GROUND := SharedPalette.SLATE_GROUND
 ## Muted secondary copy. One readable step above the decorative slate, because the
 ## formal screens use this token for 18px body text, not for ornament.
-const NEUTRAL := Color("a7ada9")
+const NEUTRAL := Color("b4c2cf")
 const BONE := SharedPalette.BONE
 ## Old-copper accent: idle edges use the dull tone, selection uses the bright one.
 const COPPER_DULL := SharedPalette.COPPER_EDGE
@@ -129,32 +130,13 @@ static func create() -> Theme:
 	theme.set_color("font_pressed_color", "Button", Color("ffe0a1"))
 	theme.set_color("font_disabled_color", "Button", NEUTRAL)
 	theme.set_font_size("font_size", "Button", 20)
-	theme.set_stylebox("normal", "Button", panel_style("button"))
-	theme.set_stylebox("hover", "Button", panel_style("hover"))
-	theme.set_stylebox("pressed", "Button", panel_style("selected"))
-	var focus := _box(Color.TRANSPARENT, AMBER, 1, 2)
-	focus.border_width_left = 3
-	theme.set_stylebox("focus", "Button", focus)
-	theme.set_stylebox("panel", "TooltipPanel", _box(Color("09151cfa"), COPPER_DULL, 1, 3))
-	theme.set_color("font_color", "TooltipLabel", BONE)
 	theme.set_font_size("font_size", "TooltipLabel", 18)
-	theme.set_stylebox("disabled", "Button", panel_style("disabled"))
-
-	# Smoked charcoal reading wells and bronze focus match the workshop materials.
 	for control_type: String in ["LineEdit", "OptionButton"]:
 		theme.set_color("font_color", control_type, BONE)
 		theme.set_color("font_placeholder_color", control_type, NEUTRAL)
 		theme.set_font_size("font_size", control_type, 20)
-		theme.set_stylebox("normal", control_type, panel_style("disabled"))
-		theme.set_stylebox("focus", control_type, _box(Color("17130f"), AMBER, 1, 0))
-	theme.set_color("font_hover_color", "OptionButton", BONE)
-	theme.set_color("font_pressed_color", "OptionButton", BONE)
-	theme.set_stylebox("hover", "OptionButton", panel_style("hover"))
-	theme.set_stylebox("pressed", "OptionButton", panel_style("selected"))
-
 	theme.set_stylebox("panel", "PanelContainer", panel_style())
-	theme.set_stylebox("panel", "PopupPanel", panel_style("paper"))
-	theme.set_stylebox("panel", "AcceptDialog", panel_style("paper"))
+	Metal.apply(theme, ui_font(), body_font())
 	theme.set_font("normal_font", "RichTextLabel", body_font())
 	theme.set_font("bold_font", "RichTextLabel", data_font())
 	theme.set_color("font_color", "RichTextLabel", BONE)
@@ -216,20 +198,7 @@ static func ranger_studio() -> Texture2D:
 
 
 static func primary_button_style(tint: Color = Color.WHITE) -> StyleBoxTexture:
-	var box := StyleBoxTexture.new()
-	box.texture = crafted_texture("action")
-	box.modulate_color = tint
-	# Only the narrow engraved caps and metal rims retain their native size.
-	# Layout margins deliberately match the open UI's existing button contract.
-	box.texture_margin_left = 24
-	box.texture_margin_right = 24
-	box.texture_margin_top = 6
-	box.texture_margin_bottom = 6
-	box.content_margin_left = 16
-	box.content_margin_right = 16
-	box.content_margin_top = 12
-	box.content_margin_bottom = 12
-	return box
+	return Metal.action("primary", tint)
 
 
 static func apply_primary_button(button: Button) -> void:

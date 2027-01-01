@@ -11,7 +11,7 @@ const SLATE_GROUND := Color("2d3943")
 const BONE := Color("e9ddc3")
 ## Brightened bone used for hovered button copy.
 const BONE_HOVER := Color("fff1ce")
-## Old-copper idle edge (shell COPPER_DULL, talent board COPPER).
+## Old-copper idle edge (shell COPPER_DULL).
 const COPPER_EDGE := Color("ad7950")
 ## Cold teal reserved for motion and proxy-ally state (combat COLD, motion overlay COLD).
 const COLD_TEAL := Color("61a6a5")

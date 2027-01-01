@@ -274,6 +274,17 @@ func _test_room_victory_commit_handoff(failures: Array[String]) -> void:
 		"handoff: committed loot was appended a second time by complete_session", failures)
 	_expect(((finalized.result.rewards as Dictionary).get("equipment_drops", []) as Array).is_empty(),
 		"handoff: complete_session re-reported already committed loot", failures)
+	var player := state.player_result()
+	_expect(player.rewards.equipment_drop_count==1 and player.rewards.equipment_drops[0].instance_id=="handoff_loot_a",
+		"Results must still display the pickup saved between rooms", failures)
+	var restored := ApplicationState.new()
+	var serialized: Dictionary = JSON.parse_string(JSON.stringify(state.persistent_payload("base")))
+	_expect(restored.restore_persistent_payload(serialized).ok and restored.player_result().rewards.equipment_drop_count==1
+		and restored.player_result().rewards.equipment_drops[0].instance_id=="handoff_loot_a",
+		"the exact carried item remains available for comparison after reload", failures)
+	player.rewards.equipment_drops.clear()
+	_expect(state.player_result().rewards.equipment_drop_count==1 and state.last_result.rewards.equipment_drops.is_empty(),
+		"a display copy must never alter settlement", failures)
 
 	# Without an active session the boundary fails closed.
 	var fresh := ApplicationState.new()

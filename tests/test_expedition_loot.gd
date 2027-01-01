@@ -16,6 +16,7 @@ func _initialize() -> void:
 	_test_rooms_without_equipment_stay_closed(failures)
 	_test_settlement_keeps_room_roll(failures)
 	_test_room_quality(failures)
+	_test_everlife_preview(failures)
 	if failures.is_empty():
 		print("PASS  test_expedition_loot.gd")
 		quit(0)
@@ -30,6 +31,23 @@ func _room(tags: Array, extra := {}) -> Dictionary:
 	var room := {"room_id": "expedition_cache_room", "drop_tags": tags, "boss_id": ""}
 	room.merge(extra, true)
 	return room
+
+
+func _test_everlife_preview(failures: Array[String]) -> void:
+	var loot := Loot.new()
+	var armed: Dictionary = loot.arm_caches(_room(["equipment_general"]),311,3)
+	_expect(armed.ok,"open the Everlife preview catalog",failures)
+	var ring := {"base_item_id":"vitality_ring","affixes":[{"family_id":"maximum_health","tier":1}]}
+	var drop := {"item":ring}
+	var before := drop.duplicate(true)
+	var handoff := before.duplicate(true)
+	Loot.Roads.convert_health(handoff.item)
+	_expect(loot.item_name(drop)=="Stout Vitality Ring" and loot.item_name(drop,true)=="Echoing Vitality Ring",
+		"the postgame floor must show the converted prefix",failures)
+	_expect(loot.inspect_drop(drop,true)==loot.inspect_drop(handoff)
+		and loot.leading_modifier(ring,true)==loot.leading_modifier(handoff.item)
+		and loot.leading_modifier(ring,true).parameter=="p" and drop==before,
+		"inspection and pickup both predict the handoff without mutating the roll",failures)
 
 
 func _test_cache_only_room(failures: Array[String]) -> void:
@@ -47,6 +65,13 @@ func _test_cache_only_room(failures: Array[String]) -> void:
 	_expect(loot.visible_drops(1000.0).size() == 1, "a cache walked 365+ past is left behind", failures)
 	_expect(loot.visible_drops(600.0).size() == 1, "a left cache never reappears", failures)
 	drops = loot.visible_drops(700.0)
+	var before: Dictionary = loot.snapshot()
+	var reading := loot.inspect_drop(drops[0])
+	_expect(" ".join(reading.words).strip_edges()==loot.item_name(drops[0]) and
+		reading.modifiers.size()==drops[0].item.affixes.size() and
+		reading.modifiers.front()==loot.leading_modifier(drops[0].item),
+		"ground name and affixes come from the real item",failures)
+	_expect(loot.snapshot()==before, "inspection cannot collect or reroll a cache",failures)
 	var picked: Dictionary = loot.request_pickup(14, true, false, false, String(drops[0].loot_entity_id))
 	_expect(bool(picked.get("ok", false)), "cache pickup accepted", failures)
 	var missed := loot.process_pickups(15, 100.0, Vector2(800, 0), false, false)

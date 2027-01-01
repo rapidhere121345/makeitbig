@@ -69,7 +69,11 @@ class Banner extends Control:
 		var ink := Color("071117ee")
 		var edge := Color("07111700")
 		if hero:
-			portrait = load(ArtSets.UI_HUD_V01 + "/ranger_hood.png")
+			if compact:
+				texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+				portrait = preload(ArtSets.NORTHSTAR_V01+"/medal.png")
+			else:
+				portrait = load(ArtSets.UI_HUD_V01 + "/ranger_hood.png")
 			ramp.offsets = PackedFloat32Array([0.0, 0.82, 1.0])
 			ramp.colors = PackedColorArray([ink, Color("071117dc"), edge])
 		else:
@@ -84,7 +88,8 @@ class Banner extends Control:
 			draw_texture_rect(wash, Rect2(-32, 0, size.x + 64, 72), false)
 			return
 		if compact:
-			draw_set_transform(Vector2(5, 1), 0, Vector2.ONE * 0.84)
+			draw_texture(portrait,Vector2(-3,-3))
+			return
 		else:
 			draw_texture_rect(wash, Rect2(34, 2, size.x - 8, 72), false)
 		var center := Vector2(38, 38)

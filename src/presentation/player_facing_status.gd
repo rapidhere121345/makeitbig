@@ -55,7 +55,7 @@ const ERROR_MESSAGES := {
 	"active_session_required": "No contract is currently in progress.",
 	"active_session_exists": "A contract is already in progress.",
 	"result_pending": "This contract is still being settled.",
-	"ending_locked": "Complete the early graduation contract to enter the epilogue.",
+	"ending_locked": "Finish the Auto Trial to open the epilogue.",
 	"no_pending_route": "No page is pending.",
 	"invalid_payload": "Invalid action data. Please try again.",
 	"invalid_last_result": "The latest contract result is invalid.",
@@ -72,6 +72,10 @@ const ERROR_MESSAGES := {
 }
 
 const STATUS_MESSAGES := {
+	"Training dummy trial complete": "Trial saved for this build.",
+	"Law Token forecast complete": "Preview ready. No tokens spent.",
+	"Law Token forecast expanded": "More options available. No tokens spent.",
+	"Forge forecast cancelled": "Preview closed. No tokens spent.",
 	"Tutorial complete": "Ranger basics tutorial complete",
 	"New profile saved": "New profile saved",
 	"Profile saved": "Profile saved",
@@ -92,10 +96,10 @@ const FAILURE_PREFIXES := {
 
 ## Settlement keeps these source ids as authority/telemetry data. This table is
 ## the presentation boundary: no entity number or machine token reaches a player.
-const ENEMY_FAILURE_SOURCE_LABELS := {
-	"melee_pursuer": "Melee Pursuer",
-	"charging_raider": "Charging Raider",
-	"fan_ranged": "Fan-Shot Hunter",
+const ENEMY_FAILURE_SOURCE_LABELS := preload("res://src/content/early_enemy_profile_registry.gd").DISPLAY_NAMES
+const ATTACK_NAMES := {
+	"charge":"Tusk Rush", "contact":"Claw Strike", "fan":"Three Flames",
+	"lane":"Five Pillars", "slam":"Ground Slam", "sweep":"Wide Sweep",
 }
 const BOSS_FAILURE_SOURCE_LABELS := {
 	"slam": "Threshold Colossus slam",
@@ -105,6 +109,13 @@ const BOSS_FAILURE_SOURCE_LABELS := {
 const HAZARD_FAILURE_SOURCE_LABELS := {
 	"exposed_ground_zone": "Exposed ground hazard",
 	"moving_fireline": "Moving Fireline",
+}
+const ROAD_FAILURE_SOURCES := {
+	"threshold_colossus": "Threshold Colossus",
+	"ironfall": "Ironfall",
+	"prism": "Prism strike",
+	"blight": "Blight",
+	"silence": "Silence",
 }
 const UNKNOWN_FAILURE_SOURCE := "Unknown finishing source"
 
@@ -130,6 +141,11 @@ static func failure_source_label(value: String) -> String:
 	var source := value.strip_edges()
 	if source.is_empty():
 		return UNKNOWN_FAILURE_SOURCE
+	# Side Battle settles the enemy or hazard kind directly. Classic
+	# settlements include a namespace and may also carry the actor number.
+	for table: Dictionary in [ENEMY_FAILURE_SOURCE_LABELS, HAZARD_FAILURE_SOURCE_LABELS, ROAD_FAILURE_SOURCES]:
+		if table.has(source):
+			return table[source]
 	var parts := source.split("/", false)
 	if parts.size() == 3 and parts[0] == "enemy" and String(parts[1]).is_valid_int():
 		return String(ENEMY_FAILURE_SOURCE_LABELS.get(String(parts[2]), UNKNOWN_FAILURE_SOURCE))

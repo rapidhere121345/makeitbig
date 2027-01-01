@@ -6,7 +6,7 @@ extends RefCounted
 
 const ShellThemeScript = preload("res://src/presentation/shell_theme.gd")
 const FacilityArtScript = preload("res://src/presentation/facility_art.gd")
-const Pixels := preload("res://src/presentation/hud_pixel_art.gd")
+const Enamel := preload("res://src/presentation/art/enamel_icons.gd")
 const UiKit := preload("res://src/presentation/ui_kit.gd")
 
 const BLOCK_SEPARATION := 16
@@ -71,9 +71,10 @@ static func section(text: String, symbol: String) -> HBoxContainer:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 10)
 	var icon := TextureRect.new()
-	icon.texture = Pixels.texture(symbol)
+	icon.texture = Enamel.get_icon(symbol)
 	icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	icon.custom_minimum_size = icon.texture.get_size() * 2
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.custom_minimum_size = Vector2(32,32)
 	icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(icon)

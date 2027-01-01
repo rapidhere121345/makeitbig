@@ -169,6 +169,9 @@ func _test_hud_input_without_drawing() -> void:
 		hud.return_requested.emit()
 		_expect(returns[0] == 1, "HUD return did not emit exactly one presentation request")
 	_expect(outcomes[0] == outcomes[1], "visible/off commands or physical source ownership differ")
+	# The fixture port forwards queries to the same adapter that owns it.
+	for adapter in adapters:
+		adapter.command_source_port.bind(null, Callable())
 	for viewport: SubViewport in viewports:
 		root.remove_child(viewport)
 		viewport.free()

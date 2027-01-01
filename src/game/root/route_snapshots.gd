@@ -7,6 +7,8 @@ extends RefCounted
 ## override through GameRoot's public API.
 const CharacterProgressionScript = preload("res://src/systems/character_progression.gd")
 const EarlyCampaignRegistryScript = preload("res://src/content/early_campaign_registry.gd")
+const ProfileRules := preload("res://src/game/application/profile_rules.gd")
+const Settlement := preload("res://src/game/application/room_drop_settlement.gd")
 const Hunts := preload("res://src/systems/stonechannel.gd")
 const EarlyItemRegistryScript = preload("res://src/content/early_item_registry.gd")
 
@@ -17,11 +19,42 @@ func _init(root: GameRoot) -> void:
 	_root = root
 
 
+## An old receipt is permanent. Only compare unmodified items which still
+## belong to this Ranger, and only for the handful of drops on this receipt.
+func reward_previews(receipt: Dictionary) -> Dictionary:
+	var rewards: Variant = receipt.get("rewards")
+	if not receipt.get("expedition",false) or not rewards is Dictionary:
+		return {}
+	var drops: Variant = rewards.get("equipment_drops")
+	if not drops is Array or drops.is_empty():
+		return {}
+	var previews := {}
+	var profile: Dictionary = _root.application_state.profile
+	for drop in drops:
+		if not drop is Dictionary or not drop.get("instance_id") is String:
+			continue
+		var id: String = drop.instance_id
+		if id.is_empty() or previews.has(id) or ProfileRules.owned_equipment(profile,id)!=drop:
+			continue
+		var preview: Dictionary = _root.application_state.preview_equip_item(id)
+		if preview.get("ok",false) and preview.slot==drop.get("slot"):
+			var pair := {"current":preview.current_resolved,"candidate":preview.resolved_build}
+			if preview.slot in ["ring_1","gloves"]:
+				var worn: String = profile.active_build.equipped_item_ids.get(preview.slot,"")
+				var move: Dictionary = _root.application_state.move_effect(id,worn,false)
+				if move.ok:
+					pair["transfer"] = {"effect":move.effect,"build":move.resolved_build}
+			previews[id] = pair
+	return previews
+
+
 func loadout_facility_snapshot() -> Dictionary:
 	var snapshot: Dictionary = _root.application_state.early_game_snapshot().duplicate(true)
 	if not bool(snapshot.get("ok", false)):
 		return snapshot
 	var profile_snapshot: Dictionary = _root.application_state.profile
+	snapshot["expedition"] = _root.side_view
+	snapshot["ranger_level"] = CharacterProgressionScript.snapshot(profile_snapshot.get("character", {})).level
 	var inventory_value: Variant = profile_snapshot.get("inventory", {})
 	var inventory: Dictionary = inventory_value if inventory_value is Dictionary else {}
 	var equipment_value: Variant = inventory.get("equipment", [])
@@ -35,6 +68,11 @@ func loadout_facility_snapshot() -> Dictionary:
 		var instance_id := String((item_value as Dictionary).get("instance_id", ""))
 		var preview: Dictionary = _root.application_state.preview_equip_item(instance_id)
 		if bool(preview.get("ok", false)):
+			if preview.slot in ["gloves", "ring_1"]:
+				var source_id := String(profile_snapshot.active_build.equipped_item_ids.get(preview.slot, ""))
+				var move: Dictionary = _root.application_state.move_effect(instance_id, source_id, false)
+				if move.ok:
+					preview["transfer"] = move
 			equip_previews[instance_id] = preview.duplicate(true)
 		var salvage: Dictionary = _root.application_state.salvage_item_preview(instance_id)
 		if bool(salvage.get("ok", false)):
@@ -53,7 +91,7 @@ func loadout_facility_snapshot() -> Dictionary:
 	return snapshot
 
 
-func campaign_contract_snapshot() -> Dictionary:
+func campaign_contract_snapshot(resolved: Dictionary = {}) -> Dictionary:
 	var progress: Dictionary = _root.application_state.campaign_progress_snapshot()
 	if not bool(progress.get("ok", false)):
 		return progress
@@ -108,6 +146,20 @@ func campaign_contract_snapshot() -> Dictionary:
 				var last_outcome := String(_root.application_state.last_result.get("outcome", "")).to_lower()
 				if last_outcome in ["victory", "final_victory"]:
 					suggested_seed = suggested_seed + 1 if suggested_seed < 2147483647 else -2147483648
+			# These jobs never grant the prerequisite unlocks in the content
+			# tags. Show the actual guaranteed property and its source.
+			node_snapshot.first_reward_tags = []
+			if node_id == Settlement.PITY_SIDE_CONTRACT_ID and node_snapshot.available:
+				var current: Dictionary = _root.application_state.resolved_build_snapshot() if resolved.is_empty() else resolved
+				node_snapshot["cycle_affix"] = Settlement.guaranteed_affix(current)
+				var period := Settlement.PITY_TRIGGER_PERIOD
+				node_snapshot["cycle_target"] = (completion_count / period + 1) * period
+				node_snapshot["cycle_due"] = completion_count + 1 == node_snapshot.cycle_target
+			elif node_id == "side_targeted_equipment":
+				for room: Dictionary in node.get("room_template",{}).get("room_overrides",[]):
+					for item: Dictionary in room.get("loot_slots",[]):
+						if item.get("guaranteed",false) and item.has("guarantee_family"):
+							node_snapshot["pickup_affix"] = item.guarantee_family
 			if Hunts.FAMILIES.has(node_id):
 				node_snapshot["hunt_rank"] = Hunts.rank_for(node_id, repeatable_counts)
 			node_snapshot["completion_count"] = completion_count

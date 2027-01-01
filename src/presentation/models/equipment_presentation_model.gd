@@ -5,7 +5,10 @@ extends RefCounted
 ## the authoritative snapshot; this model only answers read-only display queries
 ## and never recomputes a build, a preview, or a random forge result.
 
+const Names := preload("res://src/localization/gear_names.gd")
+const Locale := preload("res://src/localization/game_locale.gd")
 const PlayerReadableBuildScript = preload("res://src/presentation/player_readable_build.gd")
+const STAT_ALIASES := {"max_health":["hp", "life"], "T":["lifetime"], "critical_chance":["precision"]}
 const LAW_TALLY_LABELS: Dictionary = {
 	"inscribe": "Inscribe Law Tokens",
 	"rewrite": "Rewrite Law Tokens",
@@ -16,6 +19,7 @@ var readable: PlayerReadableBuildScript
 var base_items: Dictionary
 var affix_families: Dictionary
 var salvage_previews: Dictionary
+var show_titles := true
 var unknown_base_label := "Unknown Base"
 
 
@@ -50,6 +54,7 @@ func same_slot_candidates(slot: String, equipped_id: String, inventory: Array) -
 func filter_sort(candidates: Array[Dictionary], query: Dictionary) -> Array[Dictionary]:
 	var result: Array[Dictionary] = []
 	var needle := String(query.get("keyword", "")).strip_edges().to_lower()
+	var terms := _search_terms(needle)
 	var family_filter := String(query.get("family", ""))
 	var minimum_tier := int(query.get("min_tier", 0))
 	var requires_rune := bool(query.get("requires_rune", false))
@@ -59,18 +64,54 @@ func filter_sort(candidates: Array[Dictionary], query: Dictionary) -> Array[Dict
 	for item in candidates:
 		var family_match := family_filter.is_empty()
 		var highest_tier := 0
-		var searchable := display_name(item).to_lower()
+		var searchable := ""
+		if not needle.is_empty():
+			searchable = Locale.search_terms(display_name(item))+" "+Locale.search_terms(catalog_name(item))
+			searchable += " "+Locale.search_terms(readable.slot_label(str(item.get("slot",""))))
+			if show_titles:
+				var base_id := str(item.get("base_item_id",""))
+				if base_id in ["ashwood_longbow","swift_recurve_bow"]:
+					searchable += " "+Locale.search_terms("Bow")
+				for modifier: Dictionary in _dictionary(base_items.get(base_id,{})).get("modifiers",[]):
+					searchable += _stat_terms(str(modifier.get("parameter","")))
+			for key in ["rune_id","law_id"]:
+				var effect := String(item.get(key,""))
+				if not effect.is_empty():
+					var name := readable.rune_title(effect) if key=="rune_id" else readable.law_title(effect)
+					searchable += " "+Locale.search_terms(name)
+					searchable += " "+Locale.search_terms(Names.FORMER_EFFECTS.get(effect,""))
+					searchable += " "+Locale.search_terms("Rune" if key=="rune_id" else "Law")
 		for raw_affix in _array(item.get("affixes", [])):
 			if not raw_affix is Dictionary:
 				continue
 			var affix: Dictionary = raw_affix
 			var family_id := String(affix.get("family_id", ""))
 			var family := _dictionary(affix_families.get(family_id, {}))
-			searchable += " " + String(affix.get("family_name", family.get("name", ""))).to_lower()
-			family_match = family_match or family_id == family_filter
-			highest_tier = maxi(highest_tier, int(affix.get("tier", 0)))
-		if not needle.is_empty() and not searchable.contains(needle):
-			continue
+			if not needle.is_empty():
+				searchable += " "+Locale.search_terms(String(affix.get("family_name", family.get("name", ""))))
+				var brief := String(PlayerReadableBuildScript.COMPACT_LABELS.get(family.get("parameter",""),""))
+				if not brief.is_empty():
+					searchable += " "+Locale.search_terms(brief)
+				if show_titles and family_id in Names.FAMILIES:
+					# A roll can move from a prefix to a suffix or a third socket.
+					# Searching by either word still finds its effect.
+					var entry: Array = Names.FAMILIES[family_id]
+					searchable += " "+Locale.search_terms(entry[1])+" "+Locale.search_terms(entry[2])
+					searchable += _stat_terms(entry[0])
+			# A minimum tier applies to the selected stat. Another bonus on
+			# the same item cannot qualify an under-tier roll.
+			if family_filter.is_empty() or family_id == family_filter:
+				family_match = true
+				highest_tier = maxi(highest_tier, int(affix.get("tier", 0)))
+		if not needle.is_empty():
+			searchable = " " + searchable + " "
+			var matched := true
+			for term: String in terms:
+				if not searchable.contains(term):
+					matched = false
+					break
+			if not matched:
+				continue
 		if not family_match or highest_tier < minimum_tier:
 			continue
 		if requires_rune and String(item.get("rune_id", "")).is_empty() and _dictionary(item.get("rune", {})).is_empty():
@@ -103,6 +144,58 @@ func filter_sort(candidates: Array[Dictionary], query: Dictionary) -> Array[Dict
 	return result
 
 
+# A full label is one term. In particular, "Chain Chance" cannot come
+# from "Chain Duration" on one line and "Crit Chance" on another.
+# Pad known English terms with spaces to keep Ring out of Swiftstring.
+# Fragments and Chinese names still work inside an unbroken word.
+func _search_terms(needle: String) -> PackedStringArray:
+	var text := needle.replace("　", " ").replace("＋", "+")
+	if text.is_empty() or not show_titles:
+		return text.replace("+", " ").split(" ", false)
+	var labels := {}
+	for name: String in PlayerReadableBuildScript.SLOT_LABELS.values():
+		labels[name.to_lower()] = "slot"
+	for aliases: Array in STAT_ALIASES.values():
+		for alias: String in aliases:
+			labels[alias] = "alias"
+	for pair: Array in Names.BASES.values():
+		labels[pair[0].to_lower()] = "alias"
+		labels[pair[1].to_lower()] = "base"
+	for row: Array in Names.FAMILIES.values():
+		labels[row[1].to_lower()] = "prefix"
+		labels[row[2].to_lower()] = "suffix"
+		labels[Names.STATS[row[0]].to_lower()] = "stat"
+	var longest := 1
+	for label: String in labels:
+		longest = maxi(longest, label.count(" ") + 1)
+	var terms := PackedStringArray()
+	var parts := PackedStringArray()
+	for part: String in text.split("+", false):
+		var words := part.split(" ", false)
+		var start := 0
+		while start < words.size():
+			var end := mini(start + longest, words.size())
+			while end > start + 1 and not labels.has(" ".join(words.slice(start, end))):
+				end -= 1
+			var term := " ".join(words.slice(start, end))
+			terms.append(" " + term + " " if labels.has(term) else term)
+			parts.append(labels.get(term,""))
+			start = end
+	# A complete title identifies the rolls in order. Plus-separated
+	# bonuses still find either order, including extra forge slots.
+	if not text.contains("+") and parts==PackedStringArray(["prefix","base","suffix"]):
+		return PackedStringArray([" "+" ".join(text.split(" ",false))+" "])
+	return terms
+
+
+func _stat_terms(parameter: String) -> String:
+	var terms := " "+Locale.search_terms(Names.STATS.get(parameter,""))
+	terms += " "+Locale.search_terms(readable.parameter_label(parameter))
+	for alias: String in STAT_ALIASES.get(parameter, []):
+		terms += " " + alias
+	return terms
+
+
 func highest_affix_tier(item: Dictionary) -> int:
 	var highest := 0
 	for raw_affix in _array(item.get("affixes", [])):
@@ -112,6 +205,16 @@ func highest_affix_tier(item: Dictionary) -> int:
 
 
 func display_name(item: Dictionary) -> String:
+	var published := catalog_name(item)
+	return Names.title(item,published) if show_titles else published
+
+
+func base_title(item: Dictionary) -> String:
+	var published := catalog_name(item)
+	return Names.base_title(item,published) if show_titles else published
+
+
+func catalog_name(item: Dictionary) -> String:
 	for key in ["name", "display_name", "base_name"]:
 		var explicit := String(item.get(key, "")).strip_edges()
 		if not explicit.is_empty():

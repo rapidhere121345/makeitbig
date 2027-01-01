@@ -68,6 +68,45 @@ func _run() -> void:
 	_expect(actions == [{"facility": "proxy", "action": "configure_proxy_core", "payload": {"core_id": "distance_keeping_gait", "settings": {"distance_band": "far"}}}],
 		"facility: distance-band selection emitted the wrong action payload", failures)
 
+	# On the expedition page the same four slots are illustrated on one
+	# page. Only the two cores with alternatives offer a choice.
+	var data := _proxy_snapshot(false, false)
+	data.expedition = true
+	screen.present("proxy", {}, {}, "", data)
+	_expect(screen.find_child("ProxyLocked",true,false)!=null and
+			screen.find_children("CoreIcon_*","TextureRect",true,false).size()==6,
+			"side proxy: sealed preview needs six identifiable cores",failures)
+	for pick: Button in screen.find_children("ProxyEquip_*","Button",true,false):
+		_expect(pick.disabled,"side proxy: sealed controls are interactive",failures)
+	data = _proxy_snapshot(false, true)
+	data.expedition = true
+	data.resolved_build = {"final_parameters":{"d":200}}
+	screen.present("proxy", {}, {}, "", data)
+	var prism := screen.get_action_button("ProxyEquip_marking_prism")
+	_expect(prism!=null and prism.disabled and screen.find_child("ProxyDistanceBand",true,false)==null,
+			"side proxy: cannot use an unearned core or configure direct gait",failures)
+	actions.clear()
+	screen.get_action_button("ProxyEquip_distance_keeping_gait").pressed.emit()
+	_expect(actions==[{"facility":"proxy","action":"equip_proxy_core","payload":{"core_id":"distance_keeping_gait"}}],
+			"side proxy: installation routed incorrectly",failures)
+	data = _proxy_snapshot(true,true)
+	data.expedition = true
+	data.resolved_build = {"final_parameters":{"d":200}}
+	data.active_build = {"skills":["piercing_arrow","hunter_mark","dash"]}
+	data.proxy.build.cores[0] = "marking_prism"
+	data.proxy.inventory.append(data.proxy.catalog.marking_prism)
+	screen.present("proxy", {}, {}, "", data)
+	for tick in 3:
+		await process_frame
+	var preview = screen.find_child("ProxyExample",true,false)
+	_expect(preview!=null and preview.get_child_count()==1 and preview.prioritise and preview.mark_ready
+			and is_equal_approx(preview.retreat,0.57) and screen.get_visible_text().contains("114 units"),
+			"side proxy: preview disagrees with installed options or current bow",failures)
+	actions.clear()
+	var far := screen.get_action_button("ProxyDistanceBand_far")
+	far.pressed.emit()
+	_expect(actions==[{"facility":"proxy","action":"configure_proxy_core","payload":{"core_id":"distance_keeping_gait","settings":{"distance_band":"far"}}}],
+			"side proxy: range change routed incorrectly",failures)
 	root.remove_child(screen)
 	screen.free()
 	for child in root.get_children():

@@ -4,6 +4,7 @@ extends RefCounted
 const DeterministicRng = preload("res://src/core/deterministic_rng.gd")
 const DEFAULT_PATH := "res://content/early_campaign.json"
 const SCHEMA_VERSION := 1
+const SPEED_GOAL_SECONDS := 30
 
 const EXPECTED_COUNTS := {
 	"layouts": 8,

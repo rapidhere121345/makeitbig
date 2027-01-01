@@ -178,6 +178,11 @@ func _init() -> void:
 	session.record_combat_system_events()
 
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE:
+		actor_setup.close_standalone_world()
+
+
 func _ensure_simulation_world() -> void:
 	session.ensure_simulation_world()
 

@@ -561,12 +561,12 @@ func _run() -> void:
 	_expect(_state(hud, "Skill2Button") == "2.4s" and skill_two.disabled, "hunter mark cooldown state is wrong", failures)
 	_expect(_state(hud, "Skill3Button") == "1.7s" and skill_three.disabled, "dash cooldown state is wrong", failures)
 	equipped["marked_entity_id"] = 12
-	equipped["marked_target_label"] = "Melee Pursuer"
+	equipped["marked_target_label"] = "Bone Hunter"
 	equipped["hunter_mark_remaining_seconds"] = 3.5
 	hud.present(equipped)
 	_expect(_state(hud, "Skill2Button") == "Mark 3.5s", "active mark state did not stay compact and human-readable", failures)
 	_expect("Cooldown 2.4s" in hud.skill_cell_detail("Skill2Button"), "active mark cell lost its authoritative cooldown", failures)
-	_expect("Remaining 3.5s" in hud.skill_cell_detail("Skill2Button") and "Melee Pursuer" in hud.skill_cell_detail("Skill2Button") and "#12" not in hud.skill_cell_detail("Skill2Button"), "active mark detail lost its public target label or exposed an internal id", failures)
+	_expect("Remaining 3.5s" in hud.skill_cell_detail("Skill2Button") and "Bone Hunter" in hud.skill_cell_detail("Skill2Button") and "#12" not in hud.skill_cell_detail("Skill2Button"), "active mark detail lost its public target label or exposed an internal id", failures)
 	equipped["marked_entity_id"] = 0
 	equipped["hunter_mark_remaining_seconds"] = 0.0
 	equipped["hunter_mark_cooldown_seconds"] = 0.0
@@ -639,7 +639,7 @@ func _run() -> void:
 		["Piercing Arrow Hit · Boss Damage 4.495e10 · Defeated 0", "Piercing Arrow Hit", ["Boss Damage", "Defeated", "4.495e10"]],
 		["Piercing Arrow Hit · Defeated 3 · Remaining 2", "Piercing Arrow Hit · Remaining 2", ["Defeated"]],
 		["Proxy Blocked · skill is not ready", "Proxy Blocked · skill is not ready", []],
-		["Ranger Down · Return to Hub to Adjust Your Build", "Ranger Down · Return to Hub to Adjust Your Build", []],
+		["Ranger down · Regroup in Hearthside", "Ranger down · Regroup in Hearthside", []],
 		["Proxy Approaching First Target", "Proxy Approaching First Target", []],
 		["Hazard · exposed_ground_zone:warning", "Hazard · exposed_ground_zone:warning", []],
 	]
@@ -776,7 +776,7 @@ func _test_compact_english_readouts(hud: Control, failures: Array[String]) -> vo
 		"has_boss": false, "room_index": 0, "room_count": 2,
 		"room_display_name": "Shattered Outpost", "room_elapsed_seconds": 3.0,
 		"objective_label": "Clear All Targets", "key_status": "Stable",
-		"attack_target_label": "Melee Pursuer", "attack_target_health": 720.0,
+		"attack_target_label": "Bone Hunter", "attack_target_health": 720.0,
 		"attack_target_maximum_health": 720.0, "attack_target_in_range": false,
 		"hunter_mark_equipped": false, "dash_equipped": false,
 	}, true)
@@ -796,7 +796,7 @@ func _test_compact_english_readouts(hud: Control, failures: Array[String]) -> vo
 	_expect(heading.text.contains("Clear foes") and not heading.text.contains("Cleared")
 		and heading.tooltip_text.contains("Shattered Outpost") and heading.tooltip_text.contains("Clear All Targets"),
 		"compact room objective changed clearing into a cleared state or lost its full title", failures)
-	_expect(target.text.contains("Melee Pursuer") and target.text.contains("720/720")
+	_expect(target.text.contains("Bone Hunter") and target.text.contains("720/720")
 		and target.text.contains("Out of Range") and target.tooltip_text.contains("Current Target"),
 		"compact enemy target lost name, health, range, or full context", failures)
 	for label: Label in [hero, heading, target]:

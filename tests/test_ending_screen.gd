@@ -63,7 +63,7 @@ func _run() -> void:
 		"ending: completion copy did not close the journey in player language", failures)
 	_expect(profile_label != null and "Class: Ranger" in profile_label.text and "Contract wins: 7" in profile_label.text and "Proxy wins: 1" in profile_label.text,
 		"ending: profile summary lost the English class or the graduation progress", failures)
-	_expect(result_label != null and "Early Graduation Contract" in result_label.text and "Final Victory" in result_label.text
+	_expect(result_label != null and "Auto Trial · First Delivery" in result_label.text and "Final Victory" in result_label.text
 		and "Proxy Expedition" in result_label.text and "Time: 0.47" in result_label.text and "Equipment gained: 2" in result_label.text
 		and "Tick" not in result_label.text
 		and "FINAL_VICTORY" not in result_label.text and "auto_certification" not in result_label.text,
@@ -219,6 +219,7 @@ func _run() -> void:
 
 	root.remove_child(screen)
 	screen.free()
+	await _check_side_ending(failures)
 	if failures.is_empty():
 		print("PASS  test_ending_screen.gd")
 		quit(0)
@@ -252,3 +253,40 @@ func _visible_controls(node: Node) -> Array[Control]:
 			found.append(child)
 		found.append_array(_visible_controls(child))
 	return found
+
+
+func _check_side_ending(failures: Array[String]) -> void:
+	var home := EndingScreenScript.new()
+	home.stonechannel_open = true
+	root.add_child(home)
+	home.present({"initial_class": "ranger", "progression": {"contract_wins": 7, "auto_contract_wins": 1}},
+		{"contract_id": "auto_certification", "mode": "Auto", "elapsed_seconds": 104.0})
+	await _frames(3)
+	_expect(home.get_illustration_source_path().ends_with("/arrival.png"), "the first return must show Iven receiving the proxy", failures)
+	var summary := home.find_child("EndingResultSummary", true, false) as Label
+	_expect(summary != null and summary.text.ends_with("1:44"), "homecoming lost the actual certification time", failures)
+	var back := home.find_child("ReturnToBaseButton", true, false) as Button
+	_expect(back == root.gui_get_focus_owner(), "homecoming should focus the next journey", failures)
+	home.free()
+
+	var book := preload("res://src/presentation/spire_screen.gd").new()
+	var path := preload("res://src/systems/spire_path.gd")
+	var data := path.fresh()
+	root.add_child(book)
+	var art := ["socket", "astrolabe", "valve", "door", "hearth_hall"]
+	_expect(path.SCENES.size() == art.size(), "each ending line has a facing picture", failures)
+	var steps := []
+	book.choice.connect(func(key: String, value: String): steps.append([key, value]))
+	for i in art.size():
+		data.ending = i + 1
+		book.present(data, "")
+		await _frames(3)
+		var scene := book.find_child("EndingScene", true, false) as TextureRect
+		_expect(scene != null and scene.texture != null and scene.texture.resource_path.ends_with("/" + art[i] + ".png"),
+			"wrong scene at ending step " + str(i + 1), failures)
+		var button := book.find_child("ContinueEnding", true, false) as Button
+		_expect(button != null and root.gui_get_focus_owner() == button, "keyboard must follow the ending", failures)
+		if button != null:
+			button.pressed.emit()
+		_expect(steps.size() == i + 1 and steps.back() == ["advance", ""], "one advance per scene", failures)
+	book.free()

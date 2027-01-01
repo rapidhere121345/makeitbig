@@ -8,6 +8,9 @@ implementation. The records below are listed newest first in each section.
 
 ## Current side-view records
 
+- [Northstar visual and equipment review](NORTHSTAR_20261231.md) follows an item from pickup to comparison and checks the first split build, the ending, the bilingual screens and the desktop exports.
+- [Ranger campaign replay and desktop review](RANGER_COMPLETE_20261228.md) follows the self-found Ranger from Training to g64, with hunt timing, patrol filters, story, audio and packaging checks.
+- [Ranger campaign and production review](RANGER_PRODUCTION_20261228.md) covers a keyboard run, campaign progression, transferable effects, patrol goals, controlled Spire trials and desktop checks.
 - [Three Ranger playtest rounds](RANGER_THREE_ROUNDS_20261227.md) covers directional impacts, Hearthside lighting, holding F to collect equipment, bilingual pickup prompts and export checks.
 - [Ranger field and Hearthside review](RANGER_REFINEMENT_20261227.md) covers First Hunt variety across 36 runs, arrow timing and growth, bilingual comparisons, desktop exports and replay checks.
 - [The Silent Spire](SILENT_SPIRE_20261217.md) covers the self-found Manual route, two Auto solutions, interrupted hits, the ending and bilingual checks.

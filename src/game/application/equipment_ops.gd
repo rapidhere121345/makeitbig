@@ -41,6 +41,43 @@ static func equip_item(profile: Dictionary, instance_id: String) -> Dictionary:
 	return {"ok": true, "active_build": active.duplicate(true), "resolved_build": resolved.duplicate(true)}
 
 
+## Move one earned effect with the equipment change. Both items remain owned.
+## Stage on copies so a stale selection or a failed resolution changes nothing.
+static func move_effect(profile: Dictionary, instance_id: String, source_id: String, commit: bool) -> Dictionary:
+	var target := ProfileRules.owned_equipment(profile, instance_id)
+	var source := ProfileRules.owned_equipment(profile, source_id)
+	if target.is_empty() or source.is_empty() or target.slot != source.slot or source.slot not in ["gloves", "ring_1"]:
+		return CoreResult.failure("invalid_transfer")
+	if profile.active_build.equipped_item_ids.get(source.slot, "") != source_id:
+		return CoreResult.failure("stale_transfer")
+	for item in [source, target]:
+		if item.source.type not in ["campaign_first_reward", "campaign_drop"]:
+			return CoreResult.failure("invalid_transfer_source")
+	var key := "rune_id" if source.slot == "gloves" else "law_id"
+	var effect := "breeding_split" if key == "rune_id" else "pack_hunt_mark"
+	if source[key] != effect or target.rune_id != "" or target.law_id != "":
+		return CoreResult.failure("incompatible_effect")
+	source[key] = ""
+	target[key] = effect
+	var registry: Variant = ProfileRules.loaded_item_registry()
+	if registry == null or not registry.validate_item_instance(source).is_empty():
+		return CoreResult.failure("invalid_item_instance")
+	var staged := profile.duplicate()
+	staged.inventory = profile.inventory.duplicate()
+	var items: Array = profile.inventory.equipment.duplicate()
+	items[ProfileRules.equipment_index(items, source_id)] = source
+	items[ProfileRules.equipment_index(items, instance_id)] = target
+	staged.inventory.equipment = items
+	var result := equip_item(staged, instance_id)
+	if result.ok:
+		result["effect"] = effect
+		result["source_id"] = source_id
+		if commit:
+			profile.inventory.equipment = items
+			profile.active_build = staged.active_build
+	return result
+
+
 ## Read-only "try-on" preview for FacilityScreen's equip_previews contract.
 ## Validation order mirrors equip_item exactly. Nothing is persisted: the preview
 ## resolves a deep copy of active_build with the target slot replaced, through the

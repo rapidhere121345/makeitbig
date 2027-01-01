@@ -474,6 +474,8 @@ func _enrich_candidates(profile: Dictionary, target_item: Dictionary, candidates
 		var current_interfaces := BuildResolution.resolved_connected_interfaces(current_resolved)
 		var result_interfaces := BuildResolution.resolved_connected_interfaces(result_resolved)
 		candidate["build_comparison"] = {
+			"current_build": _readings(current_resolved),
+			"result_build": _readings(result_resolved),
 			"current_parameters": current_parameters.duplicate(true),
 			"result_parameters": result_parameters.duplicate(true),
 			"interfaces_gained": Collections.string_array_difference(result_interfaces, current_interfaces),
@@ -481,3 +483,13 @@ func _enrich_candidates(profile: Dictionary, target_item: Dictionary, candidates
 		}
 		result[index] = candidate
 	return result
+
+
+## Small read-only projections from the same two resolutions as the
+## parameter deltas. They do not certify a build or enter the saved profile.
+static func _readings(resolved: Dictionary) -> Dictionary:
+	var view := {}
+	for key: String in ["R","generation_count","total_events","final_parameters","rune_ids","law_ids"]:
+		if resolved.has(key):
+			view[key] = resolved[key]
+	return view.duplicate(true)

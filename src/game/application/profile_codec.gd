@@ -189,6 +189,25 @@ static func is_valid_profile(candidate: Dictionary) -> bool:
 static func _normalize_current_profile_numbers(candidate: Dictionary) -> void:
 	candidate["schema_version"] = ProfileRules.SCHEMA_VERSION
 	candidate.character.experience = int(candidate.character.experience)
+	# Godot JSON returns doubles. Keep integer spellings stable in the forge
+	# fingerprint and candidate order across a save and reload.
+	for item in candidate.inventory.equipment:
+		if item.source.type != "campaign_drop":
+			continue # Registry items already come from JSON.
+		item.law_seed = int(item.law_seed)
+		for affix in item.affixes:
+			affix.tier = int(affix.tier)
+	# Training plots accept discrete generations only. JSON loads a saved
+	# integer as a double, so restore it before exposing the report to any UI.
+	# Leave malformed legacy samples untouched for the normal view filters.
+	for record: Dictionary in candidate.training.reports_by_fingerprint.values():
+		if _is_generation(record.get("g")):
+			record.g = int(record.g)
+		var points: Variant = record.get("growth_curve")
+		if points is Array:
+			for point: Variant in points:
+				if point is Dictionary and _is_generation(point.get("generation")):
+					point.generation = int(point.generation)
 	var tallies: Dictionary = (candidate.resources as Dictionary).law_tallies
 	for operation in ProfileRules.FORGE_OPERATIONS:
 		tallies[operation] = int(tallies[operation])
@@ -198,6 +217,10 @@ static func _normalize_current_profile_numbers(candidate: Dictionary) -> void:
 	var counts: Dictionary = progression.repeatable_completion_counts
 	for contract_id in counts:
 		counts[contract_id] = int(counts[contract_id])
+
+
+static func _is_generation(value: Variant) -> bool:
+	return value is float and value >= 0.0 and value < 9007199254740992.0 and floorf(value)==value
 
 
 static func _is_valid_partitioned_inventory(value: Variant) -> bool:

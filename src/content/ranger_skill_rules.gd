@@ -71,3 +71,19 @@ const CONTENT_FACTS := {
 		"invulnerable": true,
 	},
 }
+
+
+## The same rounded ticks drive side-view actions, the belt and the field guide.
+static func cooldown_ticks(action: String, talents: Dictionary) -> int:
+	if action == "basic_dodge":
+		var reduction := float(talents.get("dodge_cooldown_reduction", 0))
+		return maxi(1, roundi(DODGE_COOLDOWN_TICKS * (1.0 - reduction)))
+	return int(CONTENT_FACTS.get(action, TECHNIQUES.get(action, {})).get("cooldown_ticks", 0))
+
+
+static func mark_duration_ticks(talents: Dictionary) -> int:
+	return roundi(HUNTER_MARK_DURATION_TICKS * (1.0 + float(talents.get("hunter_mark_duration_multiplier", 0))))
+
+
+static func dash_duration_ticks(talents: Dictionary) -> int:
+	return maxi(1, roundi(DASH_DURATION_TICKS * (1.0 + float(talents.get("dash_duration_multiplier", 0)))))

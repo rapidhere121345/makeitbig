@@ -1,5 +1,7 @@
 extends SceneTree
 
+const Locale := preload("res://src/localization/game_locale.gd")
+const ChapterArt := preload("res://src/presentation/art/chronicle_art.gd")
 const StoryScreenScript = preload("res://src/presentation/story_screen.gd")
 const TownDialogueScript = preload("res://src/presentation/town_dialogue.gd")
 const Assert := preload("res://tests/helpers/assert.gd")
@@ -35,7 +37,13 @@ func _run() -> void:
 	await _check_opening_completion_and_return()
 	await _check_person_filter_and_restore()
 	await _check_journal_completion()
+	_check_page_illustrations()
 	await _check_full_chapter_directory_and_layout()
+	Locale.acquire()
+	await _check_line_fit()
+	await _check_journal_lights()
+	await _check_field_notes()
+	Locale.release()
 	screen.hide()
 	await _check_town_dialogue()
 	host.queue_free()
@@ -49,12 +57,32 @@ func _check_opening_completion_and_return() -> void:
 	screen.present(OPENING, {})
 	await _settle()
 	_expect(_button("StoryTab_Dialogue").text == "Dialogue\nUnread 2" and _button("StoryTab_Journal").text == "Journal\nUnread 1", "opening unread counts include unavailable entries")
+	_expect(_button("StoryTab_Target").text == "Objective" and _has_text(screen, "Choose First Hunt"), "objective lost its route-specific guidance")
+	_button("OpenLatestJournal").pressed.emit()
+	await _settle()
+	_expect(_selected_id("JournalList") == "JournalEntry_journal_p00_place_by_the_door" and reads.is_empty(), "opening an excerpt marked it read or showed another entry")
+	_button("StoryTab_Target").pressed.emit()
+	await _settle()
 	_button("OpenUnread_1").pressed.emit()
 	await _settle()
 	_expect(_selected_id("ConversationList") == "Conversation_talk_p00_leia_stool", "newest unread entry was not selected in its directory")
 	_expect(_focus_name() == "NextPage", "conversation did not focus forward paging")
+	var scene := screen.find_child("ConversationIllustration", true, false) as TextureRect
+	_expect(scene != null and scene.texture == ChapterArt.scene("stool"), "conversation did not show its chapter artwork")
+	_expect(not _button("ReadConversation").is_visible_in_tree(), "premature completion competes with Next")
 	await _key(KEY_ENTER)
-	_expect(_speech().begins_with("Mira: ") and reads.is_empty() and _focus_name() == "NextPage", "Enter did not advance exactly one page without marking read")
+	_expect((screen.find_child("ConversationSpeakerCaption", true, false) as Label).text == "Mira"
+		and not _speech().is_empty() and not _speech().begins_with("Mira: ") and reads.is_empty() and _focus_name() == "NextPage", "Enter did not advance exactly one page without marking read")
+	scene = screen.find_child("ConversationIllustration", true, false) as TextureRect
+	_expect(scene.texture == ChapterArt.scene("needle"), "the reply still showed the previous page")
+	_expect((screen.find_child("ConversationTitle", true, false) as Label).text == "Where the Stool Goes",
+		"the conversation header misattributes Mira's reply to Leia")
+	_expect((screen.find_child("ConversationSpeakerRole", true, false) as Label).text == "Winter Tower Keeper", "the quoted speaker inherited the other character's role")
+	await _key(KEY_PAGEDOWN)
+	await _key(KEY_PAGEDOWN)
+	_expect(reads.is_empty() and _focus_name() == "ReadConversation" and _button("ReadConversation").is_visible_in_tree(), "Page Down submitted or hid the final receipt")
+	await _key(KEY_PAGEUP)
+	_expect(_focus_name() == "NextPage" and reads.is_empty(), "Page Up failed to return to the previous page")
 	await _key(KEY_ESCAPE)
 	_expect(not screen.visible and reads.is_empty() and root.gui_get_focus_owner() == return_button, "early codex close marked read or trapped focus")
 	screen.present(OPENING, {})
@@ -73,6 +101,11 @@ func _check_opening_completion_and_return() -> void:
 	_expect(_button("StoryTab_Dialogue").text == "Dialogue\nUnread 0" and screen.find_child("ConversationDetail", true, false) == null, "completed unread directory retained a stale detail")
 	_expect(_has_text(screen, "All available dialogue has been heard") and _focus_name() == "ConversationUnreadFilter", "empty unread directory did not offer a focused way to reread")
 	await _key(KEY_ENTER)
+	_button("StoryTab_Target").pressed.emit()
+	await _settle()
+	_expect(_button("OpenUnread_1").text == "Browse dialogue", "read archive links still promise unread entries")
+	_button("OpenUnread_1").pressed.emit()
+	await _settle()
 	_expect(_selected_id("ConversationList") != "" and _has_text(screen, "Read ·"), "keyboard unread toggle did not restore rereading")
 
 
@@ -143,12 +176,108 @@ func _check_journal_completion() -> void:
 	_expect(_has_text(screen, "No one is available to talk right now") and screen.find_child("ConversationPersonFilter", true, false) != null, "no-unlocked-conversation state removed filter or explanation")
 
 
+func _check_line_fit() -> void:
+	var copy := "Just enough to replace each arrow we lose. On average, mind you."
+	var label := StoryScreenScript.Prose.new()
+	label.theme = screen.theme
+	label.text = copy
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.add_theme_font_size_override("font_size", 22)
+	label.size = Vector2(400,160)
+	host.add_child(label)
+	var original := Locale.current()
+	for lang in ["zh_CN","en"]:
+		Locale.select(lang)
+		await _settle()
+		var n := label.get_total_character_count()
+		_expect(label.text == copy and label.get_line_count() == 2 and label.get_visible_line_count() == 2,
+			"balancing the prose changed copy or height")
+		_expect(n > 5 and label.get_character_bounds(n-5).position.y == label.get_character_bounds(n-1).position.y,
+			"the last line left a few characters on their own")
+	label.size.x = 900
+	await _settle()
+	_expect(label.get_line_count() == 1 and label.get_theme_stylebox("normal").get_content_margin(SIDE_RIGHT) <= 0,
+		"reading inset did not clear after widening the window")
+	label.free()
+	Locale.select(original)
+
+
+func _check_journal_lights() -> void:
+	var state := COMPLETE.duplicate(true)
+	state.equipment_discovered = false
+	var saved := {"schema_version":1, "read_entry_ids":["journal_p03_more_then_no_more"]}
+	screen.present(state, saved)
+	_button("StoryTab_Target").pressed.emit()
+	await _settle()
+	var before := reads.size()
+	var original := Locale.current()
+	for language in ["zh_CN", original]:
+		Locale.select(language)
+		await _settle()
+		_check_bounds(screen, Rect2(Vector2.ZERO, host.size), "objective in "+language)
+	var lights := screen.find_child("JournalLights",true,false) as Control
+	_expect(lights != null and lights.find_children("JournalLamp_*","Button",true,false).size() == 9,
+		"one light per available journal entry")
+	if lights == null: return
+	_expect(lights.find_child("JournalLamp_2",true,false) == null, "absent discovery revealed a shortcut")
+	for child: Control in lights.get_children():
+		_expect(lights.get_global_rect().encloses(child.get_global_rect()), "cropped journal light")
+	var lamp := _button("JournalLamp_3")
+	lamp.grab_focus()
+	await _settle()
+	_expect(_has_text(lights, "More, Then No More"), "lamp preview did not follow keyboard focus")
+	await _key(KEY_ENTER)
+	_expect(_selected_id("JournalList") == "JournalEntry_journal_p03_more_then_no_more",
+		"opening a read entry must ignore the unread filter")
+	_button("StoryTab_Target").pressed.emit()
+	await _settle()
+	_button("JournalLamp_9").grab_focus()
+	await _key(KEY_ENTER)
+	_expect(_selected_id("JournalList") == "JournalEntry_journal_p09_open_again", "lamp opened the wrong index page")
+	_expect(screen.saved_story() == saved and reads.size() == before, "opening a lamp marked a page read")
+
+
+func _check_page_illustrations() -> void:
+	for kind in ["convergent", "critical", "exponential", ""]:
+		var state := screen.progression.evaluate(COMPLETE.merged({"first_growth_state":kind}, true), {})
+		var covers := {}
+		for entry in state.journal_entries + state.available_conversations:
+			var id := String(entry.id)
+			var sequence: Array = ChapterArt.PAGES.get(id, [])
+			_expect(sequence.size() >= entry.pages.size(), "missing story art for "+id)
+			for index in entry.pages.size():
+				var image := ChapterArt.page(entry, index, kind)
+				_expect(image != null and image.resource_path.begins_with(ChapterArt.SHELF)
+					and image.get_size() == Vector2(256,128), "missing illustration for %s / %d" % [id, index])
+				if image != null: covers[image.resource_path] = true
+		_expect(covers.size() >= 30, "story illustrations collapsed to generic covers")
+		var chart: String = {"convergent":"fades", "critical":"holds", "exponential":"branches"}.get(kind, "bullseye")
+		for id in ["journal_p03_more_then_no_more", "talk_p03_iven_where_stopped"]:
+			var image := ChapterArt.page({"id":id}, 1 if id.begins_with("journal") else 0, kind)
+			_expect(image == ChapterArt.scene(chart), "Iven forgot the first trial in "+id)
+	var doorway := {"id":"journal_p09_open_again"}
+	for pair in [[0,"boots"], [1,"warmth"], [2,"tongs"], [3,"supper_table"]]:
+		_expect(ChapterArt.page(doorway, pair[0]) == ChapterArt.scene(pair[1]), "the last meal was out of order")
+	_expect(ChapterArt.page({"stage":0}, 0) == ChapterArt.scene("stool"), "a legacy entry lost its chapter image")
+
+
 func _check_full_chapter_directory_and_layout() -> void:
 	screen.present(COMPLETE, {})
 	_set_unread(true, true)
 	await _settle()
 	var state := screen.current_state()
 	_expect(state.available_conversations.size() == 28 and state.journal_entries.size() == 10, "complete evaluated chapter lost conversations/journals")
+	var images := {}
+	for entry in state.journal_entries:
+		var texture := ChapterArt.journal(entry)
+		_expect(texture != null and texture.get_size() == Vector2(256, 128), "journal illustration missing for " + entry.id)
+		if texture == null: continue
+		_expect(not images.has(texture.resource_path), "different story events reused a scene")
+		images[texture.resource_path] = true
+	for change in state.town_changes:
+		var texture := ChapterArt.observation(change)
+		_expect(change.id in ChapterArt.OBSERVATIONS and texture != null and images.has(texture.resource_path),
+			"Daily Life must point to the corresponding chapter art")
 	var seen: Array[String] = []
 	for _group in range(7):
 		var list := screen.find_child("ConversationList", true, false)
@@ -157,6 +286,8 @@ func _check_full_chapter_directory_and_layout() -> void:
 				seen.append(String(child.name))
 		_expect(_selected_id("ConversationList") != "", "directory page hid its selected conversation")
 		var previous := list.find_child("PreviousPage", true, false) as Button
+		_expect(previous.focus_mode == (Control.FOCUS_NONE if previous.disabled else Control.FOCUS_ALL),
+			"directory Tab order disagrees with page availability")
 		if not previous.disabled:
 			previous.grab_focus()
 			await _key(KEY_ENTER)
@@ -182,6 +313,67 @@ func _check_full_chapter_directory_and_layout() -> void:
 	_expect(screen.current_state().current_objective == state.current_objective and screen.current_state().town_changes == state.town_changes, "reading changed objective or town progression")
 
 
+func _check_field_notes() -> void:
+	var saved := screen.saved_story()
+	var read_count := reads.size()
+	var route := {"progression":{"threshold_colossus_defeated":true,"early_game_complete":true},"immortality":{"proofs":["prism3"],"unlocked":false}}
+	screen.present(COMPLETE,saved,route)
+	await _settle()
+	_expect(_focus_name()=="Visit_prism" and _has_text(screen,"1/4"),"resume a partial trial with its earned marks")
+	_expect(_button("Visit_altar")==null and _button("Visit_zero")==null,"a locked route appeared in the notes")
+	await _key(KEY_PAGEUP)
+	_expect(_focus_name()=="Visit_iron","previous trial by keyboard")
+	await _key(KEY_E)
+	_expect(_focus_name()=="Visit_prism","next trial by keyboard")
+	var marks: Array[String] = []
+	for site in StoryScreenScript.RoadNotes.Trials.SITES:
+		for i in 4:
+			marks.append(site+str(i))
+	route.immortality.proofs = marks
+	screen.present(COMPLETE,saved,route)
+	await _settle()
+	_expect(_focus_name()=="Visit_altar" and _button("Visit_archive")==null,"the altar requires an explicit choice")
+	route.immortality.unlocked = true
+	route.spire = {"wins":{"archive":1,"loom":1},"ending":0}
+	screen.present(COMPLETE,saved,route)
+	await _settle()
+	_expect(_focus_name()=="Visit_kiln" and _button("Visit_zero") and not _button("Visit_vault"),"show the Loom shortcut without giving away later halls")
+	route.spire.wins = {"archive":1,"loom":1,"kiln":1,"vault":2,"gauge":1,"zero":1}
+	route.spire.ending = 1
+	screen.present(COMPLETE,saved,route)
+	await _settle()
+	_expect(_focus_name()=="Visit_zero" and _button("Visit_home")==null,"hide the return scene until the ending is complete")
+	route.spire.ending = 6
+	var before := route.duplicate(true)
+	var original := Locale.current()
+	for language in ["en","zh_CN"]:
+		Locale.select(language)
+		screen.present(COMPLETE,saved,route)
+		await _settle()
+		_expect(_focus_name()=="Visit_home","finish the road at home")
+		var links: Array[String] = []
+		for link in screen.find_children("Visit_*","Button",true,false):
+			links.append(link.name)
+		_expect(links.size()==13,"the last page must include every unlocked route")
+		for name_of_page in links:
+			var button := _button(name_of_page)
+			_expect(button.icon and not button.accessibility_name.is_empty(),"unlabelled route")
+			button.pressed.emit()
+			await _settle()
+			_check_bounds(screen,Rect2(Vector2.ZERO,host.size),name_of_page)
+			for key in ["FieldVoice","FieldTip"]:
+				var line := screen.find_child(key,true,false) as Label
+				_expect(line and not line.text.is_empty(),"missing late story text")
+				if language=="zh_CN" and line:
+					_expect(line.text.unicode_at(0)>255,"untranslated field notes "+name_of_page)
+			_expect(_focus_name()==name_of_page,"turning a page lost the selected place")
+	Locale.select(original)
+	_expect(screen.saved_story()==saved and reads.size()==read_count and route==before,"browsing Field Notes changed the save")
+	screen.present(OPENING,saved)
+	await _settle()
+	_expect(not _button("StoryTab_Field"),"field notes from another save appeared in the opening")
+
+
 func _check_town_dialogue() -> void:
 	var partner := {"npc_name": "Mira", "npc": "mira"}
 	_expect(TownDialogueScript.speaker_line(partner, "Mira: Keep the lamp lit.") == {
@@ -202,12 +394,19 @@ func _check_town_dialogue() -> void:
 		"town startup did not construct a valid focus cycle in _ready")
 	var town_reads: Array[String] = []
 	dialogue.finished.connect(func(id: String): town_reads.append(id))
-	var entry := _entry_for("talk_p00_mira_door", screen.progression.evaluate(OPENING, {}).available_conversations)
+	var residents: Array = screen.progression.evaluate(OPENING, {}).available_conversations
+	var entry := _entry_for("talk_p00_mira_door", residents)
+	var by_door := _entry_for("talk_p00_leia_stool", residents)
+	_expect(TownDialogueScript.visiting_resident(by_door) == "mira"
+			and TownDialogueScript.visiting_resident(entry) == "",
+		"the street scene lost a visiting speaker or duplicated the Ranger")
 	return_button.grab_focus()
 	_expect(dialogue.open_conversation(entry), "town conversation did not open")
 	await _settle()
 	_expect(_focus_name() == "DialogueNext", "town did not focus the next line on opening")
 	await _key(KEY_ENTER)
+	_expect((dialogue.find_child("DialogueRole", true, false) as Label).text.begins_with("Ranger · "),
+		"the Ranger's reply kept the other speaker's role")
 	_expect(dialogue.dialogue_report().page == 1 and town_reads.is_empty(), "town Enter advanced twice or marked read early")
 	(dialogue.find_child("DialoguePrevious", true, false) as Button).grab_focus()
 	await _key(KEY_ENTER)

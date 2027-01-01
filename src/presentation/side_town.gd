@@ -11,11 +11,12 @@ signal feature_requested(feature_id: String)
 
 const ShellTheme := preload("res://src/presentation/shell_theme.gd")
 const UiKit := preload("res://src/presentation/ui_kit.gd")
-const Hunts := preload("res://src/systems/stonechannel.gd")
+const Notes := preload("res://src/presentation/road_notes.gd")
 const HubObjectives := preload("res://src/presentation/base_hub/hub_objectives.gd")
 const ArrowNotes := preload("res://src/presentation/arrow_notes.gd")
 const TownDialogue := preload("res://src/presentation/town_dialogue.gd")
 const TownInterface := preload("res://src/presentation/side_town/town_interface.gd")
+const Tracks := preload("res://src/presentation/side_town/tracks.gd")
 const SideArt := preload("res://src/presentation/side_art.gd")
 
 const DESIGN_SIZE := Vector2(1280.0, 720.0)
@@ -26,6 +27,10 @@ const START_X := 386.0
 const STREET_MARGIN := 48.0
 const FACILITY_REACH := 78.0
 const TALK_REACH := 68.0
+# A marker points to the subject. Approach from either side without
+# walking through the person or standing inside a burning forge.
+const TALK_STANDOFF := 60.0
+const SHOP_STANDOFF := 68.0
 const GROUND_CLICK_TOP := 302.0
 const GROUND_CLICK_BOTTOM := 610.0
 
@@ -43,6 +48,44 @@ const STOPS := [
 	{"id": "gate", "x": 2340.0},
 ]
 
+const STREET_TALK := {
+	"mira": [
+		"I saved you a seat. Bring a blanket.",
+		"I can boil the kettle twice now. Tea?",
+		"The sled woke me. I’d forgotten that sound.",
+		"Leave a note before you go. I still worry.",
+		"Sit. Let me tell you about the winter the river froze solid.",
+	],
+	"leia": [
+		"I count the breaths between the knocks in the pipe.",
+		"Three knocks, then a hiss. That’s the water moving.",
+		"Mira let me open the valve. Only a quarter turn.",
+		"You keep the road open. I’ll take the night watch.",
+		"Quiet, isn’t it? The pipes stopped knocking.",
+	],
+	"oren": [
+		"My fingers stick to the buckle. Hold this end.",
+		"Those gloves still fit? I left room for a lining.",
+		"Found better gloves? Move Split Shot to the new pair in Loadout.",
+		"Let the proxy bring in scrap. We’ll see what’s worth mending.",
+		"First day in years I’ve mended a toy. A little wooden fox.",
+	],
+	"taren": [
+		"I brought six sleds here last winter. One made it back.",
+		"Take the east gate. I marked the turn with red cloth.",
+		"Both runners held. Tomorrow we try a heavier load.",
+		"Pick a bonus to look for. Your proxy can stop the patrol when it finds a match.",
+		"Next sled has apples. Don’t tell Mira yet.",
+	],
+	"iven": [
+		"One arrow. How many times can it hit before it fades?",
+		"Try the same bow with a faster arrow. Count the generations.",
+		"Pair Split Shot with Shared Prey. Can you get Chain Chance above 50%?",
+		"Keep the charge the same and change the return path. Compare the fifth shot.",
+		"I left the last page blank. What will you try next?",
+	],
+}
+
 var _profile: Dictionary = {}
 var _last_result: Dictionary = {}
 var _status_message := ""
@@ -54,6 +97,7 @@ var _conversations: Dictionary = {}
 var _objectives := HubObjectives.new(self)
 var _ui := TownInterface.new()
 var _dialogue: TownDialogue
+var _shot: SideArt.ConversationView
 var _canvas: Control
 var _ready_for_input := false
 var _patrol := {}
@@ -62,6 +106,7 @@ var _hero_x := START_X
 var _camera_left := 0.0
 var _facing := 1
 var _walking := false
+var _tracks := Tracks.new()
 var _time := 0.0
 var _click_target := INF
 var _destination_id := ""
@@ -79,7 +124,13 @@ func _ready() -> void:
 	_canvas.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_canvas.size = DESIGN_SIZE
 	add_child(_canvas)
-	_ui.build(_canvas, STOPS)
+	# Put the shortcuts away while talking so both actors remain in view.
+	var shortcuts := Control.new()
+	shortcuts.name = "StreetShortcuts"
+	shortcuts.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	shortcuts.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_canvas.add_child(shortcuts)
+	_ui.build(shortcuts, STOPS)
 	_ui.stop_pressed.connect(_on_stop_pressed)
 	_ui.walk_pressed.connect(_walk_to_stop)
 	_ui.header_buttons.depart.pressed.connect(_on_stop_pressed.bind("gate"))
@@ -92,9 +143,16 @@ func _ready() -> void:
 	_ui.title_requested.connect(func(): title_requested.emit())
 
 	_dialogue = TownDialogue.new()
+	_dialogue.above_street = true
 	_canvas.add_child(_dialogue)
-	_dialogue.finished.connect(func(entry_id: String): conversation_read.emit(entry_id))
-	_dialogue.dismissed.connect(_refresh_street)
+	_dialogue.visibility_changed.connect(func(): shortcuts.visible = not _dialogue.visible)
+	_dialogue.finished.connect(func(entry_id: String):
+		if not entry_id.is_empty():
+			conversation_read.emit(entry_id))
+	_dialogue.dismissed.connect(func():
+		_shot = null
+		_refresh_street()
+		queue_redraw())
 	resized.connect(_fit_canvas)
 	_ready_for_input = true
 	_fit_canvas()
@@ -112,9 +170,17 @@ func _fit_canvas() -> void:
 	queue_redraw()
 
 
+func warmth_stage() -> int:
+	return preload("res://src/presentation/hearth_journey.gd").stage(_profile)
+
+
 func _draw() -> void:
 	material.set_shader_parameter("street_scroll",_camera_left)
-	SideArt.draw_town(self, size, _camera_left, _hero_x, _facing, _walking, STOPS, _time, int(_profile.get("spire",{}).get("ending",0)) > 5)
+	material.set_shader_parameter("winter_time", _time)
+	var stage := warmth_stage()
+	material.set_shader_parameter("heating", stage/4.0)
+	SideArt.draw_town(self, size, _camera_left, _hero_x, street_facing(), _walking,
+		STOPS, _time, stage, _tracks, _shot)
 
 
 func _process(delta: float) -> void:
@@ -131,6 +197,10 @@ func _process(delta: float) -> void:
 				_click_target = INF
 		else:
 			_walking = false
+	if _tracks.make_room(STOPS,_hero_x,_facing,_walking,delta,TALK_STANDOFF):
+		for stop: Dictionary in STOPS:
+			if String(stop.id).begins_with("npc:"):
+				_ui.place_sign(stop.id,float(stop.x)-_camera_left+_tracks.offset(stop.id).x)
 	queue_redraw()
 
 
@@ -144,6 +214,11 @@ func _input(event: InputEvent) -> void:
 		if key == KEY_ESCAPE:
 			get_viewport().set_input_as_handled()
 			_set_news_open(false)
+		elif key==KEY_P and _ui.header_buttons.chapter.visible:
+			get_viewport().set_input_as_handled()
+			feature_requested.emit("immortality")
+		elif _ui.news.navigate(key):
+			get_viewport().set_input_as_handled()
 		return
 	match key:
 		KEY_TAB:
@@ -174,6 +249,11 @@ func _input(event: InputEvent) -> void:
 
 
 func _gui_input(event: InputEvent) -> void:
+	if event is InputEventMouseMotion:
+		var point: Vector2 = event.position / _canvas.scale
+		var over_stop := not _interactions_blocked() and point.y >= GROUND_CLICK_TOP and point.y < FLOOR_Y \
+				and not _stop_near(point.x + _camera_left,true).is_empty()
+		mouse_default_cursor_shape = CURSOR_POINTING_HAND if over_stop else CURSOR_ARROW
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		if click_at_design_point(event.position / _canvas.scale):
 			accept_event()
@@ -199,41 +279,40 @@ func show_patrol(state: Dictionary) -> void:
 	_patrol = state
 	if not _ready_for_input:
 		return
-	var button: Button = _ui.header_buttons.chapter
-	button.visible = _profile.get("progression", {}).get("threshold_colossus_defeated",false)
-	button.text = tr("Auto  ·  %d/%d packs  [P]") % [state.packs, state.total] if state.active else tr("Farther Along  [P]")
-	button.tooltip_text = tr(state.reason) if state.reason != "" else tr("Auto patrol")
+	_ui.chapter.present(bool(_profile.get("progression",{}).get("threshold_colossus_defeated",false)),
+		state, bool(_profile.get("immortality",{}).get("unlocked",false)))
 
 
 func _apply_presentation() -> void:
 	if not _patrol.is_empty():
 		show_patrol(_patrol)
 	_unlock_reasons = _objectives._derive_unlock_reasons()
+	for id: String in _unlock_reasons:
+		_unlock_reasons[id] = HubObjectives.STREET_HINTS.get(id,_unlock_reasons[id])
 	_conversations.clear()
 	for entry: Dictionary in _story_snapshot.get("available_conversations", []):
 		var id := "npc:" + String(entry.get("npc", ""))
 		if not _conversations.has(id) or int(entry.get("stage", 0)) >= int(_conversations[id].get("stage", 0)):
 			_conversations[id] = entry
 
+	# Unread journal scenes always take precedence. Street talk has no
+	# journal id and therefore never creates or consumes a read receipt.
+	for resident in STREET_TALK:
+		var key: String = "npc:"+resident
+		if not _conversations.has(key) or _conversations[key].get("is_read",false):
+			_conversations[key] = {"npc":resident, "npc_name":TownDialogue.NPC_NAMES[resident],
+				"title":"By the hearth", "id":"", "pages":[STREET_TALK[resident][warmth_stage()]]}
 	var raw_class := String(_profile.get("initial_class", "ranger"))
 	var class_label := String({"ranger": "Ranger", "alchemist": "Alchemist", "mage": "Mage"}.get(raw_class, raw_class))
-	_ui.profile.text = "Lv.%d · %s" % [int(_character_snapshot.get("level", 1)), class_label]
+	_ui.news.profile.text = "Lv.%d · %s" % [int(_character_snapshot.get("level", 1)), class_label]
 	_ui.objective.text = _objectives._displayed_objective_text()
 	var narrative_objective := UiKit.as_dictionary(_story_snapshot.get("current_objective", {}))
 	_ui.objective.tooltip_text = String(narrative_objective.get("text", _ui.objective.text))
-	var progress: Dictionary = _profile.get("progression", {})
-	if progress.get("early_game_complete", false):
-		var counts: Dictionary = progress.get("repeatable_completion_counts", {})
-		var attained := 0
-		for hunt in Hunts.FAMILIES:
-			attained += mini(Hunts.MAX_RANK, int(counts.get(hunt, 0)))
-		_ui.objective.text = tr("Stonechannel  ·  %d/6") % attained
-		_ui.objective.tooltip_text = tr("Contract Board · Stonechannel hunts")
-	if _profile.get("immortality",{}).get("unlocked",false):
-		var ending := int(_profile.get("spire",{}).get("ending",0))
-		_ui.objective.text = tr("Outer heating restored" if ending > 5 else "The Silent Spire")
-		_ui.objective.tooltip_text = tr("Leia takes the watch. Mira has a seat by the door." if ending > 5 else "Farther Along")
-	_ui.news_objective.text = "Current Target: %s" % _ui.objective.text
+	var notes := Notes.new(_profile)
+	if not notes.target.is_empty():
+		_ui.objective.text = notes.heading()
+		_ui.objective.tooltip_text = notes.guidance()
+	_ui.news.objective.text = _ui.objective.text
 	var points := int(_character_snapshot.get("points_available", 0))
 	var unread := 0
 	for entry: Dictionary in _story_snapshot.get("journal_entries", []):
@@ -241,19 +320,17 @@ func _apply_presentation() -> void:
 			unread += 1
 	_ui.set_shortcuts(points, unread)
 	var news_status := _objectives._localized_status(_status_message)
-	_ui.news_status.text = news_status if not news_status.is_empty() else "No new status updates on this screen."
-	_ui.news_settlement.text = _objectives._settlement_text()
-	_ui.news_progress.text = get_progress_text()
-	var town_notes: Array[String] = []
+	_ui.news.status.text = news_status
+	_ui.news.status.visible = not news_status.is_empty()
+	_ui.news.settlement.text = _objectives._settlement_text()
+	_ui.news.settlement.visible = not _last_result.is_empty()
+	_ui.news.progress.text = notes.hunts_summary() if notes.hunts>=0 else get_progress_text()
+	_ui.news.progress.visible = notes.hunts>=0 or (_ui.news.progress.text.contains("✓") and notes.target.is_empty())
 	var run := ArrowNotes.readings(_last_result)
-	if not run.is_empty():
-		town_notes.append(ArrowNotes.town_note(run))
-	for change: Dictionary in _story_snapshot.get("town_changes", []):
-		town_notes.append(tr(String(change.get("text", change.get("description", change.get("title", ""))))))
-	for entry: Dictionary in _story_snapshot.get("available_conversations", []):
-		town_notes.append("%s · %s" % [tr(String(entry.get("npc_name", ""))), tr(String(entry.get("title", "")))])
-	_ui.news_story.text = "\n\n".join(town_notes)
-	_ui.news_story.visible = not town_notes.is_empty()
+	_ui.news.report(warmth_stage(),_story_snapshot.get("town_changes",[]),
+		ArrowNotes.hearthside_record(run,_profile.get("spire",{})),
+		_story_snapshot.get("available_conversations",[]))
+	_ui.news.show_destination(notes)
 	_update_signs()
 	_refresh_street()
 
@@ -275,6 +352,7 @@ func _move_toward(target: float, distance: float) -> void:
 	_walking = not is_equal_approx(previous, _hero_x)
 	if _walking:
 		_facing = 1 if _hero_x > previous else -1
+		_tracks.advance(previous,_hero_x,_time)
 
 
 func travel_snapshot() -> Dictionary:
@@ -299,6 +377,7 @@ func restore_travel(snapshot: Dictionary) -> void:
 
 
 func set_hero_position(point: Vector2) -> void:
+	_tracks.reset()
 	_clear_focus()
 	_place_hero(point)
 
@@ -327,7 +406,7 @@ func click_at_design_point(point: Vector2) -> bool:
 		return false
 	var world_x := point.x + _camera_left
 	if point.y < FLOOR_Y:
-		var id := _stop_near(world_x)
+		var id := _stop_near(world_x,true)
 		if not id.is_empty():
 			_on_stop_pressed(id)
 			return true
@@ -340,6 +419,15 @@ func click_at_design_point(point: Vector2) -> bool:
 
 func get_nearby_feature_id() -> String:
 	return _nearby_id if _is_facility(_nearby_id) else ""
+
+
+# A resident may step aside after the Ranger stops on their mark.
+# Looking at them should leave the saved direction of travel alone.
+func street_facing() -> int:
+	if _walking or not _nearby_id.begins_with("npc:"):
+		return _facing
+	var gap := get_world_feature_position(_nearby_id).x + _tracks.offset(_nearby_id).x - _hero_x
+	return int(signf(gap)) if absf(gap)>=28.0 else _facing
 
 
 func nearby_resident_id() -> String:
@@ -364,7 +452,15 @@ func _activate_stop(id: String) -> bool:
 	if id.begins_with("npc:"):
 		var opened := _dialogue.open_conversation(_conversations[id])
 		if opened:
+			var dx := get_world_feature_position(id).x - _hero_x
+			_tracks.take_place(id, dx, _facing, TALK_STANDOFF)
+			var home := _hero_x + dx - _camera_left
+			var host := home + _tracks.offset(id).x
+			_ui.place_sign(id, host)
+			_shot = SideArt.ConversationView.new(_hero_x - _camera_left, host, home, _dialogue.guest_id)
+			_dialogue.frame_street(_shot.light)
 			_ui.prompt.hide()
+			queue_redraw()
 		return opened
 	if _unlock_reasons.has(id):
 		_refresh_street()
@@ -390,7 +486,10 @@ func _walk_to_stop(id: String) -> void:
 		return
 	_clear_focus()
 	_destination_id = id
-	_click_target = float(_find_stop(id).x)
+	var stop_x := float(_find_stop(id).x)
+	var gap := TALK_STANDOFF if id.begins_with("npc:") else SHOP_STANDOFF
+	var approach := clampf(_hero_x-stop_x, -gap, gap)
+	_click_target = stop_x if id=="gate" else stop_x + approach
 	_refresh_street()
 
 
@@ -423,7 +522,7 @@ func _set_news_open(open: bool) -> void:
 		_click_target = INF
 		_walking = false
 		_ui.prompt.hide()
-		_ui.news_close.grab_focus()
+		_ui.news.open()
 	else:
 		_focus_stop("news")
 
@@ -446,7 +545,8 @@ func _interactions_blocked() -> bool:
 
 
 func get_next_objective_text() -> String:
-	return _objectives._next_objective_text()
+	var notes := Notes.new(_profile)
+	return _objectives._next_objective_text() if notes.target.is_empty() else notes.heading()
 
 
 func get_progress_text() -> String:
@@ -486,13 +586,15 @@ func _refresh_street() -> void:
 	var previous := _nearby_id
 	_nearby_id = _stop_near(_hero_x)
 	if previous != _nearby_id:
+		if previous == "gate" or _nearby_id == "gate":
+			_ui.set_at_gate(_nearby_id == "gate")
 		_update_sign(previous)
 		_update_sign(_nearby_id)
 	var left_id := ""
 	var right_id := ""
 	for stop: Dictionary in STOPS:
 		var id := String(stop.id)
-		var screen_x := float(stop.x) - _camera_left
+		var screen_x := float(stop.x) - _camera_left+_tracks.offset(id).x
 		_ui.place_sign(id, screen_x)
 		if _ui.sign_visible(id) or not _can_select(id):
 			continue
@@ -515,6 +617,9 @@ func _refresh_prompt() -> void:
 		return
 	if _can_select(_focus_id) and _focus_id != _nearby_id:
 		_ui.set_prompt(tr("Enter · Walk to %s") % tr(_stop_title(_focus_id)), true)
+	elif is_finite(_click_target) and not _destination_id.is_empty() and _nearby_id != _destination_id:
+		var place := tr(_stop_title(_destination_id))
+		_ui.set_prompt(place+"  →" if _click_target > _hero_x else "←  "+place, false)
 	elif _nearby_id.is_empty():
 		_ui.set_prompt("", false)
 	elif _unlock_reasons.has(_nearby_id):
@@ -541,15 +646,19 @@ func _update_sign(id: String) -> void:
 		note = "Leave town and choose a hunt"
 	elif _is_facility(id):
 		note = _objectives._nav_status_text(id)
-	_ui.set_sign(id, title, tr(title) + "\n" + tr(note) if not note.is_empty() else title, _can_select(id), id == _nearby_id or id == _focus_id, _unlock_reasons.has(id))
+	var scene: Dictionary = _conversations.get(id,{})
+	var unheard := not str(scene.get("id","")).is_empty() and not bool(scene.get("is_read",false))
+	_ui.set_sign(id, title, tr(title) + "\n" + tr(note) if not note.is_empty() else title, _can_select(id), id == _nearby_id or id == _focus_id, _unlock_reasons.has(id), unheard)
 
 
 func _cycle_focus(backward: bool) -> void:
 	var ordered: Array[String] = []
 	for stop: Dictionary in STOPS:
 		var id := String(stop.id)
-		if _can_select(id):
+		if _can_select(id) and (_is_facility(id) or _conversations[id].id != ""):
 			ordered.append(id)
+	if _ui.chapter.visible:
+		ordered.append("chapter")
 	ordered.append_array(["depart", "talents", "journal", "news", "settings"])
 	var index := ordered.find(_focus_id)
 	if index < 0:
@@ -564,6 +673,10 @@ func _cycle_focus(backward: bool) -> void:
 
 
 func _focus_initial_stop() -> void:
+	# Returning from a facility and immediately opening a new route can
+	# retire this street before its deferred focus runs.
+	if not is_visible_in_tree() or is_queued_for_deletion():
+		return
 	if not _nearby_id.is_empty():
 		_focus_stop(_nearby_id)
 	elif not _destination_id.is_empty():
@@ -602,14 +715,15 @@ func _update_sign_if_present(id: String) -> void:
 		_update_sign(id)
 
 
-func _stop_near(x: float) -> String:
+func _stop_near(x: float, visible_body := false) -> String:
 	var closest := ""
 	var distance := INF
 	for stop: Dictionary in STOPS:
 		var id := String(stop.id)
 		if not _can_select(id):
 			continue
-		var gap := absf(float(stop.x) - x)
+		var shift := _tracks.offset(id).x if visible_body else 0.0
+		var gap := absf(float(stop.x)+shift-x)
 		var reach := FACILITY_REACH if _is_facility(id) else TALK_REACH
 		if id == "gate" and x > stop.x:
 			reach = STREET_WIDTH - stop.x
@@ -620,6 +734,8 @@ func _stop_near(x: float) -> String:
 
 
 func _stop_title(id: String) -> String:
+	if id == "training":
+		return "Iven’s Range"
 	if id == "gate":
 		return "East Gate"
 	if id.begins_with("npc:"):

@@ -50,10 +50,20 @@ var _finalized := false
 var _effects_volume := 0.45
 
 
+func score_intensity() -> int:
+	return _current_runtime.score_intensity() if is_instance_valid(_current_runtime) and _current_runtime is ArenaRunNode else 0
+
+
 func set_effects_volume(value: float) -> void:
 	_effects_volume = clampf(value, 0.0, 1.0)
 	if is_instance_valid(_current_runtime) and _current_runtime is ArenaRunNode:
 		_current_runtime.set_effects_volume(_effects_volume)
+
+
+func help_context() -> Dictionary:
+	if is_instance_valid(_current_runtime) and _current_runtime is ArenaRunNode:
+		return _current_runtime.help_context()
+	return {}
 
 
 func release_manual_controls() -> void:
@@ -193,6 +203,9 @@ func _on_runtime_completed(result: Dictionary, runtime: Node, index: int) -> voi
 					_finalize_completed("error")
 					return
 				_apply_room_commit_to_context(committed as Dictionary)
+				var saved: Variant = committed.get("committed_items",[])
+				if runtime is ArenaRunNode and runtime.continues_in_place() and saved is Array and not saved.is_empty():
+					runtime.gear_secured.emit(saved.size())
 			var continued_input: RefCounted = null
 			if not runtime.continues_in_place():
 				if String(_current_config.get("mode", "")) == "Manual":

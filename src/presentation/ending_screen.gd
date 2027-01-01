@@ -1,23 +1,8 @@
 class_name EndingScreen
 extends Control
-## Early-game graduation ending: the calm warm frame and the honest summary.
-##
-## Layout: one compact
-## Chinese header, a body that is the only scrolling region, and a pinned footer
-## holding both return actions. Nothing here scales Chinese copy under the approved
-## 18px floor.
-##
-## Dedicated 640x360 layered return scene follows story panel 02's door/bench/
-## coupling composition. It does NOT show E03's final repair or shift handover:
-## Mira remains at work, Leia records, the empty bench stays away from the cold
-## door. Existing fire/steam frames loop; character layers are declared static.
-##
-## Content contract: the graduation title, the completion copy, the profile and
-## result summaries and the sealed midgame notice keep their canonical wording and
-## their author/title place. Signals, node names and the summary format are
-## unchanged; get_presented_profile() / get_presented_result() expose the payloads
-## this screen was handed.
-
+## Act I returns to Hearthside with a working proxy. Keep the final valve
+## repair and the meal by the door for the Silent Spire ending. The classic
+## illustration uses its original 640 by 360 layered scene and reading layout.
 signal base_requested
 signal title_requested
 
@@ -37,9 +22,9 @@ const KICKER_TEXT := "A Pause in the Journey"
 const COMPLETION_TEXT := "You have defeated the Threshold Colossus and brought your assembled proxy home safely. The hearth still burns, and the next road lies open."
 const SUMMARY_HEADING := "Journey Record"
 const Engraving := preload("res://src/presentation/result/result_engraving.gd")
-const SideArt := preload("res://src/presentation/side_art.gd")
-const MIDGAME_TEXT := "Unsolved Sacred Laws and harsher wilds await.\nReturn to the hub to sort your equipment, or take on more side contracts."
-const BASE_BUTTON_TEXT := "Return to Hub"
+const Panorama := preload("res://src/presentation/ending_panorama.gd")
+const MIDGAME_TEXT := "Unsolved Sacred Laws and harsher wilds await.\nReturn to Hearthside to sort your equipment or take on more side contracts."
+const BASE_BUTTON_TEXT := "Return to Hearthside"
 const TITLE_BUTTON_TEXT := "Return to Title"
 
 ## The approved illustration and the place it shows, named exactly as the base hub
@@ -58,7 +43,7 @@ const WIDE_MIN_WIDTH := 1080.0
 ## Known display names. A value outside these tables keeps its authoritative id: the
 ## screen translates what it can name and never invents a friendlier one.
 const CLASS_LABELS := {"ranger": "Ranger", "alchemist": "Alchemist", "mage": "Mage"}
-const CONTRACT_LABELS := {"auto_certification": "Early Graduation Contract", "threshold_colossus": "Threshold Colossus"}
+const CONTRACT_LABELS := {"auto_certification": "Auto Trial · First Delivery", "threshold_colossus": "Threshold Colossus"}
 const OUTCOME_LABELS := {"final_victory": "Final Victory", "victory": "Victory", "defeat": "Failure", "abandoned": "Aborted"}
 
 var _built := false
@@ -94,7 +79,7 @@ func _build_ui() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	theme = ShellThemeScript.create()
 
-	ShellThemeScript.add_backdrop(self, "ending_screen")
+	ShellThemeScript.add_backdrop(self, "contract_screen" if stonechannel_open else "ending_screen")
 
 	var margin := MarginContainer.new()
 	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -107,9 +92,64 @@ func _build_ui() -> void:
 	root.add_theme_constant_override("separation", BLOCK_SEPARATION)
 	margin.add_child(root)
 
+	if stonechannel_open:
+		_build_homecoming(root)
+		return
 	_build_header(root)
 	_build_body(root)
 	_build_footer(root)
+
+
+func _build_homecoming(root: VBoxContainer) -> void:
+	var vista := Panorama.new(Panorama.Scene.ARRIVAL)
+	vista.name = "EndingIllustration"
+	vista.mount(root)
+	_illustration = vista
+	var panel := Engraving.new(Engraving.Kind.REPORT, Vector4(30, 20, 30, 20))
+	panel.name = "EndingSummaryPanel"
+	root.add_child(panel)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 24)
+	panel.add_child(row)
+	var story := VBoxContainer.new()
+	story.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	story.add_theme_constant_override("separation", 6)
+	row.add_child(story)
+	var title := Label.new()
+	title.name = "EndingTitle"
+	title.text = "The Old Road Reopens"
+	title.theme_type_variation = "DisplayLabel"
+	title.add_theme_font_size_override("font_size", 32)
+	title.add_theme_color_override("font_color", ShellThemeScript.AMBER)
+	story.add_child(title)
+	var copy := Label.new()
+	copy.name = "EndingCopy"
+	copy.text = "One less trip in the wind. Your proxy can patrol while you work on your build."
+	copy.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	story.add_child(copy)
+	var preview := Label.new()
+	preview.name = "MidgamePreview"
+	preview.text = "In town, press P to plan a patrol or take a Stonechannel hunt at the East Gate."
+	preview.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	preview.add_theme_color_override("font_color", ShellThemeScript.PROXY)
+	story.add_child(preview)
+	var record := HFlowContainer.new()
+	record.add_theme_constant_override("h_separation", 24)
+	story.add_child(record)
+	_result_label = Label.new()
+	_result_label.name = "EndingResultSummary"
+	_profile_label = Label.new()
+	_profile_label.name = "EndingProfileSummary"
+	for label in [_result_label, _profile_label]:
+		label.add_theme_font_size_override("font_size", SMALL_FONT_SIZE)
+		label.add_theme_color_override("font_color", ShellThemeScript.NEUTRAL)
+		record.add_child(label)
+	var actions := VBoxContainer.new()
+	actions.name = "EndingFooter"
+	actions.alignment = BoxContainer.ALIGNMENT_CENTER
+	actions.add_theme_constant_override("separation", 10)
+	row.add_child(actions)
+	_add_actions(actions)
 
 
 func _build_header(root: Control) -> void:
@@ -210,9 +250,7 @@ func _build_illustration(parent: Control) -> void:
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 8)
 	_illustration_frame.add_child(column)
-	if stonechannel_open:
-		resource = SideArt.PLATES.town[0]
-	_illustration = TextureRect.new() if stonechannel_open else HearthReturnScript.new()
+	_illustration = HearthReturnScript.new()
 	_illustration.name = "EndingIllustration"
 	_illustration.texture = resource as Texture2D
 	_illustration.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
@@ -220,7 +258,7 @@ func _build_illustration(parent: Control) -> void:
 	_illustration.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	_illustration.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_illustration.custom_minimum_size = ILLUSTRATION_SIZE
-	_illustration.set_meta("source_path", resource.resource_path if stonechannel_open else ILLUSTRATION_PATH)
+	_illustration.set_meta("source_path", ILLUSTRATION_PATH)
 	column.add_child(_illustration)
 	var caption := Label.new()
 	caption.name = "EndingIllustrationCaption"
@@ -239,7 +277,7 @@ func _build_illustration(parent: Control) -> void:
 
 
 func _build_summary(parent: Control) -> void:
-	var panel := Engraving.new(Engraving.Kind.REPORT, Vector4(22,18,22,18)) if stonechannel_open else PanelContainer.new()
+	var panel := PanelContainer.new()
 	panel.name = "EndingSummaryPanel"
 	parent.add_child(panel)
 	var column := VBoxContainer.new()
@@ -262,12 +300,12 @@ func _build_summary(parent: Control) -> void:
 
 
 func _build_midgame_panel(parent: Control) -> void:
-	var panel := Engraving.new(Engraving.Kind.REWARDS, Vector4(22,18,22,18)) if stonechannel_open else PanelContainer.new()
+	var panel := PanelContainer.new()
 	panel.name = "MidgamePanel"
 	parent.add_child(panel)
 	var preview := Label.new()
 	preview.name = "MidgamePreview"
-	preview.text = "Taren has news from Stonechannel. Two hunts are open at the Contract Board.\nReturn to Hearthside to choose your route." if stonechannel_open else MIDGAME_TEXT
+	preview.text = MIDGAME_TEXT
 	preview.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	panel.add_child(preview)
 
@@ -277,10 +315,15 @@ func _build_footer(root: Control) -> void:
 	footer.name = "EndingFooter"
 	footer.add_theme_constant_override("separation", 12)
 	root.add_child(footer)
+	_add_actions(footer)
+
+
+func _add_actions(footer: Container) -> void:
 	var base_button := Button.new()
 	base_button.name = "ReturnToBaseButton"
 	base_button.text = BASE_BUTTON_TEXT
 	if stonechannel_open:
+		base_button.custom_minimum_size = Vector2(240, 54)
 		ShellThemeScript.apply_primary_button(base_button)
 	base_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	base_button.pressed.connect(_on_base_pressed)
@@ -319,7 +362,7 @@ func _apply_presentation() -> void:
 	var rewards := UiKit.as_dictionary(_last_result.get("rewards", {}))
 	var equipment_count := int(rewards.get("equipment_drop_count", 0))
 	if stonechannel_open:
-		_result_label.text = tr("Act I complete  ·  Certification %d:%02d") % [int(elapsed) / 60, int(elapsed) % 60]
+		_result_label.text = "Act I complete  ·  Auto Trial %d:%02d" % [int(elapsed) / 60, int(elapsed) % 60]
 		return
 	_result_label.text = "Contract: %s (%s)    Result: %s\nTime: %.2f s    Equipment gained: %d" % [
 		String(CONTRACT_LABELS.get(contract_id, contract_id)),

@@ -8,6 +8,38 @@ extends RefCounted
 const UNSET_MARGINS := Vector4(-1.0, -1.0, -1.0, -1.0)
 
 
+## Godot 4.7.2 loses the parent focus callbacks on embedded popup close
+## in X11 release builds (godotengine/godot#89657). Keep the themed list
+## and use a separate window for the popup on that display server.
+static func configure_picker(button: OptionButton) -> void:
+	if DisplayServer.get_name().to_lower() == "x11" and DisplayServer.has_feature(DisplayServer.FEATURE_SUBWINDOWS):
+		var menu := button.get_popup()
+		menu.force_native = true
+		menu.visibility_changed.connect(_align_picker.bind(button))
+
+
+static func _align_picker(button: OptionButton) -> void:
+	var menu := button.get_popup()
+	if not menu.visible or button.get_viewport() == button.get_tree().root:
+		return
+	# The game stage and embedded dialogs supply game-window coordinates.
+	# Convert the anchor to the desktop, including on a second monitor.
+	var root := button.get_tree().root
+	var area := DisplayServer.screen_get_usable_rect(root.current_screen)
+	var anchor := button.get_screen_transform() * Rect2(Vector2.ZERO, button.size)
+	var origin := root.position + Vector2i(anchor.position.round())
+	var below := origin + Vector2i(0, roundi(anchor.size.y))
+	if below.y + menu.size.y > area.end.y and origin.y - menu.size.y >= area.position.y:
+		below.y = origin.y - menu.size.y
+	menu.position = below.clamp(area.position, (area.end - menu.size).max(area.position))
+
+
+static func picker() -> OptionButton:
+	var button := OptionButton.new()
+	configure_picker(button)
+	return button
+
+
 static func as_dictionary(value: Variant) -> Dictionary:
 	return value as Dictionary if value is Dictionary else {}
 
@@ -53,6 +85,13 @@ static func colored_label(text_value: String, font_size: int, color: Color) -> L
 	label.add_theme_font_size_override("font_size", font_size)
 	label.add_theme_color_override("font_color", color)
 	return label
+
+
+## For actions in the normal Tab order. Keep hints and disabled styling
+## available to the pointer without asking the keyboard to stop here.
+static func set_action_disabled(button: BaseButton, disabled: bool) -> void:
+	button.disabled = disabled
+	button.focus_mode = Control.FOCUS_NONE if disabled else Control.FOCUS_ALL
 
 
 ## A named button with an explicit font size.

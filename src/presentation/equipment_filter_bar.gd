@@ -4,9 +4,13 @@ extends VBoxContainer
 
 signal query_changed(query: Dictionary)
 
+const LAMP := preload("res://src/presentation/art/bag_light.gdshader")
+const SATCHEL := preload(preload("res://src/presentation/art/art_sets.gd").NORTHSTAR_V01+"/satchel.png")
+const Guide := preload("res://src/presentation/facility/affix_guide.gd")
 const Shell = preload("res://src/presentation/shell_theme.gd")
 const Readable = preload("res://src/presentation/player_readable_build.gd")
 const UiKit := preload("res://src/presentation/ui_kit.gd")
+const Names := preload("res://src/localization/gear_names.gd")
 const SORTS := {"name": "By Name", "highest_tier": "By Highest Affix Tier", "affix_count": "By Affix Count"}
 
 var _query: Dictionary = default_query()
@@ -17,6 +21,9 @@ var _toggle: Button
 var _reset: Button
 var _summary: Label
 var _dialog: AcceptDialog
+var _guide: Guide
+var _matches: Label
+var _clear: Button
 var _family: OptionButton
 var _tier: OptionButton
 var _flags: Dictionary = {}
@@ -46,7 +53,7 @@ func _init() -> void:
 	_keyword.add_theme_font_size_override("font_size", 18)
 	_keyword.text_changed.connect(func(value: String): _change("keyword", value))
 	row.add_child(_keyword)
-	_sort = OptionButton.new()
+	_sort = UiKit.picker()
 	_sort.name = "CandidateSort"
 	_sort.add_theme_font_size_override("font_size", 18)
 	for key: String in SORTS:
@@ -57,7 +64,7 @@ func _init() -> void:
 	_toggle = _button("Filter", "CandidateFiltersToggle")
 	_toggle.pressed.connect(_open_filters)
 	row.add_child(_toggle)
-	_reset = _button("Reset", "CandidateFiltersReset")
+	_reset = _button("Clear", "CandidateFiltersReset")
 	_reset.tooltip_text = "Clear filters to show all candidates for this slot"
 	_reset.pressed.connect(reset_query)
 	row.add_child(_reset)
@@ -80,12 +87,67 @@ func _init() -> void:
 	_build_dialog()
 
 
+## In the side-view loadout, reserve the space below for the stat comparison.
+func use_compact_row() -> void:
+	var row := _keyword.get_parent() as HBoxContainer
+	_summary.reparent(row)
+	_summary.size_flags_horizontal = Control.SIZE_FILL
+	_summary.custom_minimum_size.x = 152
+	_summary.mouse_filter = Control.MOUSE_FILTER_STOP
+	row.move_child(_summary, 0)
+	_keyword.placeholder_text = "Search by name or stat"
+	_tier.set_item_text(0,"Any tier")
+	for i in range(1,_tier.item_count):
+		_tier.set_item_text(i,tr("%s or higher")%tr(Readable.new().tier_label(i)))
+	_show_word_index()
+
+
+func _show_word_index() -> void:
+	var margin := _dialog.get_node("CandidateFilterControls") as MarginContainer
+	var filters := margin.get_child(0) as VBoxContainer
+	_dialog.title = "Filter Gear  ·  Reading Item Names"
+	_dialog.ok_button_text = "Show Gear"
+	_clear = _dialog.add_button("Clear",true,"clear")
+	_clear.name = "ClearGuideFilters"
+	_clear.pressed.connect(reset_query)
+	var split := HBoxContainer.new()
+	split.add_theme_constant_override("separation",22)
+	margin.add_child(split)
+	filters.reparent(split,false)
+	filters.custom_minimum_size.x = 321
+	var headline := filters.get_child(0) as Label
+	headline.text = "Filter this slot"
+	headline.add_theme_color_override("font_color",Color("ffd59b"))
+	headline.add_theme_font_size_override("font_size",22)
+	_matches = UiKit.colored_label("",18,Shell.NEUTRAL)
+	_matches.name = "GearMatches"
+	_matches.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_matches.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_matches.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	filters.add_child(_matches)
+	var line := ColorRect.new()
+	line.custom_minimum_size.x = 1
+	line.color = Color("635541")
+	split.add_child(line)
+	_guide = Guide.new()
+	_guide.picked.connect(_pick_family)
+	split.add_child(_guide)
+
+
+func _pick_family(id: String) -> void:
+	for i in _family.item_count:
+		if _family.get_item_metadata(i)==id:
+			_family.select(i)
+			_change("family",id)
+			return
+
+
 func configure(query: Dictionary, candidates: Array[Dictionary], families: Dictionary) -> void:
 	_query = default_query()
 	_query.merge(query, true)
 	_families = families.duplicate(true)
 	_family.clear()
-	_family.add_item("All Affix Families")
+	_family.add_item("Any stat" if _guide else "All Affix Families")
 	_family.set_item_metadata(0, "")
 	var ids: Array[String] = []
 	for item in candidates:
@@ -94,10 +156,25 @@ func configure(query: Dictionary, candidates: Array[Dictionary], families: Dicti
 			if not id.is_empty() and id not in ids:
 				ids.append(id)
 	ids.sort()
+	if _guide:
+		_guide.count_gear(candidates)
+		var entries: Array[String] = []
+		entries.assign(Names.FAMILIES.keys())
+		for id in ids:
+			if id not in entries:
+				entries.append(id)
+		ids = entries
 	for id in ids:
-		_family.add_item(String(_families.get(id, {}).get("name", "Unknown Affix")))
+		_family.add_item(_stat_label(id))
 		_family.set_item_metadata(_family.item_count - 1, id)
 	_sync_controls()
+
+
+func _stat_label(id: String) -> String:
+	if _guide and id in Names.FAMILIES:
+		return Names.STATS[Names.FAMILIES[id][0]]
+	var family: Dictionary = _families.get(id,{})
+	return Names.STATS.get(family.get("parameter",""),family.get("name","Unknown Affix"))
 
 
 func set_result_count(matches: int, total: int) -> void:
@@ -110,8 +187,44 @@ func current_query() -> Dictionary:
 	return _query.duplicate(true)
 
 
-func reset_query() -> void:
+## The search is reversible. Return to all spares without changing the
+## player's sort order, equipped piece or keyboard entry point.
+func empty_results(has_worn_item: bool) -> Control:
+	var plate := TextureRect.new()
+	plate.name = "FilteredBag"
+	plate.texture = SATCHEL
+	var light := ShaderMaterial.new()
+	light.shader = LAMP
+	plate.material = light
+	plate.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	plate.size_flags_horizontal = SIZE_SHRINK_CENTER
+	plate.mouse_filter = MOUSE_FILTER_IGNORE
+	var text := VBoxContainer.new()
+	text.position = Vector2(26,20)
+	text.size = Vector2(245,144)
+	text.add_theme_constant_override("separation",10)
+	text.alignment = BoxContainer.ALIGNMENT_CENTER
+	plate.add_child(text)
+	var title := UiKit.colored_label("",22,Color("ffdc9e"))
+	title.text = "One spare hidden" if _total_count==1 else tr("%d spares hidden") % _total_count
+	text.add_child(title)
+	var note := UiKit.colored_label("Worn gear stays visible." if has_worn_item else "Try another search.",18,Shell.BONE)
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	text.add_child(note)
+	var show := UiKit.sized_button("Clear filters","ShowHiddenGear",18)
+	show.size_flags_horizontal = SIZE_SHRINK_BEGIN
+	show.custom_minimum_size = Vector2(180,48)
+	Shell.apply_primary_button(show)
+	show.pressed.connect(reset_query.bind(true))
+	text.add_child(show)
+	return plate
+
+
+func reset_query(keep_sort := false) -> void:
+	var order: String = _query.sort
 	_query = default_query()
+	if keep_sort:
+		_query.sort = order
 	_sync_controls()
 	query_changed.emit(current_query())
 	if _dialog.visible:
@@ -147,12 +260,12 @@ func _build_dialog() -> void:
 	note.add_theme_font_size_override("font_size", 18)
 	note.add_theme_color_override("font_color", Shell.NEUTRAL)
 	body.add_child(note)
-	_family = OptionButton.new()
+	_family = UiKit.picker()
 	_family.name = "CandidateFamilyFilter"
 	_family.add_theme_font_size_override("font_size", 22)
 	_family.item_selected.connect(func(index: int): _change("family", _family.get_item_metadata(index)))
 	body.add_child(_family)
-	_tier = OptionButton.new()
+	_tier = UiKit.picker()
 	_tier.name = "CandidateMinimumTierFilter"
 	_tier.add_theme_font_size_override("font_size", 22)
 	for value in range(5):
@@ -194,26 +307,55 @@ func _change(key: String, value: Variant) -> void:
 	query_changed.emit(current_query())
 
 
+func set_comparison_cue(cue: String) -> void:
+	if not cue.is_empty():
+		_summary.text = tr(cue)
+	elif _total_count == 0:
+		_summary.text = "No spares"
+	elif _match_count == 0:
+		_summary.text = "No matches"
+	elif _match_count == _total_count:
+		_summary.text = tr("Spares  %d") % _total_count
+	else:
+		_summary.text = tr("Spares  %d / %d") % [_match_count, _total_count]
+	_summary.add_theme_color_override("font_color",Shell.NEUTRAL if cue.is_empty() and _match_count>0 else Color("ffda8f"))
+
+
 func _update_summary() -> void:
+	if _guide:
+		_guide.select(_query.family)
+		_matches.text = tr("%d of %d items in this slot match. Worn gear stays visible.") % [_match_count,_total_count]
+		if _match_count==0:
+			_matches.text = "No spare gear for this slot." if _total_count==0 else "No matches. Choose Clear to start over."
 	var parts: Array[String] = []
 	if not String(_query.keyword).strip_edges().is_empty():
 		parts.append("Keyword: %s" % String(_query.keyword).strip_edges())
 	if not String(_query.family).is_empty():
-		parts.append("Affix family: %s" % String(_families.get(_query.family, {}).get("name", "Unknown Affix")))
+		parts.append("Affix family: %s" % _stat_label(_query.family))
 	if int(_query.min_tier) > 0:
 		parts.append("Minimum tier: %s" % Readable.new().tier_label(int(_query.min_tier)))
 	for pair in [["requires_rune", "With Rune"], ["requires_law", "With Law"], ["requires_salvage", "Salvageable"]]:
 		if bool(_query[pair[0]]): parts.append(pair[1])
 	_toggle.text = "Filter" if parts.is_empty() else "Filters · %d" % parts.size()
-	_reset.disabled = parts.is_empty() and _query.sort == "name"
+	UiKit.set_action_disabled(_reset, parts.is_empty() and _query.sort == "name")
+	if _clear:
+		UiKit.set_action_disabled(_clear, _reset.disabled)
 	var filters := "; ".join(parts)
 	_summary.text = tr("%d / %d replacements") % [_match_count, _total_count] + (" · " + filters if not filters.is_empty() else " · No replacement candidates for this slot." if _total_count == 0 else "")
 	_summary.tooltip_text = _summary.text + "; sort: " + String(SORTS.get(_query.sort, "By Name")).trim_prefix("By ")
 	_toggle.tooltip_text = _summary.tooltip_text
+	if _summary.get_parent() == _keyword.get_parent():
+		set_comparison_cue("")
+		var lines: Array[String] = [tr("No spare gear for this slot.") if _total_count==0 else tr("%d of %d items in this slot match. Worn gear stays visible.") % [_match_count,_total_count],
+			tr(String(SORTS.get(_query.sort,"By Name")))]
+		for term in parts:
+			lines.append(tr(term))
+		_summary.tooltip_text = "\n".join(lines)
+		_toggle.tooltip_text = _summary.tooltip_text
 
 
 func _open_filters() -> void:
-	_dialog.popup_centered_clamped(Vector2i(560, 390), 0.9)
+	preload("res://src/presentation/modal_frame.gd").present(_dialog,Vector2i(980,552) if _guide else Vector2i(594,476))
 	call_deferred("_focus_control", _family)
 
 

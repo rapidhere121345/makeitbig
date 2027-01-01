@@ -38,6 +38,15 @@ static func text(source: String) -> String:
 	return String(TranslationServer.translate(source))
 
 
+## Both names remain searchable after switching languages with a query
+## open. Looking up a name never installs a translation or changes locale.
+static func search_terms(source: String) -> String:
+	if _translation==null or source.is_empty():
+		return source.to_lower()
+	var alternate := String((_translation as TranslationScript).source_messages.get(source,""))
+	return (source+" "+alternate).to_lower() if not alternate.is_empty() else source.to_lower()
+
+
 static func language_name(code: String) -> String:
 	install()
 	# Autonyms stay recognizable when the rest of the menu changes language.

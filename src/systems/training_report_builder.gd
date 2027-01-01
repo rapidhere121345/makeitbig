@@ -26,21 +26,28 @@ static func build_report(resolved: Dictionary, preset_id: String) -> Dictionary:
 	}
 
 
+static func trial_chance(p: float) -> float:
+	return minf(1.0,p+0.02)
+
+
 ## Reuse the Ranger growth equation, including both required connections.
 ## These hypothetical changes never enter a profile or an evidence report.
 static func experiment(resolved: Dictionary, chance: bool, speed: bool, lifetime: bool) -> Dictionary:
 	var params: Dictionary = resolved.final_parameters.duplicate()
 	if chance:
-		params.p = minf(1.0, params.p + 0.02)
+		params.p = trial_chance(params.p)
 	if speed:
 		params.v *= 1.10
 	if lifetime:
 		params.T *= 1.12
 	var model := RangerProgression.new().growth_model(params, resolved.connected_interfaces)
+	var shown: String = model.total_events.to_short_string(4)
+	var sample := {"R":model.R, "generation_count":model.g, "total_events_float":model.total_events_float}
 	return {
 		"ratio": model.R,
 		"turns": model.g,
-		"expected": model.total_events.to_short_string(4),
+		"expected": shown,
+		"growth_curve": growth_curve(sample,shown),
 	}
 
 
@@ -133,25 +140,26 @@ static func action(resolved: Dictionary) -> String:
 		if _is_text(entry):
 			missing_ids[String(entry)] = true
 	if missing_ids.has("breedable_event"):
-		return "Add the %s interface so descendants can keep branching." % EarlyInterfaceVocabularyScript.player_name("breedable_event")
+		return EarlyInterfaceVocabularyScript.ADVICE_GLOVES
 	if missing_ids.has("branch_target_history"):
-		return "Add the %s interface to keep tracking branched descendants." % EarlyInterfaceVocabularyScript.player_name("branch_target_history")
+		return EarlyInterfaceVocabularyScript.ADVICE_RING
 	if not missing_ids.is_empty():
 		var ids := missing_ids.keys()
 		ids.sort()
 		var names: Array[String] = []
 		for id in ids:
-			names.append(EarlyInterfaceVocabularyScript.player_name(String(id)))
-		return "Add the missing interfaces: %s." % ", ".join(names)
+			# Keep unknown IDs in the diagnostic report only.
+			names.append(EarlyInterfaceVocabularyScript.player_name(String(id), true))
+		return "Look for gear with %s." % ", ".join(names)
 	match String(resolved.get("growth_classification", "")):
 		"convergent":
-			return "Find affixes that increase continuation chance, then return to Training to verify."
+			return EarlyInterfaceVocabularyScript.ADVICE_CHAIN
 		"critical":
-			return "Try a small increase in continuation chance, then test whether growth exceeds critical."
+			return EarlyInterfaceVocabularyScript.ADVICE_CRITICAL
 		"exponential":
-			return "Enter combat to check survival and hit consistency."
+			return EarlyInterfaceVocabularyScript.ADVICE_COMBAT
 		_:
-			return "Train again to verify this preset's continuation growth."
+			return EarlyInterfaceVocabularyScript.ADVICE_VERIFY
 
 
 static func _is_text(value: Variant) -> bool:

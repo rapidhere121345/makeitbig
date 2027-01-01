@@ -58,7 +58,7 @@ func _run() -> void:
 	# the real modifiers in words. The raw slot id, instance id and internal modifiers
 	# are one press away behind the card's own disclosure.
 	_expect(text.contains("Main Hand · Base Ash Longbow") and text.contains("Carrier Damage: ×1.12")
-		and text.contains("Piercing Arrow Continuation Chance Tier II") and text.contains("Rune Breeding Split") and text.contains("Law Pack Hunt Mark"),
+		and text.contains("Piercing Arrow Continuation Chance Tier II") and text.contains("Rune Split Shot") and text.contains("Law Shared Prey"),
 		"facility: the current card lost its English slot, base item, readable modifiers, or rune and law", failures)
 	_expect(not text.contains("instance_id: equipped_main") and not text.contains("Base modifiers: damage multiply 1.12"),
 		"facility: raw item fields were pushed onto the current card's surface", failures)
@@ -182,7 +182,7 @@ func _run() -> void:
 	text = screen.get_visible_text()
 	_expect(text.contains("Piercing Arrow Continuation Chance: 61%") and text.contains("Shared Lineage Lifetime: 34 s")
 		and text.contains("Projectile Speed: 682 units/s") and text.contains("Carrier Damage: 160") and text.contains("Maximum Health: 112"), "facility: resolved parameters were incomplete", failures)
-	_expect(text.contains("Connected Interfaces: Breedable Child Arrows, Branch Target History") and text.contains("Missing Interfaces: Lineage Lifetime Pause")
+	_expect(text.contains("Linked Effects: Split Shot, Shared Prey") and text.contains("Missing Effects: Fleeting Shadow")
 		and not text.contains("breedable_event") and not text.contains("branch_target_history") and not text.contains("lineage_lifetime_pause"),
 		"facility: resolved interface facts leaked raw ids or omitted their English names", failures)
 	_expect(not text.contains("Build Fingerprint") and not text.contains("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"),
@@ -228,7 +228,7 @@ func _run() -> void:
 	_expect(unverified_decision != null and unverified_decision.columns == 4
 		and _comparison_text(unverified_decision).begins_with("Build Stats\nCurrent\nWhen Equipped\n"),
 		"facility: comparison did not separate the current and replacement build columns", failures)
-	_expect_comparison_row(unverified_decision, "Continuation Chance", "61%", "↓ 54%", ShellThemeScript.WARNING, failures)
+	_expect_comparison_row(unverified_decision, "Chain Chance", "61%", "↓ 54%", ShellThemeScript.WARNING, failures)
 	_expect_comparison_row(unverified_decision, "Arrow Speed", "682", "↑ 750.2", ShellThemeScript.PROXY, failures)
 	var verified_preview_snapshot := unverified_preview_snapshot.duplicate(true)
 	var candidate_reports := {}
@@ -263,7 +263,7 @@ func _run() -> void:
 		var candidate_facts := screen.find_child("CandidateSummary_loot_bow_2", true, false)
 		var candidate_decision := screen.find_child("CandidateDecision_loot_bow_2", true, false) as GridContainer
 		var candidate_facts_row := screen.find_child("CandidateFactsRow_loot_bow_2", true, false) as ScrollContainer
-		_expect_comparison_row(candidate_decision, "Continuation Chance", "61%", "↓ 54%", ShellThemeScript.WARNING, failures)
+		_expect_comparison_row(candidate_decision, "Chain Chance", "61%", "↓ 54%", ShellThemeScript.WARNING, failures)
 		_expect(candidate_actions != null and candidate_facts_row != null and candidate_facts != null and candidate_decision != null
 			and candidate_actions.get_index() > candidate_facts_row.get_index()
 			and candidate_facts_row.is_ancestor_of(candidate_decision) and candidate_facts_row.is_ancestor_of(candidate_facts)
@@ -277,7 +277,7 @@ func _run() -> void:
 		var preview_copy := (screen.find_child("ItemDetailText", true, false) as Label).text
 		_expect(preview_copy.contains("Piercing Arrow Continuation Chance: 61% → 54%") and preview_copy.contains("Projectile Speed: 682 units/s → 750.2 units/s"),
 			"facility: complete equip preview did not render changed parameters with signs", failures)
-		_expect(preview_copy.contains("Interfaces Gained: Quick Draw") and preview_copy.contains("Interfaces Lost: Breedable Child Arrows, Branch Target History"),
+		_expect(preview_copy.contains("Effects Gained: Quick Draw") and preview_copy.contains("Effects Lost: Split Shot, Shared Prey"),
 			"facility: equip preview did not render gained or lost interfaces", failures)
 		_expect(preview_copy.contains("Tags Gained: 1 items") and preview_copy.contains("Tags Lost: 1 items"),
 			"facility: equip preview did not render gained or lost tags", failures)
@@ -332,7 +332,7 @@ func _run() -> void:
 		"facility: a domain refresh lost the active result-review destination", failures)
 	screen.present("loadout", {}, {}, "", real_snapshot)
 	review_back = screen.find_child("ReturnToBaseButton", true, false) as Button
-	_expect(screen.find_child("ReviewedDrop_loot_bow_2", true, false) == null and review_back != null and review_back.text == "Hub" and review_back.tooltip_text == "Return to Hub",
+	_expect(screen.find_child("ReviewedDrop_loot_bow_2", true, false) == null and review_back != null and review_back.text == "Hearthside" and review_back.tooltip_text == "Return to Hearthside",
 		"facility: ordinary loadout retained stale result-review presentation state", failures)
 	var fallback_snapshot: Dictionary = _real_loadout_snapshot()
 	fallback_snapshot.erase("equip_previews")
@@ -343,7 +343,7 @@ func _run() -> void:
 	var fallback_decision := screen.find_child("CandidateDecision_loot_bow_2", true, false) as GridContainer
 	_expect(fallback_summary != null and fallback_summary.text.contains("Projectile Speed: ×1.1")
 		and fallback_decision != null and not _comparison_text(fallback_decision).contains("Stat Changes")
-		and not _comparison_text(fallback_decision).contains("Interfaces Gained") and not _comparison_text(fallback_decision).contains("Interfaces Lost")
+		and not _comparison_text(fallback_decision).contains("Effects Gained") and not _comparison_text(fallback_decision).contains("Effects Lost")
 		and screen.find_child("CandidatePreview_loot_bow_2", true, false) == null,
 		"facility: candidate without a preview must keep its readable summary with no preview copy", failures)
 	_expect(_comparison_text(fallback_decision) == "No comparison available",
@@ -439,7 +439,7 @@ func _run() -> void:
 	_expect(screen.candidate_query.family.is_empty() and screen.candidate_query.keyword == "Keep Keyword" and screen.candidate_query.min_tier == 2,
 		"facility: switching to a slot without the filtered family did not clear only that family filter", failures)
 	var cleared_filter_toggle := screen.get_action_button("CandidateFiltersToggle")
-	_expect(cleared_filter_toggle != null and not cleared_filter_toggle.tooltip_text.contains("Piercing Arrow Continuation Chance"),
+	_expect(cleared_filter_toggle != null and not cleared_filter_toggle.tooltip_text.contains("Chain Chance"),
 		"facility: the open filter toggle still named the cleared family", failures)
 	screen.candidate_query.family = "piercing_continuation"
 	screen.candidate_query.keyword = "Vitality"
@@ -451,13 +451,13 @@ func _run() -> void:
 		"facility: switching to a slot with the filtered family lost an active filter", failures)
 	var retained_filter_toggle := screen.get_action_button("CandidateFiltersToggle")
 	_expect(retained_filter_toggle != null and retained_filter_toggle.text.contains("Filter")
-		and retained_filter_toggle.tooltip_text.contains("Affix family: Piercing Arrow Continuation Chance"),
+		and retained_filter_toggle.tooltip_text.contains("Affix family: Chain Chance"),
 		"facility: the open filter toggle hid the active family name", failures)
 	if retained_filter_toggle != null:
 		retained_filter_toggle.pressed.emit()
 	retained_filter_toggle = screen.get_action_button("CandidateFiltersToggle")
 	_expect(retained_filter_toggle != null and retained_filter_toggle.text.contains("Filter")
-		and retained_filter_toggle.tooltip_text.contains("Affix family: Piercing Arrow Continuation Chance"),
+		and retained_filter_toggle.tooltip_text.contains("Affix family: Chain Chance"),
 		"facility: the collapsed filter toggle hid the active family name", failures)
 	screen.candidate_query.family = ""
 	screen.candidate_query.keyword = "Vitality"
@@ -620,6 +620,29 @@ func _run() -> void:
 		salvage_dialog.confirmed.emit()
 	_expect(actions.size() == 1, "facility: a pending salvage survived present/rebuild", failures)
 
+	var earned: Dictionary = _salvage_snapshot()
+	earned.inventory_equipment[2].source = {"type":"campaign_drop"}
+	earned.inventory_equipment[2].rune_id = "breeding_split"
+	earned.salvage_previews.equipped_gloves = {"ok":true,"operation":"inscribe","amount":1,"equipped_slot":"gloves"}
+	screen.present("loadout", {}, {}, "", earned)
+	screen.find_child("SlotFocus_gloves",true,false).pressed.emit()
+	_focus_backpack_item(screen,"equipped_gloves")
+	var destroy: Button = screen.get_action_button("Salvage_equipped_gloves")
+	if destroy != null:
+		destroy.pressed.emit()
+		_expect(salvage_dialog.get_ok_button().disabled and screen.salvage_ack.visible,"Split must require explicit approval",failures)
+		salvage_dialog.confirmed.emit()
+		_expect(actions.size()==1,"unapproved Split was destroyed",failures)
+		screen.salvage_ack.button_pressed = true
+		_expect(not salvage_dialog.get_ok_button().disabled,"explicit salvage unavailable",failures)
+		salvage_dialog.canceled.emit()
+		salvage_dialog.hide()
+		destroy.pressed.emit()
+		_expect(not screen.salvage_ack.button_pressed and salvage_dialog.get_ok_button().disabled,"salvage reused approval",failures)
+		salvage_dialog.canceled.emit()
+	else:
+		_expect(false,"no salvage action for equipped gloves",failures)
+
 	var invalid_salvage: Dictionary = _salvage_snapshot()
 	invalid_salvage["salvage_previews"] = {
 		"loot:bow/2": {"ok": false, "operation": "inscribe", "amount": 1},
@@ -631,6 +654,7 @@ func _run() -> void:
 		{"instance_id": "loot:bow/5", "base_item_id": "swift_recurve_bow", "slot": "main_hand", "affixes": [], "rune_id": "", "law_id": "", "protected": true}
 	)
 	screen.present("loadout", {}, {}, "", invalid_salvage)
+	screen.find_child("SlotFocus_main_hand",true,false).pressed.emit()
 	var invalid_salvage_actions := true
 	for invalid_id in ["loot:bow/2", "loot:bow/3", "loot:bow/4", "loot:bow/5"]:
 		_focus_backpack_item(screen, invalid_id)

@@ -12,6 +12,7 @@ func _initialize() -> void:
 func _run() -> void:
 	await _check_launcher_stage_bounds()
 	await _check_quit_layout()
+	await _check_play_reference()
 	var game := Game.new()
 	game.save_directory_path = "user://session-menu-tests-no-player-save"
 	game.playtest_logging_enabled = false
@@ -21,6 +22,7 @@ func _run() -> void:
 	_expect(game.start_new_game("ranger").ok, "new game")
 	_expect(game.complete_tutorial().ok, "tutorial")
 	_expect(game.open_contract().ok, "contract")
+	await _check_travel_focus(game)
 	_expect(game.launch_contract({"contract_id":"mainline_01_first_hunt", "mode":"Manual", "seed":52969, "room_count":1}).ok, "launch")
 	var controller: Node = game.current_screen
 	var arena: Node = controller.get("_current_runtime").get("room_instance")
@@ -32,6 +34,11 @@ func _run() -> void:
 	menu.open_menu()
 	var volume: HSlider = menu.find_child("EffectsVolume",true,false)
 	volume.value = 23
+	var music: HSlider = menu.find_child("MusicVolume",true,false)
+	music.value = 12
+	_expect(is_equal_approx(game.display_settings.music_volume,0.12),"music changes separately")
+	music.value = 0
+	_expect(game.display_settings.music_volume == 0,"music mute")
 	_expect(is_equal_approx(game.display_settings.effects_volume,0.23),"volume changes reach session host")
 	if arena.presentation.feedback.combat_feedback_audio != null:
 		_expect(is_equal_approx(arena.presentation.feedback.combat_feedback_audio.get_volume(),0.23),"volume reaches current arena")
@@ -172,7 +179,19 @@ func _check_quit_layout() -> void:
 			if route == "arena":
 				scroll.scroll_vertical = int(scroll.get_v_scroll_bar().max_value)
 				for frame in 3: await process_frame
-				_expect(scroll.scroll_vertical > 0, "settings scroll reaches lower controls")
+				var apply := menu.find_child("ApplyDisplay",true,false) as Button
+				_expect(apply.is_visible_in_tree() and scroll.get_global_rect().encloses(apply.get_global_rect()),
+					"last setting is visible at the end of the settings page")
+				var jump := menu.find_child("ControlsJumpButton",true,false) as Button
+				jump.grab_focus()
+				jump.pressed.emit()
+				for frame in 3: await process_frame
+				var shortcuts := menu.find_child("ControlsGrid",true,false) as GridContainer
+				_expect(not apply.is_visible_in_tree() and shortcuts.is_visible_in_tree() and jump.has_focus()
+					and scroll.get_global_rect().encloses(shortcuts.get_global_rect()),"classic reference fits, return is focused")
+				jump.pressed.emit()
+				for frame in 3: await process_frame
+				_expect(scroll.scroll_vertical==0 and not shortcuts.is_visible_in_tree(),"settings page restored")
 				button.pressed.emit()
 				for frame in 3: await process_frame
 				_expect(quit_events.is_empty(), "active quit does not exit before confirmation")
@@ -192,3 +211,105 @@ func _check_quit_layout() -> void:
 			viewport.free()
 			await process_frame
 	Locale.select(previous)
+
+func _check_play_reference() -> void:
+	var viewport := SubViewport.new()
+	viewport.size = Vector2i(1024,576)
+	root.add_child(viewport)
+	var menu := Menu.new()
+	viewport.add_child(menu)
+	menu.set_route("base",true)
+	menu.open_menu()
+	for frame in 4: await process_frame
+	menu.close_menu()
+	# The first pause after a town visit shows the previously hidden abandon
+	# button. Its interim width must never push Quit off the screen.
+	menu.set_route("arena",true)
+	menu.sync_accessibility("en",1.25)
+	menu.open_menu()
+	var jump := menu.find_child("ControlsJumpButton",true,false) as Button
+	jump.pressed.emit()
+	var panel := menu.find_child("SessionMenuPanel",true,false) as Control
+	for frame in 5: await process_frame
+	var panel_rect := panel.get_global_transform_with_canvas()*Rect2(Vector2.ZERO,panel.size)
+	_expect(Rect2(Vector2.ZERO,Vector2(viewport.size)).encloses(panel_rect),"first pause after town fits")
+	var town := menu.find_child("TownKeys",true,false) as Control
+	var scroll := menu.find_child("SettingsScroll",true,false) as ScrollContainer
+	for frame in 5: await process_frame
+	scroll.scroll_vertical = int(scroll.get_v_scroll_bar().max_value)
+	for frame in 3: await process_frame
+	_expect(town.is_visible_in_tree() and scroll.get_global_rect().encloses(town.get_global_rect()),
+		"compact controls show the last town shortcut")
+	var context := {"level":1,"skills":["piercing_arrow"],"drill":true}
+	menu.set_controls_context(context)
+	_expect(menu.find_child("Binding_volley",true,false)==null and menu.find_child("Binding_dash",true,false)==null,
+		"no unlearned actions during drill")
+	context.lesson = {"step":2,"caption":"Move closer to the target","approach":-1,"keys":["A"]}
+	menu.set_controls_context(context)
+	var example := menu.find_child("FieldExample",true,false)
+	_expect(example!=null and example.action=="west" and menu.find_child("LessonReady",true,false)==null,
+		"practice shows the same direction as the drill")
+	context.lesson = {"step":3}
+	menu.set_controls_context(context)
+	_expect(menu.find_child("LessonReady",true,false)!=null and menu.find_child("FieldExample",true,false)==null,
+		"Enter appears on completion")
+	context = {"level":5,"skills":["hunter_mark","dash"],"spire":true,"release":true}
+	menu.set_controls_context(context)
+	_expect(menu.find_child("Binding_dash",true,false)==null and menu.find_child("Binding_frost",true,false)!=null,
+		"Loose string has no Dash")
+	context.release = false
+	menu.set_controls_context(context)
+	_expect(menu.find_child("Binding_dash",true,false)!=null,"step uses Dash")
+	_expect(menu.find_child("BurstLegend",true,false)==null,"Spire uses its own tally")
+	context.spire = false
+	menu.set_controls_context(context)
+	for frame in 5: await process_frame
+	var legend := menu.find_child("BurstLegend",true,false) as GridContainer
+	_expect(legend!=null and legend.get_child_count()==6 and legend.columns==2,
+		"match each burst symbol with its explanation")
+	if legend!=null and legend.get_child_count()==6:
+		var wings := legend.get_child(5) as Label
+		_expect(wings.text=="Jade wings at 8 arrows. Gold edges at 32.","legend explains both thresholds")
+		scroll.scroll_vertical = int(scroll.get_v_scroll_bar().max_value)
+		for frame in 3: await process_frame
+		_expect(scroll.get_global_rect().encloses(legend.get_global_rect()),"burst key reachable on compact screens")
+	menu.set_controls_context({"auto":true,"casts":104,"hits":144,"band":.57,"prioritise":true,"spire":false})
+	_expect(menu.find_child("ActiveProxy",true,false)!=null and menu.find_child("Binding_dash",true,false)==null,
+		"Auto shows the proxy in place of manual actions")
+	_expect(menu.find_child("BurstLegend",true,false)!=null,"Auto still explains the on-screen readings")
+	var abandon := menu.find_child("AbandonButton",true,false) as Button
+	var leave := menu.find_child("QuitButton",true,false) as Button
+	var quit_events := []
+	menu.quit_requested.connect(func(): quit_events.append(1))
+	abandon.pressed.emit()
+	leave.pressed.emit()
+	_expect(abandon.text=="Abandon Contract","quit disarms abandon")
+	abandon.pressed.emit()
+	_expect(menu.is_open() and not menu.find_child("QuitWarning",true,false).visible,"abandon disarms quit")
+	leave.pressed.emit()
+	_expect(quit_events.is_empty(),"switching actions needs a new confirmation")
+	viewport.free()
+	await process_frame
+
+func _check_travel_focus(game: Node) -> void:
+	var menu: Node = game.get_session_menu()
+	var lang := Locale.current()
+	var picker := game.current_screen.find_child("ModePicker", true, false) as OptionButton
+	await process_frame
+	picker.grab_focus()
+	_expect(picker.has_focus(), "contract mode is a keyboard stop")
+	menu.open_menu()
+	var choice := menu.find_child("LanguageChoice", true, false) as OptionButton
+	choice.grab_focus()
+	Locale.select("zh_CN" if lang == "en" else "en")
+	await process_frame
+	await process_frame
+	_expect(choice.has_focus(), "translation stole keyboard focus from settings")
+	menu.close_menu()
+	await process_frame
+	_expect(picker.has_focus(), "settings did not return to the selected mode in the game viewport")
+	menu.open_menu()
+	Locale.select(lang)
+	menu.close_menu()
+	await process_frame
+	_expect(picker.has_focus(), "opening settings twice lost the selected control")

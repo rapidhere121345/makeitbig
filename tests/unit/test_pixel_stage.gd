@@ -19,7 +19,8 @@ extends SceneTree
 ## check floor below turns that hole into a failure instead of a pass.
 
 const Stage = preload("res://src/presentation/pixel_stage.gd")
-const CHECK_FLOOR := 225
+const Pointer := preload("res://src/presentation/art/ranger_cursor.gd")
+const CHECK_FLOOR := 233
 
 ## The presentation table, keyed by windows a host might really have. Exact world-pixel
 ## tiers stay exact; intermediate desktop sizes uniformly fit the fixed authority canvas
@@ -78,6 +79,7 @@ func _run() -> void:
 		"ordinary non-integer desktop fitting has a stable diagnostic name")
 	_check_layout_table()
 	_check_scale_policy()
+	_check_cursor()
 	await _check_adaptive_policy()
 	for host_size: Vector2i in HOST_CASES:
 		await _check_built_stage(host_size)
@@ -95,6 +97,21 @@ func _run() -> void:
 	for failure: String in failures:
 		printerr("- %s" % failure)
 	quit(1)
+
+
+func _check_cursor() -> void:
+	for size in [Vector2i(1024,576),Vector2i(1920,1080),Vector2i(2560,1440),Vector2i(3840,2160)]:
+		var factor := Pointer.resolution(size)
+		_expect(factor==(1 if size.x<=1920 else 2),"cursor size at "+str(size))
+		var arrow := Pointer.sprite(Input.CURSOR_ARROW,factor)
+		var lit := Pointer.sprite(Input.CURSOR_POINTING_HAND,factor)
+		var tip := Vector2i(Pointer.hotspot(Input.CURSOR_ARROW,factor))
+		_expect(arrow.get_pixelv(tip).a==1 and lit.get_pixelv(tip).a==1 and arrow.get_data()!=lit.get_data(),
+			"button changes colour, hotspot stays on the arrow point")
+		var sight := Pointer.sprite(Input.CURSOR_CROSS,factor)
+		var center := Vector2i(Pointer.hotspot(Input.CURSOR_CROSS,factor))
+		_expect(sight.get_pixelv(center).a==0 and sight.get_pixelv(center+Vector2i(6*factor,0)).a==1,
+			"reticle leaves target visible")
 
 
 func _check_layout_table() -> void:
@@ -260,6 +277,12 @@ func _check_built_stage(host_size: Vector2i) -> void:
 		_expect(ink.get_rect().encloses(Rect2(Vector2.ZERO, stage.size)),
 			"%s: the ink must cover the whole window behind the presented rect" % tag)
 
+		var matte := ink.get_node_or_null("WinterMatte") as Control
+		_expect(matte != null and matte.mouse_filter == Control.MOUSE_FILTER_IGNORE
+			and matte.focus_mode == Control.FOCUS_NONE and matte.size == stage.size
+			and matte.texture_filter == CanvasItem.TEXTURE_FILTER_NEAREST,
+			"%s: the print must be a non-interactive pixel layer behind the stage" % tag)
+
 	# A mounted full-rect screen is laid out at the logical size, not at the physical one.
 	var mounted := Control.new()
 	mounted.name = "MountedScreen"
@@ -328,7 +351,12 @@ func _check_mounting() -> void:
 	var tinted_ink := tinted.find_child("InkBackground", true, false)
 	_expect(tinted_ink is ColorRect and tinted_ink.color == Color("ff0000"),
 		"an ink override set before the build must be used")
+	var matte := tinted.find_child("WinterMatte", true, false) as Control
+	_expect(matte != null and not matte.visible, "custom ink must cover the print")
+	tinted.ink_color = ShellTheme.INK
+	_expect(matte != null and matte.visible, "restoring default ink must show the print")
 	tinted.ink_color = Color("00ff00")
+	_expect(matte != null and not matte.visible, "new custom ink must cover the print")
 	_expect(tinted_ink is ColorRect and tinted_ink.color == Color("00ff00"),
 		"an ink override set after the build must repaint the rect")
 	_dispose(host)

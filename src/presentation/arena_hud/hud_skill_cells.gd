@@ -36,17 +36,8 @@ const SLOT_PRIMARY_KEYS := {
 	"DodgeButton": "Shift",
 }
 
-## A pair of small enamel settings echo the selected street marker.
-class DiscButton extends Button:
-	func _draw() -> void:
-		var gold := Color("9caebd") if disabled else Color("ffda88")
-		for sign_x in [-1, 1]:
-			var center := Vector2(48 + sign_x * 32, 33)
-			var points := PackedVector2Array([center + Vector2(-6,0), center + Vector2(0,-5),
-				center + Vector2(6,0), center + Vector2(0,5)])
-			draw_colored_polygon(points, Color("091426"))
-			draw_polyline(points + PackedVector2Array([points[0]]), gold, 1.3, true)
-			draw_rect(Rect2(center - Vector2(1.5,1.5), Vector2(3,3)), gold)
+const Setting := preload("res://src/presentation/arena_hud/skill_setting.gd")
+const Emblems := preload("res://src/presentation/combat_skill_icons.gd")
 
 
 var _hud
@@ -60,6 +51,9 @@ var _cell_progress: Dictionary = {}
 var _cooldown_masks: Dictionary = {}
 var _cell_details: Dictionary = {}
 var _skill_overrides: Dictionary = {}
+var _durations: Dictionary = {}
+var _spire := false
+var _direct := false
 
 
 func _init(hud, style: StyleScript) -> void:
@@ -112,11 +106,11 @@ static func _illustration(index: int) -> AtlasTexture:
 ## button stays the only interactive node, so the existing signal contract is unchanged.
 func build_cell(slot: Dictionary) -> Button:
 	var node_name := String(slot["node_name"])
-	var button := DiscButton.new() if _hud.compact else Button.new()
+	var button := Setting.new() if _hud.compact else Button.new()
 	button.name = node_name
 	button.text = ""
 	button.focus_mode = Control.FOCUS_NONE
-	button.custom_minimum_size = SKILL_CELL_MINIMUM
+	button.custom_minimum_size = Setting.CELL if _hud.compact else SKILL_CELL_MINIMUM
 	button.mouse_filter = Control.MOUSE_FILTER_STOP
 	var technique: Dictionary = SkillRules.TECHNIQUES.get(node_name, {})
 	if technique.is_empty():
@@ -211,10 +205,17 @@ func build_cell(slot: Dictionary) -> Button:
 	button.add_child(name_label)
 	if _hud.compact:
 		Glyph.clear_chrome(button)
+		var center := Setting.CELL.x/2
+		icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		icon.texture = Emblems.emblem(slot.slot_id)
+		icon.position = Vector2(center-29,7)
+		state_label.size.x = Setting.CELL.x
+		key_label.position.x = center-key_width/2
 		name_label.hide()
-		key_label.position.y = 65
+		key_label.position.y = 63
 		key_label.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
 		state_label.position.y = 21
+		state_label.add_theme_constant_override("outline_size",6)
 		var disc := ShaderMaterial.new()
 		disc.shader = Disc
 		icon.material = disc
@@ -224,6 +225,9 @@ func build_cell(slot: Dictionary) -> Button:
 
 
 func update(snapshot: Dictionary, is_auto: bool, battle_over: bool) -> void:
+	_durations = snapshot.get("cooldown_ticks",{})
+	_spire = snapshot.has("can_seal")
+	_direct = bool(snapshot.get("direct_release",false))
 	_skill_overrides = (snapshot.get("talent_skill_overrides", {}) as Dictionary).duplicate(true)
 	var attack_cooldown := maxf(0.0, float(snapshot.get("attack_cooldown_seconds", 0.0)))
 	var mark_cooldown := maxf(0.0, float(snapshot.get("hunter_mark_cooldown_seconds", 0.0)))
@@ -239,7 +243,9 @@ func update(snapshot: Dictionary, is_auto: bool, battle_over: bool) -> void:
 	var attack_target_source := String(snapshot.get("attack_target_source", ""))
 	var attack_target_status := String(snapshot.get("attack_target_status", "none"))
 	var mark_equipped := bool(snapshot.get("hunter_mark_equipped", false))
-	var dash_equipped := bool(snapshot.get("dash_equipped", false))
+	# Loose string pays on Mark. There is never a seal left for Dash.
+	var dash_equipped := bool(snapshot.get("dash_equipped", false)) and not (_spire and _direct)
+	var seal_ready := not _spire or bool(snapshot.get("sealed",false))
 	if _hud.compact:
 		var row := (_cell_buttons.Skill1Button as Button).get_parent() as GridContainer
 		var count := 2 + int(mark_equipped) + int(dash_equipped)
@@ -257,14 +263,20 @@ func update(snapshot: Dictionary, is_auto: bool, battle_over: bool) -> void:
 			if key == "frost":
 				reachable = float(snapshot.get("nearest_distance", INF)) <= float(rule.radius)
 			var tone := _tone_for(is_auto, battle_over, seconds > 0, reachable, true)
-			var title := tr(rule.title) + "  ·  " + String(rule.key)
+			var title := String(rule.key) + "  ·  " + tr(rule.title)
 			var info := title + "\n" + tr(rule.tip)
 			if not reachable:
 				info += "\n" + tr("Out of Range" if has_target else "No Target")
 			_apply_cell(key, "", info, tone, tone != "ready", seconds)
-		row.size.x = count * (SKILL_CELL_MINIMUM.x + 8) - 8
-		row.position.x = (SKILL_SLOTS.size() - count) * (SKILL_CELL_MINIMUM.x + 8) / 2
-	var mark_in_range := bool(snapshot.get("mark_target_in_range", false))
+		var index := 0
+		for child: Setting in row.get_children():
+			if child.visible:
+				child.set_ends(index==0,index==count-1)
+				index += 1
+		var half := count*Setting.CELL.x*0.5
+		row.offset_left = -half
+		row.offset_right = half
+	var mark_in_range := bool(snapshot.get("mark_target_in_range", false)) and bool(snapshot.get("can_seal",true))
 	var mark_remaining := maxf(0.0, float(snapshot.get("hunter_mark_remaining_seconds", 0.0)))
 	var marked_id := int(snapshot.get("marked_entity_id", 0))
 	var marked_target_label := String(snapshot.get("marked_target_label", "")).strip_edges()
@@ -308,7 +320,7 @@ func update(snapshot: Dictionary, is_auto: bool, battle_over: bool) -> void:
 	elif attack_held:
 		attack_state = "Hold to Repeat"
 	var attack_active := not attack_phase_label.is_empty() or attack_buffered or (attack_held and not is_auto)
-	if attack_target_source == "pointer" and (not attack_has_target or not attack_target_in_range) and attack_phase_label.is_empty():
+	if (_hud.compact or attack_target_source=="pointer") and (not attack_has_target or not attack_target_in_range) and attack_phase_label.is_empty():
 		attack_active = false
 	var attack_tone := "active" if attack_active else _tone_for(is_auto, battle_over, attack_cooldown > 0.0, attack_has_target and attack_target_in_range, true)
 	var attack_disabled := is_auto or battle_over or not attack_request_open or not attack_has_target or not attack_target_in_range
@@ -340,31 +352,67 @@ func update(snapshot: Dictionary, is_auto: bool, battle_over: bool) -> void:
 			dash_state = "AUTO Locked"
 		elif battle_over:
 			dash_state = "Combat Ended"
+		elif not seal_ready:
+			dash_state = "Seal first"
 		elif dash_active:
 			dash_state = "Dashing\n%s" % TextScript.cooldown_text(dash_cooldown)
 		elif dash_cooldown > 0.0:
 			dash_state = TextScript.cooldown_text(dash_cooldown)
 		else:
 			dash_state = "Ready"
-	_apply_cell("Skill3Button", dash_state, dash_state, _tone_for(is_auto, battle_over, dash_cooldown > 0.0, true, dash_equipped), not dash_equipped or is_auto or battle_over or dash_cooldown > MOBILITY_BUFFER_SECONDS or dash_active, dash_cooldown)
+	_apply_cell("Skill3Button", dash_state, dash_state, _tone_for(is_auto, battle_over, dash_cooldown > 0.0, seal_ready, dash_equipped), not seal_ready or not dash_equipped or is_auto or battle_over or dash_cooldown > MOBILITY_BUFFER_SECONDS or dash_active, dash_cooldown)
 
 	var dodge_state := "Proxy Control" if is_auto else ("Combat Ended" if battle_over else (TextScript.cooldown_text(dodge_cooldown) if dodge_cooldown > 0.0 else "Ready"))
 	_apply_cell("DodgeButton", dodge_state, dodge_state, _tone_for(is_auto, battle_over, dodge_cooldown > 0.0, true, true), is_auto or battle_over or dodge_cooldown > MOBILITY_BUFFER_SECONDS, dodge_cooldown)
 
-	_update_detail("Skill1Button", _skill_tooltip("piercing_arrow", attack_state, attack_live_detail))
-	_update_detail("Skill2Button", _skill_tooltip("hunter_mark", mark_detail))
-	_update_detail("Skill3Button", _skill_tooltip("dash", dash_state))
+	var bow_note := _skill_tooltip("piercing_arrow", attack_state, attack_live_detail)
+	var mark_note := _skill_tooltip("hunter_mark",mark_detail)
+	var dash_note := _skill_tooltip("dash",dash_state)
+	if _hud.compact:
+		# The Spire gives Q and E another job. Its seal prompt has priority.
+		var manual := not (is_auto or battle_over)
+		var step := int(snapshot.get("combo_step",0)) if manual and not _spire and mark_equipped and dash_equipped else 0
+		var boost := int(snapshot.get("quickdraw_age",-1)) if manual else -1
+		var stored := float(snapshot.get("stored_damage",0)) if manual else 0.0
+		var next_mark := step==1 and mark_cooldown<=0 and has_target and mark_in_range
+		var next_dash := step==2 and dash_cooldown<=0 and not dash_active
+		_cell_buttons.Skill1Button.accent(3 if step==3 else 0,boost,stored>0)
+		_cell_buttons.Skill2Button.accent(1 if next_mark else 0,-1,false)
+		_cell_buttons.Skill3Button.accent(2 if next_dash else 0,-1,false)
+		if next_mark:
+			mark_note += "\n"+tr("Quickdraw  ·  Mark, then Dash.")
+		if next_dash:
+			dash_note += "\n"+tr("Quickdraw  ·  Dash to finish.")
+		if step==3:
+			bow_note += "\n"+tr("Quickdraw  ·  Next draw time −20%.")
+		if stored>0:
+			var amount := String.num(stored,2).trim_suffix(".0")
+			bow_note += "\n"+tr("Stored Shot  ·  +%s damage")%amount
+	_update_detail("Skill1Button",bow_note)
+	_update_detail("Skill2Button",mark_note)
+	_update_detail("Skill3Button",dash_note)
 	_update_detail("DodgeButton", _skill_tooltip("basic_dodge", dodge_state))
 
 
 func _skill_tooltip(skill_id: String, current_state: String, live_detail: String = "") -> String:
 	if _hud.compact:
+		if _spire:
+			if skill_id=="hunter_mark":
+				return tr("Q  ·  Seal and release\nSpend a full charge to pay the seal at once.") if _direct else tr("Q  ·  Seal\nSeal a full charge. Dash before the timer ends.")
+			if skill_id=="dash" and current_state=="Seal first":
+				return tr("E  ·  Return\nUse Mark to create a seal first.")
+			if skill_id=="dash" and not _direct:
+				return tr("E  ·  Return\nDash back into range of the marked guardian to use your seal.")
+			if skill_id=="piercing_arrow":
+				return tr("Space  ·  Piercing Arrow\nHold to fire. Each contact builds charge.")
 		var tip: String = {
 			"dash":"E  ·  Dash\nTravel farther. You can still take damage.",
 			"basic_dodge":"Shift  ·  Dodge\nEvade damage during a short roll.",
 			"hunter_mark":"Q  ·  Hunter's Mark\nDeal 25% more damage to the marked target.",
-			"piercing_arrow":"Space  ·  Piercing Arrow\nHold to shoot. Click a foe to focus fire.",
+			"piercing_arrow":"Space  ·  Piercing Arrow\nHold to shoot. Click a foe or its health bar to aim.",
 		}[skill_id]
+		if current_state in ["Out of Range","No Target"]:
+			return tr(tip)+"\n"+tr(current_state)
 		return tr(tip)
 	var detail := _player_readable.format_skill(_current_skill(skill_id))
 	if skill_id == "piercing_arrow":
@@ -413,6 +461,7 @@ func _apply_cell(node_name: String, text: String, detail: String, tone: String, 
 	if _hud.compact:
 		var mask: TextureProgressBar = _cooldown_masks[node_name]
 		var disc := icon.material as ShaderMaterial
+		(button as Setting).set_state(tone)
 		var rim := Color("84eaf0") if node_name in ["frost","DodgeButton"] else Color("f8cb79")
 		if tone == "active":
 			rim = Color("85fff3")
@@ -420,6 +469,7 @@ func _apply_cell(node_name: String, text: String, detail: String, tone: String, 
 			rim = Color("8097af")
 		disc.set_shader_parameter("rim", rim)
 		disc.set_shader_parameter("remaining", mask.value)
+		disc.set_shader_parameter("out_of_reach",tone=="blocked")
 		progress.hide()
 		mask.hide()
 		state_label.visible = cooldown_remaining > 0.0 and node_name != "Skill1Button"
@@ -427,14 +477,12 @@ func _apply_cell(node_name: String, text: String, detail: String, tone: String, 
 			state_label.text = "%.1f" % (ceilf(cooldown_remaining * 10.0) / 10.0)
 	else:
 		StyleScript.style_action_button(button, disabled, tone)
-	_update_detail(node_name, detail)
+	if node_name in SkillRules.TECHNIQUES:
+		_update_detail(node_name, detail)
 
 
-## The bar is elapsed cooldown, not elapsed availability: it fills as the skill
-## approaches ready. The remaining seconds always come from the authoritative
-## snapshot; only the denominator is read from the already-loaded skill registry.
-## If registry data is unavailable the bar stays empty rather than inventing a
-## denominator or a percentage.
+## A full bar is ready. Talents and Spire kit changes alter the duration.
+## Classic snapshots use the loaded registry when no live value is supplied.
 func _apply_cooldown_progress(node_name: String, cooldown_remaining: float, tone: String) -> void:
 	var progress: ProgressBar = _cell_progress.get(node_name)
 	if progress == null:
@@ -451,7 +499,9 @@ func _apply_cooldown_progress(node_name: String, cooldown_remaining: float, tone
 				slot = candidate
 				break
 		var skill: Dictionary = SkillRules.TECHNIQUES[node_name] if SkillRules.TECHNIQUES.has(node_name) else _current_skill(String(slot.get("slot_id", "")))
-		var maximum := float(int(skill.get("cooldown_ticks", 0))) / float(maxi(1, _skill_registry.ticks_per_second))
+		var id := String(slot.get("slot_id",node_name))
+		var total := int(_durations.get(id,skill.get("cooldown_ticks",0)))
+		var maximum := float(total)/float(maxi(1,_skill_registry.ticks_per_second))
 		progress.visible = seconds > 0.0 and maximum >= seconds
 		if seconds > 0.0 and maximum >= seconds:
 			progress.value = clampf((maximum - seconds) / maximum, 0.0, 1.0)
@@ -467,7 +517,9 @@ func _update_detail(node_name: String, detail: String) -> void:
 	var button: Button = _cell_buttons.get(node_name)
 	if button == null:
 		return
-	button.tooltip_text = detail
+	if button.tooltip_text!=detail:
+		button.tooltip_text = detail
+		button.accessibility_description = detail
 
 
 func _tone_for(is_auto: bool, battle_over: bool, on_cooldown: bool, in_reach: bool, equipped: bool) -> String:

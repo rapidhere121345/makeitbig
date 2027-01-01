@@ -5,6 +5,7 @@ extends RefCounted
 ## collaborator owns the language, render quality, menu scale and effects volume
 ## setters, the persisted display.cfg round trip, and the shared stage window
 ## lease. It owns that state and reaches the shell through GameRoot's public API.
+const Pointer := preload("res://src/presentation/art/ranger_cursor.gd")
 const Locale = preload("res://src/localization/game_locale.gd")
 const DisplayPolicyScript = preload("res://src/presentation/display_policy.gd")
 
@@ -12,9 +13,11 @@ const DisplayPolicyScript = preload("res://src/presentation/display_policy.gd")
 ## one exiting root cannot restore stretch underneath another live pixel stage.
 static var _stage_window_leases: Dictionary = {}
 
+var system_cursor := false
 var language_code := "en"
 var menu_scale := 1.0
 var render_quality := "balanced"
+var music_volume := 0.30
 var effects_volume := 0.45
 var windowed_resolution := Vector2i(1600, 900)
 ## Test hook: pretends the screen has this usable size. ZERO means ask the OS.
@@ -27,6 +30,18 @@ var _stage_window: Window
 
 func _init(root: GameRoot) -> void:
 	_root = root
+
+
+func set_system_cursor(use_system: bool) -> void:
+	system_cursor = use_system
+	_refresh_cursor()
+	_save_player_settings()
+
+
+func _refresh_cursor() -> void:
+	if is_instance_valid(_stage_window):
+		var pointer: Pointer = _stage_window_leases[_stage_window.get_instance_id()].pointer
+		pointer.refresh(_stage_window,system_cursor)
 
 
 func set_language(code: String) -> void:
@@ -58,6 +73,11 @@ func set_menu_scale(value: float) -> void:
 		stage.set_menu_scale(menu_scale)
 	if menu != null:
 		menu.sync_accessibility(language_code, menu_scale, render_quality)
+	_save_player_settings()
+
+
+func set_music_volume(value: float) -> void:
+	music_volume = clampf(value, 0.0, 1.0)
 	_save_player_settings()
 
 
@@ -98,7 +118,7 @@ func apply_display_settings(resolution: Vector2i, fullscreen: bool) -> void:
 	var menu := _root.get_session_menu()
 	if menu != null:
 		menu.set_resolution_options(DisplayPolicyScript.menu_options(usable, resolution), resolution)
-		menu.sync_settings(resolution, fullscreen, effects_volume)
+		menu.sync_settings(resolution, fullscreen, effects_volume, music_volume)
 	_save_player_settings(fullscreen)
 
 
@@ -115,10 +135,15 @@ func load_player_settings() -> void:
 	var stage := _root.get_pixel_stage()
 	if stage != null:
 		stage.set_render_quality(render_quality)
+	system_cursor = is_same(config.get_value("interface","system_cursor",false),true)
+	_refresh_cursor()
 	language_code = Locale.select(config.get_value("interface", "language", "en"))
 	menu_scale = DisplayPolicyScript.parse_menu_scale(config.get_value("interface", "menu_scale", 1.0))
 	if stage != null:
 		stage.set_menu_scale(menu_scale)
+	var level: Variant = config.get_value("audio","music",0.30)
+	if (level is float or level is int) and is_finite(float(level)):
+		music_volume = clampf(level,0.0,1.0)
 	var volume: Variant = config.get_value("audio", "effects", 0.45)
 	if (volume is float or volume is int) and is_finite(float(volume)):
 		effects_volume = clampf(float(volume), 0.0, 1.0)
@@ -133,8 +158,10 @@ func _save_player_settings(fullscreen: Variant = null) -> void:
 		return
 	var config := ConfigFile.new()
 	config.set_value("interface", "language", language_code)
+	config.set_value("interface", "system_cursor", system_cursor)
 	config.set_value("interface", "menu_scale", menu_scale)
 	config.set_value("audio", "effects", effects_volume)
+	config.set_value("audio", "music", music_volume)
 	config.set_value("display", "window", windowed_resolution)
 	config.set_value("display", "render_quality", render_quality)
 	config.set_value("display", "fullscreen", _root.get_window().mode == Window.MODE_FULLSCREEN if fullscreen == null else fullscreen)
@@ -149,9 +176,11 @@ func acquire_stage_window() -> void:
 	_stage_window = _root.get_window()
 	var id: int = _stage_window.get_instance_id()
 	if not _stage_window_leases.has(id):
-		_stage_window_leases[id] = {"count": 0, "previous_mode": _stage_window.content_scale_mode}
+		_stage_window_leases[id] = {"count": 0, "previous_mode": _stage_window.content_scale_mode, "pointer": Pointer.new()}
 	_stage_window_leases[id]["count"] += 1
 	_stage_window.content_scale_mode = Window.CONTENT_SCALE_MODE_DISABLED
+	_stage_window.size_changed.connect(_refresh_cursor)
+	_refresh_cursor()
 
 
 func release_stage_window() -> void:
@@ -159,9 +188,12 @@ func release_stage_window() -> void:
 		_stage_window = null
 		return
 	var id: int = _stage_window.get_instance_id()
+	_stage_window.size_changed.disconnect(_refresh_cursor)
 	if _stage_window_leases.has(id):
 		_stage_window_leases[id]["count"] -= 1
 		if int(_stage_window_leases[id]["count"]) == 0:
 			_stage_window.content_scale_mode = int(_stage_window_leases[id]["previous_mode"])
+			var pointer: Pointer = _stage_window_leases[id].pointer
+			pointer.clear()
 			_stage_window_leases.erase(id)
 	_stage_window = null

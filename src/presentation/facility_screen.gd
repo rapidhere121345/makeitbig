@@ -3,10 +3,13 @@ extends Control
 
 signal base_requested
 signal destination_requested(route: String)
+signal inspect_effect_requested(instance_id: String)
 signal action_requested(facility_id: String, action_id: String, payload: Dictionary)
 
 const ShellThemeScript = preload("res://src/presentation/shell_theme.gd")
 const FacilityArtScript = preload("res://src/presentation/facility_art.gd")
+const GrowthChange := preload("res://src/presentation/facility/growth_change.gd")
+const Inscriptions := preload("res://src/presentation/facility/inscriptions.gd")
 const SideGear := preload("res://src/presentation/side_gear.gd")
 const FacilityLayoutScript = preload("res://src/presentation/facility_layout.gd")
 const LoadoutCharacterViewScript = preload("res://src/presentation/loadout_character_view.gd")
@@ -41,11 +44,11 @@ const FACILITY_TITLES: Dictionary = {
 ## without moving a single published cell.
 const FACILITY_SUBTITLES: Dictionary = {
 	"loadout": "Equipment and Runes",
-	"forge": "Forecasts are free; Law Tokens are spent only when you commit",
+	"forge": "Preview for free. Spend tokens when you confirm.",
 	"training": "Fire an arrow and see how far your equipment can take its chain",
 	"proxy": "Assemble four slots; the proxy build freezes when the contract starts",
 	"immortality": "Midgame content; this page is a roadmap only",
-	"research": "Only discovered conclusions and missing interfaces are shown",
+	"research": "Review discoveries and missing effects",
 }
 ## Published Chinese names of the item parameters the item tables modify. Only a
 ## parameter the project already names under the same key is translated; every
@@ -99,12 +102,14 @@ const FIELD_BLOCK_TOGGLE_PREFIXES: Dictionary = {
 ## position alone is never restored — rebuilding between two different items would
 ## otherwise hand the focus to whatever now sits in that place.
 const RESTORABLE_FOCUS_PREFIXES: Array[String] = [
+	"ProxyEquip_", "ProxyDistanceBand_",
+	"RunTrainingTrial", "TryChance", "TrySpeed", "TryLifetime", "ResetWorkbench", "SavedBuildToggle", "SavedBuildSelector",
 	"LoadoutDetailsToggle", "SkillSummary_", "TrainingDetailsToggle", "ForgeTargetDetailsToggle",
 	"SlotFocus_", "ConcernFocus_", "CandidateFieldsToggle_", "CurrentItemFieldsToggle_",
 	"BackpackItem_", "Equip_", "Unequip_", "Salvage_", "ForgeCandidate_",
 	"SelectForgeItem_", "FullItemDetails_", "BackpackPreviousPage", "BackpackNextPage",
 	"ForgeOperation_", "ForgeReveal", "ForgeRevealMore", "ForgePreviousCandidate", "ForgeNextCandidate",
-	"ForgeSelectCandidate", "ForgeConfirmSelection", "ForgeCancelSelection",
+	"ForgeSelectCandidate", "ForgeConfirmSelection", "ForgeCancelSelection", "ForgeFullResultDetail",
 ]
 
 ## Page context: state and build helpers the facility page helpers
@@ -116,6 +121,7 @@ var profile: Dictionary = {}
 var _last_result: Dictionary = {}
 var facility_data: Dictionary = {}
 var _status_message := ""
+var _strike_anvil := false
 ## The open slot whose current item is compared against its same-slot
 ## candidates. Presentation state only: switching it emits nothing.
 var focus_slot := ""
@@ -129,6 +135,7 @@ var loadout_review_instance_id := ""
 ## opening the loadout's detail block never opens this one, and neither of them
 ## changes what the page may read.
 var training_details_open := false
+var _trial_just_ran := false
 ## Folded raw-field blocks the player has opened, by owner. Presentation state
 ## only: unfolding a long instance id or an internal modifier line never emits an
 ## action and never changes a payload.
@@ -191,6 +198,7 @@ var _frames_seen: Array[String] = []
 ## Route the previous present() call showed, so a rebuild can keep the focused
 ## slot and the forge cursor while a freshly opened page starts at its first one.
 var previous_facility := ""
+var salvage_ack: CheckBox
 var salvage_dialog: ConfirmationDialog
 var pending_salvage: Dictionary = {}
 var skill_detail_dialog: AcceptDialog
@@ -204,6 +212,7 @@ var item_detail_return_focus: Control
 var _facility_icon: TextureRect
 var _title_label: Label
 var _subtitle_label: Label
+var _growth_change: GrowthChange
 var _cards_scroll: ScrollContainer
 var _cards_width_row: HBoxContainer
 var cards: VBoxContainer
@@ -241,6 +250,19 @@ func _ready() -> void:
 	# a resized host or a resized window re-runs the composition once instead of leaving
 	# every cell sized for a frame that is gone.
 	resized.connect(_on_frame_resized)
+
+
+func _notification(what: int) -> void:
+	if what==NOTIFICATION_TRANSLATION_CHANGED and is_node_ready() and facility_id in ["loadout","forge","proxy"]:
+		# Captions built from more than one translated phrase (e.g. an old
+		# and new affix) need composing again. Keep the selected item and
+		# the existing forecast. Do this after the locale change traverses UI.
+		_refresh_translations.call_deferred()
+
+
+func _refresh_translations() -> void:
+	if is_inside_tree() and not is_queued_for_deletion() and facility_data.get("expedition",false):
+		apply_presentation(true)
 
 
 func _seed_entry_focus() -> void:
@@ -305,16 +327,18 @@ func present(
 	self.profile = profile.duplicate(true)
 	_last_result = last_result.duplicate(true)
 	self.facility_data = facility_data.duplicate(true)
+	readable_build.everlife = self.facility_data.get("expedition",false) and PlayerReadableBuildScript.immortal(self.profile)
 	equipment_model = EquipmentPresentationModelScript.new(
 		readable_build,
 		UiKit.as_dictionary(self.facility_data.get("base_items", {})),
 		UiKit.as_dictionary(self.facility_data.get("affix_families", {})),
 		UiKit.as_dictionary(self.facility_data.get("salvage_previews", {}))
 	)
+	equipment_model.show_titles = self.facility_data.get("expedition",false)
 	if self.facility_id == "loadout":
 		var context := UiKit.as_dictionary(self.facility_data.get("initial_focus", {}))
 		var return_route := String(self.facility_data.get("return_route", context.get("return_route", "")))
-		if return_route != "result":
+		if return_route not in ["result","training","immortality"] and not context.get("patrol_find",false):
 			loadout_review_instance_id = ""
 		elif not context.is_empty():
 			# Only a fresh transition reapplies focus and clears filters. A domain
@@ -325,6 +349,8 @@ func present(
 	else:
 		loadout_review_instance_id = ""
 	_status_message = status_message
+	_trial_just_ran = self.facility_id=="training" and status_message=="Training dummy trial complete"
+	_strike_anvil = facility_id == "forge" and status_message.begins_with("Forged: ")
 	_sync_back_button()
 	pending_salvage = {}
 	if salvage_dialog != null and salvage_dialog.visible:
@@ -375,6 +401,20 @@ func _apply_initial_loadout_focus() -> void:
 		return
 
 
+# The default dark checkbox disappears against the iron panels.
+func style_check(button: CheckBox) -> void:
+	for active in [false,true]:
+		var icon := Image.create(18,18,false,Image.FORMAT_RGBA8)
+		var ink := Color("7cf0d4") if active else Color("e6bc83")
+		icon.fill(Color.TRANSPARENT)
+		icon.fill_rect(Rect2i(1,1,16,16),ink)
+		icon.fill_rect(Rect2i(3,3,12,12),Color("181719"))
+		if active:
+			for i in 10:
+				icon.fill_rect(Rect2i(3+i,7+i if i<4 else 13-i,2,3),ink)
+		button.add_theme_icon_override("checked" if active else "unchecked",ImageTexture.create_from_image(icon))
+
+
 func _build_ui() -> void:
 	if built:
 		return
@@ -421,10 +461,12 @@ func _build_ui() -> void:
 	_subtitle_label.add_theme_font_size_override("font_size", 18)
 	_subtitle_label.add_theme_color_override("font_color", ShellThemeScript.NEUTRAL)
 	header.add_child(_subtitle_label)
+	_growth_change = GrowthChange.new()
+	header.add_child(_growth_change)
 	_back_button = Button.new()
 	_back_button.name = "ReturnToBaseButton"
-	_back_button.text = "Hub"
-	_back_button.tooltip_text = "Return to Hub"
+	_back_button.text = "Hearthside"
+	_back_button.tooltip_text = "Return to Hearthside"
 	# A wrapping Button reports a one-pixel minimum width, so in a plain row it would
 	# be squeezed to its own padding and wrap into a tall empty box. The return button
 	# is a fixed short label: give it the width its text needs on one line.
@@ -491,6 +533,13 @@ func _build_ui() -> void:
 	salvage_dialog.canceled.connect(_on_salvage_canceled)
 	salvage_dialog.close_requested.connect(_on_salvage_canceled)
 	add_child(salvage_dialog)
+	salvage_ack = CheckBox.new()
+	style_check(salvage_ack)
+	salvage_ack.name = "DestroyEffect"
+	salvage_ack.hide()
+	salvage_dialog.get_ok_button().get_parent().add_child(salvage_ack)
+	salvage_ack.toggled.connect(func(accepted: bool):
+		salvage_dialog.get_ok_button().disabled = not accepted and salvage_ack.visible)
 
 	skill_detail_dialog = AcceptDialog.new()
 	skill_detail_dialog.name = "SkillDetailDialog"
@@ -564,11 +613,20 @@ func _sync_back_button() -> void:
 		return
 	var context := UiKit.as_dictionary(facility_data.get("initial_focus", {}))
 	var return_route := String(facility_data.get("return_route", context.get("return_route", "")))
-	_back_button.text = "Results" if return_route == "result" else "Hub"
-	_back_button.tooltip_text = "Return to Results" if return_route == "result" else "Return to Hub"
+	_back_button.custom_minimum_size.x = 166 if return_route == "training" else 120
+	if return_route == "immortality":
+		_back_button.text = "Spire"
+		_back_button.tooltip_text = "Return to the Silent Spire"
+		return
+	if return_route == "training":
+		_back_button.text = "Iven’s Range"
+		_back_button.tooltip_text = "Return to Iven’s Range"
+		return
+	_back_button.text = "Results" if return_route == "result" else "Hearthside"
+	_back_button.tooltip_text = "Return to Results" if return_route == "result" else "Return to Hearthside"
 
 
-func apply_presentation() -> void:
+func apply_presentation(reflow := false) -> void:
 	var backdrop := get_node_or_null("SanctumBackdrop") as Control
 	if backdrop != null:
 		# Equipment comparisons can extend over the right-hand workshop detail.
@@ -587,6 +645,18 @@ func apply_presentation() -> void:
 			_cards_scroll.scroll_vertical = 0
 	else:
 		_read_presentation_place(not slot_switch_pending)
+	# A language or size change can move a piece to a different bag page.
+	# Carry the actual selection, never a page index or a bare checkbox.
+	# A new inventory snapshot or a change of slot starts a fresh decision.
+	var selected := ""
+	var transfer := []
+	if reflow and facility_id=="loadout" and facility_data.get("expedition",false) and not switched_facility and not slot_switch_pending:
+		selected = loadout_backpack_selection
+		if not selected.is_empty():
+			_pending_scroll_restore.erase("EquipmentBackpackPage")
+		var old := cards.find_child("MoveEffect",true,false) as CheckBox
+		if old and old.button_pressed:
+			transfer = old.get_meta("transfer",[])
 	_facility_switch_pending = false
 	slot_switch_pending = false
 	UiKit.clear_children(cards)
@@ -617,17 +687,33 @@ func apply_presentation() -> void:
 	# builder runs, so a page that has no snapshot still shows its own published
 	# cell instead of dropping it.
 	# Forge owns its compact mark for every nonempty snapshot, even without "ok".
-	if _has_page_mark() and not (facility_id == "forge" and not facility_data.is_empty()) and not (facility_id == "loadout" and _has_real_loadout_data()):
+	var private_heading: bool = facility_data.get("expedition",false) and facility_id in ["training","proxy"]
+	if not private_heading and _has_page_mark() and not (facility_id == "forge" and not facility_data.is_empty()) and not (facility_id == "loadout" and _has_real_loadout_data()):
 		page_lead_row()
 
 	match facility_id:
 		"loadout":
-			_loadout_page()._build_loadout()
+			_loadout_page()._build_loadout(selected)
+			if not transfer.is_empty():
+				var move := cards.find_child("MoveEffect",true,false) as CheckBox
+				if move and move.get_meta("transfer",[])==transfer:
+					move.button_pressed = true
 		"forge":
-			_forge_page()._build_forge()
+			if facility_data.get("expedition",false):
+				_title_label.text = "Tempering Anvil"
+				_subtitle_label.text = "Preview for free. Spend tokens when you confirm."
+			_forge_page()._build_forge(_strike_anvil)
+			_strike_anvil = false
 		"training":
-			_training_page()._build_training()
+			if facility_data.get("expedition",false):
+				_title_label.text = "Iven’s Range"
+				_subtitle_label.text = "Follow one arrow and every generation it starts."
+			_training_page()._build_training(_trial_just_ran)
+			_trial_just_ran = false
 		"proxy":
+			if facility_data.get("expedition",false):
+				_title_label.text = "Proxy Bay"
+				_subtitle_label.text = "Changes take effect on your next hunt."
 			_proxy_page()._build_proxy()
 		"immortality":
 			_build_immortality()
@@ -636,6 +722,8 @@ func apply_presentation() -> void:
 		_:
 			add_card("Unrecognized Facility", "id: %s\nThis entry is not registered. No action was performed." % facility_id)
 
+	_growth_change.present(facility_data.get("growth_change",{}))
+	_subtitle_label.visible = not _growth_change.visible
 	_status_label.text = PlayerFacingStatusScript.message(_status_message)
 	_status_label.visible = not _status_message.is_empty()
 	_restore_switched_place()
@@ -687,7 +775,7 @@ func _freeze_layout() -> void:
 		return
 	layout_frame = measured
 	_note_freeze("%s rebuild" % str(measured))
-	apply_presentation()
+	apply_presentation(true)
 	_restore_switched_place_late()
 
 
@@ -731,6 +819,8 @@ func _restorable_focus(control: Control) -> Dictionary:
 	var name := String(control.name)
 	if name.is_empty() or name.begins_with("@"):
 		return {}
+	if control.has_meta("transfer") and cards.is_ancestor_of(control):
+		return {"name":name,"root":"cards","transfer":control.get_meta("transfer")}
 	var allowed := false
 	for prefix in RESTORABLE_FOCUS_PREFIXES:
 		if name.begins_with(prefix):
@@ -774,10 +864,29 @@ func _focused_control() -> Control:
 	var anchor: Node = cards if root_name == "cards" else self
 	if anchor == null:
 		return null
-	var control := _named_control(anchor, String(_pending_focus_restore.get("name", "")))
+	var original_name := String(_pending_focus_restore.get("name", ""))
+	var control := _named_control(anchor, original_name)
+	# The selected operation is now a label. Lead to the free preview, or
+	# the item's details if stock or a missing affix blocks that preview.
+	if facility_id == "forge" and original_name.begins_with("ForgeOperation_") \
+			and facility_data.get("expedition", false) and control is Button and control.disabled:
+		var preview := _named_control(self, "ForgeReveal") as Button
+		control = preview if preview != null and not preview.disabled else cards.find_child("FullItemDetails_*",true,false) as Control
+	# The preview action becomes a new decision. Never put a repeated Enter
+	# directly on spending tokens, even after the player selects a change.
+	if control == null and facility_id == "forge" and facility_data.get("expedition", false):
+		match original_name:
+			"ForgeReveal":
+				control = _named_control(self, "ForgeSelectCandidate")
+			"ForgeSelectCandidate", "ForgeRevealMore":
+				control = _named_control(self, "ForgeFullResultDetail")
+			"ForgeCancelSelection", "ForgeConfirmSelection":
+				control = _named_control(self, "ForgeReveal")
 	if control == null or not control.is_inside_tree() or control.focus_mode == Control.FOCUS_NONE:
 		return null
 	if not control.is_visible_in_tree():
+		return null
+	if _pending_focus_restore.has("transfer") and control.get_meta("transfer",[])!=_pending_focus_restore.transfer:
 		return null
 	var button := control as Button
 	if button != null and button.disabled:
@@ -1011,7 +1120,11 @@ func compact_skill_text(skill: Dictionary, slot_index: int) -> String:
 	if not bindings.is_empty():
 		primary_binding = String(bindings[0]).replace("Left Mouse Button", "Left-click").replace("Right Mouse Button", "Right-click")
 	var ticks_per_second := maxi(1, skill_registry.ticks_per_second)
-	var cooldown_seconds := float(int(skill.get("cooldown_ticks", 0))) / float(ticks_per_second)
+	var ticks := int(skill.get("cooldown_ticks", 0))
+	if facility_data.get("expedition", false):
+		var talents: Dictionary = facility_data.get("resolved_build", {}).get("talent_capabilities", {})
+		ticks = RangerSkillRules.cooldown_ticks(skill.id, talents)
+	var cooldown_seconds := float(ticks) / float(ticks_per_second)
 	return "%s\n%s %ss" % [
 		String(skill.get("name", "Skill Slot %d" % slot_index)),
 		primary_binding,
@@ -1032,14 +1145,21 @@ func backpack_entries(items: Array, icon_prefix: String) -> Array:
 		var item: Dictionary = raw_item
 		var instance_id := String(item.get("instance_id", ""))
 		var canonical := art.canonical_id("equipment_base", String(item.get("base_item_id", "")))
+		var label := ""
+		if instance_id in UiKit.as_dictionary(UiKit.as_dictionary(facility_data.get("active_build", {})).get("equipped_item_ids", {})).values():
+			label = "Equipped"
+		elif instance_id == loadout_review_instance_id:
+			label = "In bag" if facility_data.get("return_route")=="training" else "This Run"
+		var name_text := equipment_model.display_name(item)
+		var hint := tr(name_text)+"\n"+Inscriptions.description(item,readable_build) if facility_data.get("expedition",false) else name_text+"\n"+equipment_model.compact_difference(item)
 		entries.append({
 			"instance_id": instance_id,
-			"display_name": equipment_model.display_name(item),
-			"tooltip": "%s\n%s" % [equipment_model.display_name(item), equipment_model.compact_difference(item)],
+			"display_name": name_text,
+			"tooltip": hint.strip_edges(),
 			"canonical_id": canonical,
 			"icon": body_icon_texture(canonical),
 			"icon_node_name": "%s_%s" % [icon_prefix, UiKit.stable_node_token(instance_id)],
-			"status_label": "Equipped" if instance_id in UiKit.as_dictionary(UiKit.as_dictionary(facility_data.get("active_build", {})).get("equipped_item_ids", {})).values() else ("This Run" if instance_id == loadout_review_instance_id else ""),
+			"status_label": label,
 		})
 	return entries
 
@@ -1083,11 +1203,11 @@ func _build_research() -> void:
 	discoveries.add_child(FacilityWidgets.body_label("Convergent / Critical / Exponential and higher growth entries appear only after dummy or combat verification.\nProfile discovery tracking is not yet implemented."))
 	var targets := section("Target Research", "ResearchTargets")
 	targets.add_child(FacilityWidgets.body_label("Choose mechanic tags and target Laws to track contract sources and guaranteed-drop progress.\nTarget selection and tracking are not yet implemented."))
-	var missing := section("Missing Interfaces", "ResearchMissingInterfaces")
+	var missing := section("Missing Effects", "ResearchMissingInterfaces")
 	missing.add_child(FacilityWidgets.body_label("Requires: breedable events\nRequires: full-chain refresh\nRequires: result feedback\n\nItems should state what is missing, not present inactive terms as usable."))
 	_add_action("View Discovered Conclusions", "inspect_discoveries")
 	_add_action("Set as Research Target", "set_research_target")
-	_add_action("Check Missing Interfaces", "inspect_missing_interfaces")
+	_add_action("Check Missing Effects", "inspect_missing_interfaces")
 
 
 func add_card(title_text: String, body_text: String, node_name: String = "") -> void:

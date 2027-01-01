@@ -35,8 +35,8 @@ func run() -> Array[String]:
 			"interfaces_lost": ["branch_target_history", "future_interface"],
 		}
 	)
-	_expect(default_decision.contains("Interfaces Gained: Breedable Child Arrows, Quick Draw, Unknown Effect")
-		and default_decision.contains("Interfaces Lost: Branch Target History, Unknown Effect")
+	_expect(default_decision.contains("Effects Gained: Split Shot, Quick Draw, Unknown Effect")
+		and default_decision.contains("Effects Lost: Shared Prey, Unknown Effect")
 		and not default_decision.contains("quick_draw")
 		and not default_decision.contains("experimental_link")
 		and not default_decision.contains("future_interface")
@@ -55,8 +55,8 @@ func run() -> Array[String]:
 	_expect(decision.contains("Continuation Chance -7 percentage points")
 		and decision.contains("Critical Chance +2.5 percentage points")
 		and decision.contains("Projectile Speed +68.2 units/s")
-		and decision.contains("Interfaces Gained: Quick Draw")
-		and decision.contains("Interfaces Lost: Custom Breeding Interface, Branch Target History")
+		and decision.contains("Effects Gained: Quick Draw")
+		and decision.contains("Effects Lost: Custom Breeding Interface, Shared Prey")
 		and not decision.contains("quick_draw"),
 		"candidate decision summary lost concrete parameter deltas, defaults, or explicit overrides", failures)
 	_expect(not decision.contains("Carrier Damage"), "candidate decision summary included an unchanged parameter", failures)
@@ -66,7 +66,7 @@ func run() -> Array[String]:
 		"rune_id": "breeding_split", "law_id": "pack_hunt_mark",
 	}
 	var item_text := formatter.format_item(item)
-	_expect("Slot: Main Hand" in item_text and "Base Stats" in item_text and "Breeding Split" in item_text and "Pack Hunt Mark" in item_text, "format_item lost player-facing equipment details", failures)
+	_expect("Slot: Main Hand" in item_text and "Base Stats" in item_text and "Split Shot" in item_text and "Shared Prey" in item_text, "format_item lost player-facing equipment details", failures)
 	_expect("Added to equipment storage" not in item_text, "neutral item formatter leaked settlement-only copy", failures)
 	_expect("diagnostic-only" not in item_text and "ashwood_longbow" not in item_text and "piercing_continuation" not in item_text, "format_item leaked raw ids", failures)
 	_expect(formatter.diagnostic_ids(item).contains("diagnostic-only") and formatter.diagnostic_ids(item).contains("piercing_continuation"), "diagnostic ids are not separately available", failures)

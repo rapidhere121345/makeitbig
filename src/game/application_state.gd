@@ -77,6 +77,11 @@ var last_result: Dictionary:
 	get:
 		return _last_result.duplicate(true)
 
+## The player sees everything taken home, including items already put
+## away at an earlier checkpoint. The settlement receipt stays separate.
+func player_result() -> Dictionary:
+	return RoomDropSettlement.player_result(_last_result)
+
 
 func reset() -> void:
 	_profile.clear()
@@ -162,7 +167,7 @@ func character_snapshot() -> Dictionary:
 	return reading
 
 
-func growth_snapshot() -> Dictionary:
+func growth_snapshot(inspection := false) -> Dictionary:
 	var reading := character_snapshot()
 	if reading.is_empty(): return {}
 	var compiler := TalentBuildScript.new()
@@ -190,6 +195,8 @@ func growth_snapshot() -> Dictionary:
 	reading["trees"] = trees
 	var class_progression := ClassProgressionCatalog.for_class(String(_profile.initial_class))
 	reading["stance_available"] = class_progression != null and class_progression.stance_available(raw.allocated_ids)
+	if inspection:
+		preload("res://src/game/application/talent_forecast.gd").attach(_profile,reading)
 	return reading
 
 
@@ -291,6 +298,13 @@ func equip_item(instance_id: String) -> Dictionary:
 ## EquipmentOps.preview_equip_item. Nothing is persisted.
 func preview_equip_item(instance_id: String) -> Dictionary:
 	return EquipmentOps.preview_equip_item(_profile, instance_id)
+
+
+func move_effect(instance_id: String, source_id: String, commit: bool) -> Dictionary:
+	var result := EquipmentOps.move_effect(_profile, instance_id, source_id, commit)
+	if commit and result.ok:
+		_forge.invalidate_session()
+	return result
 
 
 func salvage_item_preview(instance_id: String) -> Dictionary:
@@ -451,6 +465,36 @@ func record_proof(parts: Array) -> bool:
 	return true
 
 
+## Resolve the same conversion the altar will commit. A preview never
+## touches a worn item, invalidates a forecast, or changes training data.
+func everlife_preview() -> Dictionary:
+	if not has_profile() or _profile.immortality.unlocked or not Roads.ready(_profile.immortality.proofs):
+		return {}
+	var items: Array = _profile.inventory.equipment.duplicate(true)
+	var totals := Roads.retire_health(items)
+	var current := resolved_build_snapshot()
+	var after := BuildResolution.resolve_with_inventory(_profile.active_build,items,_profile)
+	if not current.get("ok",false) or not after.get("ok",false):
+		return {}
+	var worn: Array = _profile.active_build.equipped_item_ids.values()
+	var changes := []
+	for i in items.size():
+		var previous: Array = _profile.inventory.equipment[i].affixes
+		for j in previous.size():
+			if previous[j].family_id != "maximum_health":
+				continue
+			var affix: Dictionary = items[i].affixes[j]
+			var equipped: bool = items[i].instance_id in worn
+			var change := {"base":items[i].base_item_id,"tier":int(affix.tier),
+					"family":affix.family_id,"equipped":equipped,
+					"previous":previous.duplicate(true),"replacement":items[i].affixes.duplicate(true)}
+			if equipped:
+				changes.push_front(change)
+			else:
+				changes.append(change)
+	return {"totals":totals,"current":current,"after":after,"changes":changes}
+
+
 func accept_everlife() -> bool:
 	if not has_profile() or not _profile.progression.threshold_colossus_defeated or not _active_session.is_empty() or not _pending_contract.is_empty():
 		return false
@@ -480,6 +524,32 @@ func spire_choice(key: String, choice := "") -> bool:
 	return true
 
 
+static func _spire_drop(registry, place: String, win: int) -> Dictionary:
+	var generator := SpireDrops.new(registry)
+	return generator.generate_drop(52969+win,"spire_"+place,0,["equipment_general","quality_3"])
+
+
+## Only the owned copy supplies the traits. A former prize may have been
+## forged or salvaged since the last visit. Never point at a different roll.
+func last_spire_reward() -> Dictionary:
+	if not has_profile():
+		return {}
+	var data := SpirePath.state(_profile)
+	if not data.last.get("won",false):
+		return {}
+	var place: String = data.last.id
+	var ordinal := int(data.wins.get(place,0))
+	if ordinal<1:
+		return {}
+	var original := _spire_drop(ProfileRules.loaded_item_registry(),place,ordinal)
+	if original.is_empty():
+		return {}
+	for item in _profile.inventory.equipment:
+		if item.instance_id==original.instance_id:
+			return item.duplicate(true)
+	return {}
+
+
 func settle_spire(fight, summary: Dictionary) -> bool:
 	if not has_profile() or not _profile.immortality.unlocked or not _active_session.is_empty():
 		return false
@@ -498,6 +568,7 @@ func settle_spire(fight, summary: Dictionary) -> bool:
 		data.best = run.ledger.peak.record()
 		data.best_half = run.ledger.peak_half
 	if run.ledger.won:
+		SpirePath.record_win(data,summary,live.auto)
 		var first: bool = not data.wins.has(run.id)
 		data.wins[run.id] = 1 + int(data.wins.get(run.id,0))
 		for part in SpirePath.REWARDS[run.id]:
@@ -505,8 +576,7 @@ func settle_spire(fight, summary: Dictionary) -> bool:
 		if first and run.id == "zero":
 			data.ending = 1
 		var registry = ProfileRules.loaded_item_registry()
-		var generator := SpireDrops.new(registry)
-		var item := generator.generate_drop(52969 + int(data.wins[run.id]), "spire_" + run.id, 0, ["equipment_general","quality_3"])
+		var item := _spire_drop(registry,run.id,int(data.wins[run.id]))
 		if item.is_empty() or not registry.validate_item_instance(item).is_empty():
 			return false
 		Roads.convert_health(item)
@@ -555,6 +625,7 @@ func begin_session() -> Dictionary:
 	if _pending_contract.is_empty():
 		return CoreResult.failure("pending_contract_required")
 	_active_session = _pending_contract.duplicate(true)
+	_active_session.erase("road_pickups")
 	_active_session["room_index"] = 0
 	_active_session["ticks"] = 0
 	_pending_contract.clear()
@@ -608,6 +679,10 @@ func commit_room_victory_and_resolve_next_build(room_index: int, room_result: Di
 	if not bool(resolved.get("ok", false)):
 		return CoreResult.failure("invalid_next_build")
 	_profile = next_profile
+	if not committed.is_empty():
+		if not _active_session.has("road_pickups"):
+			_active_session["road_pickups"] = []
+		_active_session.road_pickups.append_array(committed.duplicate(true))
 	_active_session["room_index"] = int(room_index) + 1
 	_active_session["resolved_build"] = (resolved as Dictionary).duplicate(true)
 	return {
@@ -624,6 +699,11 @@ func complete_session(result: Dictionary) -> Dictionary:
 		return CoreResult.failure("active_session_required")
 	var previous := _last_result
 	_last_result = result.duplicate(true)
+	# Only newly owned, validated gear from a successful handoff qualifies.
+	# Combat's raw loot ledger can contain duplicates and pre-conversion rolls.
+	_last_result.erase("road_pickups")
+	if _active_session.has("road_pickups"):
+		_last_result["road_pickups"] = _active_session.road_pickups.duplicate(true)
 	ArrowLedger.attach(_last_result, previous)
 	if ResultProgression.is_auto_certification_graduation(_profile, _active_session, _last_result):
 		_last_result["outcome"] = "final_victory"

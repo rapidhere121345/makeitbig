@@ -127,10 +127,14 @@ func _run() -> void:
 	_expect(arena.session.player_position() != Vector2.ZERO and arena.player_health > 0.0, "presentation publication retained writable player authority")
 	arena.refresh_presentation()
 	_expect(arena.presentation.get("_snapshot").player_health == arena.player_health, "refresh did not publish current domain health")
+	var first_kernel = arena.session.simulation_world.kernel
 	arena.start_room()
+	_expect(not first_kernel.is_configured() and first_kernel.combat_port == null, "standalone restart retained old actor bindings")
 	ledger = arena.session.combat_system.outcome_snapshot()
 	_expect(arena.shots == 0 and arena.arrow_hits == 0 and arena.defeated == 0 and ledger.boss_damage.magnitude == 0.0 and arena.projectiles.is_empty(), "room entry did not reset the authoritative CombatSystem outcome")
+	var final_kernel = arena.session.simulation_world.kernel
 	_shutdown_arena(arena)
+	_expect(not final_kernel.is_configured() and final_kernel.combat_port == null, "standalone arena kept its simulation running after free")
 	_test_mounted_reset(resolved)
 	_test_mark_hud(resolved)
 	_finish()
@@ -179,7 +183,7 @@ func _test_mounted_reset(resolved: Dictionary) -> void:
 
 
 func _test_mark_report(arena) -> void:
-	const EXPECTED := "Hunter's Mark locked: Melee Pursuer."
+	const EXPECTED := "Hunter's Mark locked: Bone Hunter."
 	var center: Vector2 = arena.arena_rect().get_center() + Vector2(0, -36)
 	var target = arena.session.encounter_director.enemies[0]
 	_expect(arena.teleport_actor("ranger", center).get("ok", false) and arena.teleport_actor("enemy/%d" % target.entity_id, center + Vector2.RIGHT * 100.0).get("ok", false), "mounted mark report fixture placement failed")
@@ -245,7 +249,7 @@ func _test_mark_hud(resolved: Dictionary) -> void:
 	runtime.set_process(false)
 	var arena = runtime.room_instance
 	arena.set_process(false)
-	const EXPECTED := "Hunter's Mark locked: Charging Raider."
+	const EXPECTED := "Hunter's Mark locked: Tusk Raider."
 	for routed in [false, true]:
 		arena.start_room()
 		var target = _place_hud_targets(arena)
@@ -265,7 +269,7 @@ func _test_mark_hud(resolved: Dictionary) -> void:
 			arena.step_tick()
 		_expect(EXPECTED in _hud_summary(arena), "idle ticks replaced the HUD mark (routed=%s)" % routed)
 		var rejected: Dictionary = arena.request_player_cast("hunter_mark", arena.session.encounter_director.enemies[1].entity_id)
-		_expect(not rejected.get("accepted", false) and EXPECTED in _hud_summary(arena) and "Locked: Melee Pursuer" not in _hud_summary(arena), "cooldown rejection fabricated a different successful HUD target")
+		_expect(not rejected.get("accepted", false) and EXPECTED in _hud_summary(arena) and "Locked: Bone Hunter" not in _hud_summary(arena), "cooldown rejection fabricated a different successful HUD target")
 		# The existing pointer warning outranks a live mark, in the real HUD.
 		arena.presentation.commit(arena.gameplay_snapshot(), {"device": {"pointer_world_held": true}, "pointer_status": "no_pointer_target"})
 		_expect("No Pointer Target" in _summary_label(arena).text and EXPECTED not in _summary_label(arena).text, "live mark hid the pointer warning")

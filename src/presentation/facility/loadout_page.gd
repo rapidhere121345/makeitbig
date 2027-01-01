@@ -6,6 +6,20 @@ extends RefCounted
 ## summary strip and its detail dialog, the candidate backpack and its shared
 ## detail pane, and the hero preview report, reaching owner state and
 ## presentation through the untyped owner reference.
+const WornSlot := preload("res://src/presentation/facility/worn_slot.gd")
+const Seals := preload("res://src/presentation/art/pair_seals.gd")
+const GearComparison := preload("gear_comparison.gd")
+const WordKey := preload("res://src/presentation/facility/gear_word_key.gd")
+const Pair := preload("split_pair.gd")
+const ProjectionView := preload("res://src/presentation/facility/arrow_projection.gd")
+const Exchange := preload("res://src/presentation/facility/chance_exchange.gd")
+const Effects := preload("res://src/presentation/facility/inscriptions.gd")
+const Modal := preload("res://src/presentation/modal_frame.gd")
+const Studio := preload("res://src/presentation/facility/studio.gdshader")
+const Wardrobe := preload("res://src/presentation/facility/wardrobe.gd")
+const Cloth := preload("kit_cloth.gd")
+const Kit := preload("res://src/presentation/facility/kit_strip.gd")
+const Guide := preload("res://src/presentation/contract/ranger_guide.gd")
 const ShellThemeScript = preload("res://src/presentation/shell_theme.gd")
 const FacilityArtScript = preload("res://src/presentation/facility_art.gd")
 const FacilityLayoutScript = preload("res://src/presentation/facility_layout.gd")
@@ -16,22 +30,35 @@ const PlayerReadableBuildScript = preload("res://src/presentation/player_readabl
 const UiKit := preload("res://src/presentation/ui_kit.gd")
 const FacilityWidgets := preload("res://src/presentation/facility_widgets.gd")
 const FacilityItemText := preload("res://src/presentation/facility/item_text.gd")
+const FacilityItemDetailScript := preload("res://src/presentation/facility/item_detail.gd")
+const EquipmentComparisonScript := preload("res://src/presentation/equipment_comparison.gd")
 
 ## Two authored skill lines plus a 32px icon need this much logical lane width
 ## before a two-column grid is safe. Narrow windows stack the four actions in one
 ## column inside the existing local scroll region instead of widening that region.
 const LOADOUT_SKILL_TWO_COLUMN_REGION_MIN_WIDTH := 360.0
+## More rows than this would leave most bags looking abandoned.
+const MAX_BAG_ROWS := 3
+## The left rail repeats only the totals gear moves most often. The complete list
+## stays behind Build Details.
+const Enamel := preload("res://src/presentation/art/enamel_icons.gd")
+const StatIcons := preload("res://src/presentation/art/stat_icons.gd")
+const WORN_TOTALS: Array[String] = ["damage", "max_health", "v", "p"]
 
 var _screen
+var _reflow_item := ""
+var _words: WordKey
 
 
 func _init(screen) -> void:
 	_screen = screen
 
 
-func _build_loadout() -> void:
+func _build_loadout(reflow_item := "") -> void:
 	if _has_real_loadout_data():
+		_reflow_item = reflow_item
 		_build_real_loadout()
+		_reflow_item = ""
 		return
 	_build_legacy_loadout()
 
@@ -60,8 +87,8 @@ func _build_legacy_loadout() -> void:
 			p_text,
 			conclusion,
 			FacilityItemText.component_text(build, "skill", "Piercing Arrow"),
-			FacilityItemText.component_text(build, "rune", "Breeding Split"),
-			FacilityItemText.component_text(build, "law", "Pack Hunt Mark"),
+			FacilityItemText.component_text(build, "rune", "Split Shot"),
+			FacilityItemText.component_text(build, "law", "Shared Prey"),
 			FacilityItemText.equipment_text(build),
 		]
 		_screen.add_card(title, body, "BuildCard_%s" % preset_id)
@@ -95,6 +122,10 @@ func _has_real_loadout_data() -> bool:
 		and _screen.facility_data.get("resolved_build") is Dictionary
 
 
+func _on_road() -> bool:
+	return _screen.facility_data.get("expedition", false)
+
+
 func _build_real_loadout() -> void:
 	var slots := UiKit.as_array(_screen.facility_data.get("equipment_slots", []))
 	var open := UiKit.as_array(_screen.facility_data.get("prototype_open_slots", []))
@@ -114,21 +145,45 @@ func _build_real_loadout() -> void:
 	var left := _workbench_region(stage,"LoadoutLockedRegion",regions.locked)
 	var right := _workbench_region(stage,"LoadoutCompareRegion",regions.compare)
 	var hero := _workbench_region(stage,"LoadoutHeroRegion",regions.hero)
+	var rail := UiKit.flat_style(Color("10171ce6"), Color.TRANSPARENT)
+	(left.get_parent() as ScrollContainer).add_theme_stylebox_override("panel", rail)
 	slot_column.add_theme_constant_override("separation", 0)
+	var short: bool = _on_road() and regions.locked.size.y<390
+	if _on_road():
+		left.add_theme_constant_override("separation",4 if short else 5)
 	_build_slot_grid(slot_column, slots, open, equipped, inventory, {})
-	_build_loadout_skill_strip(left)
-	var locked: VBoxContainer = FacilityWidgets.section_in(left, "Ranger", "ClosedEquipmentSlots")
-	var locked_style: StyleBoxFlat = ShellThemeScript.reading_surface()
-	locked_style.content_margin_top = 4
-	locked_style.content_margin_bottom = 4
+	var field_book := _build_loadout_skill_strip(left)
+	var locked: VBoxContainer = FacilityWidgets.section_in(left, "" if _on_road() else "Ranger", "ClosedEquipmentSlots")
+	var locked_style := UiKit.flat_style(Color.TRANSPARENT, Color.TRANSPARENT, 0, 0, Vector4(12, 1, 12, 1) if short else Vector4(12, 4, 12, 4))
 	_screen.section_panel(locked).add_theme_stylebox_override("panel", locked_style)
 	locked.add_theme_constant_override("separation", 2)
 	var reason: Label = FacilityWidgets.note_label(_resolved_build_fact_lines()[1].get_slice("    Class:", 0))
 	reason.name = "ClosedSlotReason"
-	locked.add_child(reason)
+	if field_book != null:
+		var record := HBoxContainer.new()
+		record.name = "LoadoutTrainingRecord"
+		locked.add_child(record)
+		var level := FacilityWidgets.note_label(tr("Ranger  ·  Lv.%d" if field_book.ratio.is_empty() else "Lv.%d") % field_book.level)
+		level.autowrap_mode = TextServer.AUTOWRAP_OFF
+		level.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		level.add_theme_color_override("font_color", ShellThemeScript.AMBER)
+		record.add_child(level)
+		reason.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		reason.size_flags_stretch_ratio = 2.0
+		reason.text = "Iven’s Range · Untested" if field_book.ratio.is_empty() else "%s  ·  %s" % [tr(PlayerReadableBuildScript.growth_title(field_book.report)),tr("%s arrows/hit")%field_book.ratio]
+		if not field_book.ratio.is_empty():
+			reason.add_theme_color_override("font_color", Color("86e3cb"))
+		reason.tooltip_text = "The trial at Iven’s Range applies only to the build you tested."
+		record.add_child(reason)
+	else:
+		locked.add_child(reason)
+	if regions.locked.size.x >= LOADOUT_SKILL_TWO_COLUMN_REGION_MIN_WIDTH:
+		_add_worn_totals(locked,_on_road() and regions.locked.size.y >= 466)
+		if field_book != null and regions.locked.size.y >= 580:
+			Kit.worn_effects(locked,field_book,_screen)
 	var slot_reference := Button.new()
 	slot_reference.name = "ClosedSlotReferenceToggle"
-	slot_reference.tooltip_text = "View all slots and availability in the popup, without a long table on this page."
+	slot_reference.tooltip_text = "See which slots are open."
 	slot_reference.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	slot_reference.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	slot_reference.pressed.connect(_on_closed_slot_reference_pressed)
@@ -142,6 +197,64 @@ func _build_real_loadout() -> void:
 	_build_character_column(hero)
 	_build_slot_compare(open, equipped, inventory, {"parent":right,"height":regions.compare.size.y})
 	_build_loadout_details_entry(reference_actions)
+
+
+## What the worn set adds up to right now, read from the resolved build. Narrow
+## rails leave this to Build Details.
+func _add_worn_totals(parent: Container, extended: bool) -> void:
+	var totals := UiKit.as_dictionary(UiKit.as_dictionary(_screen.facility_data.get("resolved_build", {})).get("final_parameters", {}))
+	var by_key := {}
+	for row in EquipmentComparisonScript.comparison_rows(totals, totals):
+		by_key[row.key] = row
+	var table := GridContainer.new()
+	table.name = "LoadoutWornTotals"
+	table.columns = 2
+	table.add_theme_constant_override("v_separation", 2 if _on_road() else 0)
+	table.add_theme_constant_override("h_separation", 10 if _on_road() else 4)
+	parent.add_child(table)
+	var shown := WORN_TOTALS.duplicate()
+	if extended:
+		shown.append_array(["d","T","turn","critical_chance"])
+	for key in shown:
+		if not by_key.has(key):
+			continue
+		var cell: Container = table
+		var everlife: bool = _on_road() and key == "max_health" and PlayerReadableBuildScript.immortal(_screen.profile)
+		var caption: String = "Life" if everlife else by_key[key].label
+		if _on_road():
+			cell = HBoxContainer.new()
+			cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			cell.add_theme_constant_override("separation",8)
+			table.add_child(cell)
+			var icon := Enamel.get_icon("light") if everlife else StatIcons.icon(key)
+			var mark := UiKit.icon_node(icon,Vector2(32,32),false,TextureRect.STRETCH_SCALE)
+			mark.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			cell.add_child(mark)
+			# Keep long decimal readings on a separate baseline at every width.
+			var lines := VBoxContainer.new()
+			lines.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			lines.add_theme_constant_override("separation",-9)
+			cell.add_child(lines)
+			cell = lines
+		var heading := FacilityWidgets.note_label(caption)
+		heading.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		cell.add_child(heading)
+		var value: Label = FacilityWidgets.note_label("Immortal" if everlife else by_key[key].before_text)
+		if everlife:
+			value.name = "WornLife"
+			value.mouse_filter = Control.MOUSE_FILTER_PASS
+			value.tooltip_text = PlayerReadableBuildScript.EVERLIFE_HINT
+		value.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN if _on_road() else Control.SIZE_SHRINK_END
+		value.custom_minimum_size.x = 0 if _on_road() else 84
+		value.autowrap_mode = TextServer.AUTOWRAP_OFF if _on_road() else TextServer.AUTOWRAP_WORD_SMART
+		value.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		if _on_road():
+			value.add_theme_font_size_override("font_size", 21)
+		value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		value.add_theme_font_override("font", ShellThemeScript.data_font())
+		value.add_theme_color_override("font_color", Guide.JADE if everlife else ShellThemeScript.BONE)
+		cell.add_child(value)
+
 
 func _workbench_region(stage: Control, node_name: String, rect: Rect2) -> VBoxContainer:
 	var scroll := ScrollContainer.new()
@@ -168,15 +281,23 @@ func _workbench_region(stage: Control, node_name: String, rect: Rect2) -> VBoxCo
 ## names its binding and real cooldown; opening one description uses a bounded
 ## dialog, so complete copy never moves the equipment comparison or turns three
 ## long descriptions into one wall of text.
-func _build_loadout_skill_strip(parent: Container) -> void:
+func _build_loadout_skill_strip(parent: Container) -> Guide.Readings:
+	var regions := FacilityLayoutScript.loadout_regions(Vector2(_screen.layout_frame.x, maxf(570.0, _screen.layout_frame.y)))
+	if _on_road():
+		var book := Guide.Readings.new()
+		book.configure(_screen.facility_data, _screen.facility_data.get("ranger_level", 1),
+			_screen.skill_registry, _screen.readable_build)
+		var kit := Kit.new(book, regions.locked.size.x < LOADOUT_SKILL_TWO_COLUMN_REGION_MIN_WIDTH)
+		kit.requested.connect(_on_skill_summary_pressed)
+		parent.add_child(kit)
+		return book
 	var row := GridContainer.new()
 	row.name = "LoadoutSkillStrip"
-	var regions := FacilityLayoutScript.loadout_regions(Vector2(_screen.layout_frame.x, maxf(570.0, _screen.layout_frame.y)))
 	row.columns = 2 if float((regions.locked as Rect2).size.x) >= LOADOUT_SKILL_TWO_COLUMN_REGION_MIN_WIDTH else 1
 	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_theme_constant_override("h_separation", 4)
 	parent.add_child(row)
-	var skills := UiKit.as_array(UiKit.as_dictionary(_screen.facility_data.get("active_build", {})).get("skills", []))
+	var skills := UiKit.as_array(UiKit.as_dictionary(_screen.facility_data.get("active_build", {})).get("skills", [])).duplicate()
 	while skills.size() < 3:
 		skills.append("")
 	skills = skills.slice(0, 3)
@@ -202,7 +323,7 @@ func _build_loadout_skill_strip(parent: Container) -> void:
 		if skill_id.is_empty():
 			button.name = "SkillSummary_empty_%d" % (index + 1)
 			button.text = "Slot %d\nLocked" % (index + 1)
-			button.disabled = true
+			UiKit.set_action_disabled(button, true)
 			button.tooltip_text = "This skill slot unlocks through the main quest"
 			row.add_child(button)
 			continue
@@ -218,33 +339,50 @@ func _build_loadout_skill_strip(parent: Container) -> void:
 			button.set_meta("canonical_id", "action.%s" % skill_id)
 		button.pressed.connect(_on_skill_summary_pressed.bind(skill_id))
 		row.add_child(button)
+	return null
 
 
 func _on_skill_summary_pressed(skill_id: String) -> void:
 	if _screen.skill_detail_dialog == null:
 		return
 	var skill := _player_skill_entry(skill_id)
-	if skill.is_empty():
+	if skill.is_empty() and not (_on_road() and skill_id in Guide.Readings.ORDER):
+		return
+	var dialog: AcceptDialog = _screen.skill_detail_dialog
+	var side := bool(_screen.facility_data.get("expedition",false))
+	var guide := dialog.get_node_or_null("RangerGuide") as Guide
+	_screen.skill_detail_scroll.visible = not side
+	_screen.skill_detail_reading_surface.visible = not side
+	if guide != null:
+		guide.visible = side
+	if side:
+		if guide == null:
+			guide = Guide.new()
+			dialog.add_child(guide)
+		dialog.title = "Skill and Build Details"
+		guide.show_guide(_screen.facility_data, _screen.facility_data.get("ranger_level",1),
+			_screen.skill_registry, _screen.readable_build, skill_id, PlayerReadableBuildScript.immortal(_screen.profile))
 		return
 	var readable_text: String = _screen.readable_build.format_skill(skill)
 	_screen.skill_detail_dialog.title = "Full Skill Details · %s" % String(skill.get("name", "Skill"))
 	_screen.skill_detail_dialog.dialog_text = ""
 	_screen.skill_detail_text.text = FacilityItemText.skill_detail_paragraphs(readable_text)
 	_screen.skill_detail_scroll.scroll_vertical = 0
-	_screen.skill_detail_dialog.min_size = Vector2i(760, 500)
-	_screen.skill_detail_dialog.size = Vector2i(760, 500)
-	_layout_skill_detail_dialog()
-	_screen.skill_detail_dialog.popup_centered_clamped(Vector2i(760, 500), 0.9)
-	call_deferred("_layout_skill_detail_dialog")
+	Modal.present(_screen.skill_detail_dialog,Vector2i(760,500))
+	_layout_skill_detail_dialog.call_deferred()
 
 
 ## Keep the complete player-readable description inside the fixed dialog body. The
 ## title belongs to AcceptDialog's title bar and its close button remains in the
 ## dialog footer, so only the description can scroll.
 func _layout_skill_detail_dialog() -> void:
+	if not is_instance_valid(_screen):
+		return
 	if _screen.skill_detail_dialog == null or _screen.skill_detail_scroll == null or _screen.skill_detail_text == null:
 		return
-	var dialog_size: Vector2 = _screen.skill_detail_dialog.size
+	if _screen.facility_data.get("expedition",false):
+		return
+	var dialog_size: Vector2 = _screen.skill_detail_dialog.get_visible_rect().size
 	var body_position := Vector2(20.0, 44.0)
 	var body_size := Vector2(maxf(0.0, dialog_size.x - 40.0), maxf(0.0, dialog_size.y - 116.0))
 	_screen.skill_detail_reading_surface.position = body_position - Vector2(8, 8)
@@ -256,13 +394,15 @@ func _layout_skill_detail_dialog() -> void:
 	# horizontal overflow.
 	_screen.skill_detail_text.custom_minimum_size.x = maxf(0.0, body_size.x - 18.0)
 	_screen.skill_detail_text.size.x = _screen.skill_detail_text.custom_minimum_size.x
-	call_deferred("_fit_skill_detail_text")
+	_fit_skill_detail_text.call_deferred()
 
 
 ## Label's wrapped height is resolved after it knows the scroll viewport width.
 ## Feed that resolved height back as the scroll child's minimum so the outer
 ## ScrollContainer receives a real vertical overflow instead of a clipped label.
 func _fit_skill_detail_text() -> void:
+	if not is_instance_valid(_screen):
+		return
 	if _screen.skill_detail_scroll == null or _screen.skill_detail_text == null:
 		return
 	var content_width: float = maxf(0.0, _screen.skill_detail_scroll.size.x - 18.0)
@@ -287,7 +427,7 @@ func _build_loadout_details_entry(parent: Container) -> void:
 	toggle.name = "LoadoutDetailsToggle"
 	toggle.text = "Build Details"
 	toggle.add_theme_font_size_override("font_size", 18)
-	toggle.tooltip_text = "View final stats, growth classification, and interfaces in a popup; your build stays unchanged."
+	toggle.tooltip_text = "Check stats, growth and connected effects."
 	toggle.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	toggle.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	toggle.pressed.connect(_on_loadout_details_reference_pressed)
@@ -295,6 +435,9 @@ func _build_loadout_details_entry(parent: Container) -> void:
 
 
 func _on_loadout_details_reference_pressed() -> void:
+	if _on_road():
+		_on_skill_summary_pressed("build")
+		return
 	var lines := _resolved_build_fact_lines()
 	var active := UiKit.as_dictionary(_screen.facility_data.get("active_build", {}))
 	for kind in ["runes", "laws"]:
@@ -309,12 +452,40 @@ func _on_closed_slot_reference_pressed() -> void:
 		return
 	var slots := UiKit.as_array(_screen.facility_data.get("equipment_slots", []))
 	var open := UiKit.as_array(_screen.facility_data.get("prototype_open_slots", []))
+	if _on_road():
+		var dialog: AcceptDialog = _screen.item_detail_dialog
+		_screen.item_detail_return_focus = _screen.get_action_button("ClosedSlotReferenceToggle")
+		dialog.title = "Slot Details"
+		dialog.dialog_text = ""
+		_screen.item_detail_scroll.hide()
+		var sheet := dialog.get_node_or_null("ItemInspector") as Control
+		if sheet:
+			sheet.hide()
+		var closet := dialog.get_node_or_null("Wardrobe") as Wardrobe
+		if not closet:
+			closet = Wardrobe.new()
+			dialog.add_child(closet)
+			closet.compared.connect(_wardrobe_selected)
+		closet.show()
+		var names := {}
+		for entry: Dictionary in _screen.facility_data.get("inventory_equipment", []):
+			names[entry.instance_id] = {"title":_screen.item_display_name(entry),"base":entry.base_item_id}
+		closet.present(_screen.facility_data, names, _screen.focus_slot)
+		return
 	var lines: Array[String] = ["All 12 Slot States"]
 	for raw_slot in slots:
 		var slot := String(raw_slot)
 		lines.append("%s: %s" % [_slot_title(slot), "Available" if slot in open else "Unavailable"])
 	_screen.show_item_detail("Slot Reference", "\n".join(lines), _screen.get_action_button("ClosedSlotReferenceToggle"))
 	_screen.item_detail_dialog.title = "All Slot Details"
+
+
+func _wardrobe_selected(slot: String) -> void:
+	_screen.item_detail_return_focus = null
+	_on_slot_focus_pressed(slot)
+	var focus: Control = _screen.get_action_button("SlotFocus_" + slot)
+	if focus:
+		Modal.focus_next_frame(focus)
 
 
 ## Readable reference facts for the complete build dialog. Growth classification
@@ -337,8 +508,8 @@ func _resolved_build_fact_lines() -> Array[String]:
 	return [
 		"Final Stats: " + "  ·  ".join(parameter_lines),
 		"Growth Classification: %s    Class: %s" % [classification, String({"ranger":"Ranger", "alchemist":"Alchemist", "mage":"Mage"}.get(String(_screen.profile.get("initial_class", "")), "Not Created"))],
-		"Connected Interfaces: %s" % FacilityItemText.resolved_interface_facts_text(resolved.get("connected_interfaces", [])),
-		"Missing Interfaces: %s" % FacilityItemText.resolved_interface_facts_text(resolved.get("missing_interfaces", [])),
+		"Linked Effects: %s" % FacilityItemText.resolved_interface_facts_text(resolved.get("connected_interfaces", [])),
+		"Missing Effects: %s" % FacilityItemText.resolved_interface_facts_text(resolved.get("missing_interfaces", [])),
 	]
 
 
@@ -372,40 +543,76 @@ func _slot_cell(slot: String, equipped_ids: Dictionary, inventory: Array, _open_
 	var cell := PanelContainer.new()
 	cell.name = "LoadoutSlotCell_" + token
 	cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	cell.add_theme_stylebox_override("panel", FacilityWidgets.slot_cell_box(focused,item.is_empty()))
+	cell.add_theme_stylebox_override("panel", _slot_tab_box(focused, false))
 	var horizontal: bool = _screen.layout_frame.x >= 1160
 	var row: BoxContainer = HBoxContainer.new() if horizontal else VBoxContainer.new()
-	row.add_theme_constant_override("separation", 4 if horizontal else 0)
+	row.add_theme_constant_override("separation", 8 if horizontal else 0)
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	cell.custom_minimum_size.y = 92 if horizontal else 132
 	cell.add_child(row)
-	var column := VBoxContainer.new()
-	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	column.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	row.add_child(column)
-	var title: Label = FacilityWidgets.note_label(_slot_title(slot))
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT if horizontal else HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_color_override("font_color", ShellThemeScript.AMBER if focused else ShellThemeScript.BONE)
-	column.add_child(title)
 	var canonical: String = _screen.art.canonical_id("equipment_slot",slot) if item.is_empty() else _screen.art.canonical_id("equipment_base",String(item.get("base_item_id","")))
 	var texture: Texture2D = _screen.body_icon_texture(canonical)
+	if item.is_empty() and _on_road():
+		texture = Wardrobe.emblem(slot)
+	var socket: Control = null
 	if texture != null:
 		var icon: TextureRect = FacilityWidgets.icon_node(texture,FacilityArtScript.ICON_NATIVE_SIZE,true)
 		icon.name = "SlotIcon_" + token
 		icon.set_meta("canonical_id",canonical)
-		icon.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		row.add_child(icon)
-		row.move_child(icon, 0)
-	var state: Label = FacilityWidgets.note_label("Unequipped" if item.is_empty() else "Equipped")
+		var mount: PanelContainer = EquipmentBackpackGridScript.mounted(icon, 76 if horizontal else 72,
+			FacilityItemDetailScript.item_traits(item, _affix_families()), item.is_empty(), focused)
+		socket = mount.get_node("ItemSocket")
+		row.add_child(mount)
+	var column := VBoxContainer.new()
+	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	column.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	column.add_theme_constant_override("separation", 0)
+	row.add_child(column)
+	var title: Label = FacilityWidgets.note_label(_slot_title(slot))
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT if horizontal else HORIZONTAL_ALIGNMENT_CENTER
+	column.add_child(title)
+	# The worn item names itself. Its socket and this line are the equipped state.
+	var worn_name: String = "Unequipped" if item.is_empty() else _screen.equipment_model.base_title(item)
+	var state: Label = FacilityWidgets.note_label(worn_name)
 	state.horizontal_alignment = title.horizontal_alignment
+	state.max_lines_visible = 2 if horizontal else 1
+	state.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	state.add_theme_constant_override("line_spacing", 0)
+	if not item.is_empty():
+		state.add_theme_font_override("font", ShellThemeScript.data_font())
+		state.add_theme_color_override("font_color", EquipmentBackpackGridScript.CANDLE if focused else ShellThemeScript.BONE)
 	column.add_child(state)
-	var button := Button.new()
+	var button := WornSlot.new()
 	button.name = "SlotFocus_" + token
 	button.flat = true
-	button.tooltip_text = "Current Comparison" if focused else "Compare With" + _slot_title(slot)
+	button.tooltip_text = "Current Comparison" if focused else "Compare With · " + _slot_title(slot)
+	if not item.is_empty():
+		if _on_road():
+			button.show_worn(item,_screen.item_display_name(item),_screen.readable_build,FacilityItemDetailScript.item_traits(item,_affix_families()))
+		else:
+			button.tooltip_text += "\n%s\n%s" % [_screen.item_display_name(item), _screen.item_difference_summary_text(item)]
 	button.pressed.connect(_on_slot_focus_pressed.bind(slot))
+	var show_hover := func(hot: bool) -> void:
+		cell.add_theme_stylebox_override("panel", _slot_tab_box(focused, hot))
+		if socket != null:
+			socket.set("hovered", hot)
+	button.mouse_entered.connect(show_hover.bind(true))
+	button.mouse_exited.connect(show_hover.bind(false))
 	cell.add_child(button)
 	return cell
+
+
+## The compared slot warms up and carries the candle edge that the bag below
+## repeats, so the two read as one selection.
+func _slot_tab_box(focused: bool, hot: bool) -> StyleBoxFlat:
+	var box := UiKit.flat_style(Color("2a2015f2") if focused else Color("22303af2") if hot else Color("131b21eb"),
+		Color("efb968") if focused else Color("8a6440"), 0, 0, Vector4(8, 0, 6, 0) if _screen.layout_frame.x >= 1160 else Vector4(2, 0, 2, 0))
+	box.border_width_bottom = 3 if focused else 1
+	return box
+
+
+func _affix_families() -> Dictionary:
+	return UiKit.as_dictionary(_screen.facility_data.get("affix_families", {}))
 
 
 func _build_slot_compare(open_slots: Array, equipped_ids: Dictionary, inventory: Array, composition: Dictionary) -> void:
@@ -414,11 +621,13 @@ func _build_slot_compare(open_slots: Array, equipped_ids: Dictionary, inventory:
 	if _screen.focus_slot.is_empty() or _screen.focus_slot not in open_slots:
 		section.add_child(FacilityWidgets.note_label("No available slots on this page can be compared."))
 		return
-	var candidates_panel: VBoxContainer = FacilityWidgets.section_in(section, "Equipment Backpack · %s" % _slot_title(_screen.focus_slot), "CandidateListPanel_%s" % UiKit.stable_node_token(_screen.focus_slot))
+	var candidates_panel: VBoxContainer = FacilityWidgets.section_in(section, "" if _on_road() else "Equipment Backpack · %s" % _slot_title(_screen.focus_slot), "CandidateListPanel_%s" % UiKit.stable_node_token(_screen.focus_slot))
 	var panel_style := ShellThemeScript.reading_surface()
 	panel_style.content_margin_top = 12
 	panel_style.content_margin_bottom = 12
+	panel_style.border_color = Color("efb968")
 	_screen.section_panel(candidates_panel).add_theme_stylebox_override("panel", panel_style)
+	FacilityItemDetailScript.engrave(_screen.section_panel(candidates_panel))
 	candidates_panel.add_theme_constant_override("separation", 4)
 	var alternatives := _same_slot_candidates(_screen.focus_slot, String(equipped_ids.get(_screen.focus_slot, "")), inventory)
 	_build_candidate_filters(candidates_panel, alternatives)
@@ -446,7 +655,11 @@ func _refresh_candidate_results() -> void:
 	var alternatives := _filter_sort_candidates(all_alternatives)
 	_screen.candidate_filter_bar.set_result_count(alternatives.size(), all_alternatives.size())
 	if current.is_empty() and alternatives.is_empty():
-		_screen.candidate_results.add_child(FacilityWidgets.note_label("No candidates match. Click Reset to view all." if not all_alternatives.is_empty() else "No replacement candidates for this slot."))
+		if _on_road() and not all_alternatives.is_empty():
+			_screen.candidate_results.add_child(_screen.candidate_filter_bar.empty_results(false))
+			return
+		var advice := "No matches. Choose Clear to start over." if _on_road() else "No candidates match. Click Reset to view all."
+		_screen.candidate_results.add_child(FacilityWidgets.note_label(advice if not all_alternatives.is_empty() else "No replacement candidates for this slot."))
 		return
 	# Inventory density lives in one icon grid. Hover, keyboard focus, and controller
 	# focus all select the same one-item detail pane, so long prose is instantiated
@@ -459,11 +672,16 @@ func _refresh_candidate_results() -> void:
 	if not _screen.loadout_backpack_pinned_id.is_empty() and _screen.inventory_item_by_id(_screen.loadout_backpack_items, _screen.loadout_backpack_pinned_id).is_empty():
 		_screen.loadout_backpack_pinned_id = ""
 	_screen.loadout_backpack_selection = _screen.loadout_review_instance_id if not _screen.inventory_item_by_id(_screen.loadout_backpack_items, _screen.loadout_review_instance_id).is_empty() else _screen.loadout_backpack_pinned_id
+	if _on_road() and not _screen.loadout_backpack_pinned_id.is_empty():
+		_screen.loadout_backpack_selection = _screen.loadout_backpack_pinned_id
+	if not _reflow_item.is_empty() and not _screen.inventory_item_by_id(_screen.loadout_backpack_items,_reflow_item).is_empty():
+		_screen.loadout_backpack_selection = _reflow_item
 	if _screen.loadout_backpack_selection.is_empty() and not alternatives.is_empty():
 		_screen.loadout_backpack_selection = String(alternatives[0].instance_id)
 	var backpack_row: HBoxContainer = FacilityWidgets.make_row("CandidateBackpackRow")
 	# Keep pointer travel from an icon into its shared action pane continuous.
 	backpack_row.add_theme_constant_override("separation", 0)
+	var detail_height := maxf(246.0, float(FacilityLayoutScript.loadout_regions(Vector2(_screen.layout_frame.x, maxf(570, _screen.layout_frame.y))).compare.size.y) - (76.0 if _on_road() else 160.0))
 	_screen.candidate_results.add_child(backpack_row)
 	var backpack := EquipmentBackpackGridScript.new()
 	# Give the comparison most of the width; larger windows add one icon column.
@@ -471,25 +689,42 @@ func _refresh_candidate_results() -> void:
 	var backpack_width := float(backpack_columns * 76 + (backpack_columns - 1) * 6)
 	backpack.custom_minimum_size.x = backpack_width
 	var initial_backpack_id: String = _screen.loadout_backpack_selection if not _screen.loadout_backpack_selection.is_empty() else equipped_id
-	backpack.configure(_screen.backpack_entries(_screen.loadout_backpack_items, "CandidateBackpackIcon"), initial_backpack_id, backpack_columns, "CandidateBackpack", 2)
+	# As many rows as the comparison beside it is tall, with room for the pager.
+	var cell_step := EquipmentBackpackGridScript.CELL_SIZE.y + EquipmentBackpackGridScript.CELL_GAP
+	var row_limit := 5 if _on_road() and detail_height >= 456 and _screen.loadout_backpack_items.size() > backpack_columns * 3 else MAX_BAG_ROWS
+	var backpack_rows := clampi(floori((detail_height - EquipmentBackpackGridScript.PAGER_HEIGHT - 4.0) / cell_step), 2, row_limit)
+	var entries: Array = FacilityItemDetailScript.mark_entries(
+		_screen.backpack_entries(_screen.loadout_backpack_items, "CandidateBackpackIcon"), _screen.loadout_backpack_items, _affix_families())
+	backpack.pin_on_click = _on_road()
+	backpack.configure(entries, initial_backpack_id, backpack_columns, "CandidateBackpack", backpack_rows)
 	# configure() gives the reusable picker expand/fill defaults; override them only
 	# after configuration so this lane stays at its measured grid width.
 	backpack.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	if _on_road():
+		backpack.comparison_changed.connect(_on_comparison_changed)
+		backpack.restore_pin(_screen.loadout_backpack_pinned_id)
+		backpack.page_changed.connect(_on_gear_page.bind(backpack))
 	backpack.item_inspected.connect(_on_loadout_backpack_inspected)
 	backpack.item_activated.connect(_on_loadout_backpack_activated)
 	backpack_row.add_child(backpack)
+	if _on_road():
+		_words = WordKey.new()
+		backpack.add_child(_words)
 	_screen.loadout_empty_hint = VBoxContainer.new()
 	_screen.loadout_empty_hint.name = "BackpackInspectionHint"
 	_screen.loadout_empty_hint.alignment = BoxContainer.ALIGNMENT_CENTER
 	_screen.loadout_empty_hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var detail_height := maxf(246.0, float(FacilityLayoutScript.loadout_regions(Vector2(_screen.layout_frame.x, maxf(570, _screen.layout_frame.y))).compare.size.y) - 160.0)
 	_screen.loadout_empty_hint.custom_minimum_size.y = detail_height
-	var hint_title: Label = FacilityWidgets.body_label("No Matching Candidates" if alternatives.is_empty() and not all_alternatives.is_empty() else "Choose a piece of loot to see what it changes")
-	hint_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_screen.loadout_empty_hint.add_child(hint_title)
-	var hint_note: Label = FacilityWidgets.note_label("Click Reset to view all\nEquipped items can still be inspected" if alternatives.is_empty() and not all_alternatives.is_empty() else "Hover to inspect · Click to pin comparison")
-	hint_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_screen.loadout_empty_hint.add_child(hint_note)
+	if _on_road() and alternatives.is_empty() and not all_alternatives.is_empty():
+		_screen.loadout_empty_hint.add_child(_screen.candidate_filter_bar.empty_results(not current.is_empty()))
+	elif not _on_road():
+		var empty := alternatives.is_empty() and not all_alternatives.is_empty()
+		var hint_title: Label = FacilityWidgets.body_label("No Matching Candidates" if empty else "Choose a piece of loot to see what it changes")
+		hint_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_screen.loadout_empty_hint.add_child(hint_title)
+		var hint_note: Label = FacilityWidgets.note_label("Click Reset to view all\nEquipped items can still be inspected" if empty else "Hover to inspect · Click to pin comparison")
+		hint_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_screen.loadout_empty_hint.add_child(hint_note)
 	backpack_row.add_child(_screen.loadout_empty_hint)
 	_screen.loadout_backpack_detail_region = Control.new()
 	_screen.loadout_backpack_detail_region.name = "BackpackDetail"
@@ -502,15 +737,35 @@ func _refresh_candidate_results() -> void:
 	_screen.loadout_backpack_detail = VBoxContainer.new()
 	_screen.loadout_backpack_detail.name = "BackpackDetailContent"
 	_screen.loadout_backpack_detail.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_screen.loadout_backpack_detail.offset_left = 8.0
+	_screen.loadout_backpack_detail.offset_left = 16.0
 	_screen.loadout_backpack_detail.offset_top = 4.0
 	_screen.loadout_backpack_detail.offset_right = -8.0
 	_screen.loadout_backpack_detail.offset_bottom = -4.0
 	_screen.loadout_backpack_detail_region.add_child(_screen.loadout_backpack_detail)
+	if _on_road() and _screen.loadout_backpack_selection.is_empty() and not current.is_empty() and all_alternatives.is_empty():
+		_screen.loadout_backpack_selection = equipped_id
 	if _screen.loadout_backpack_selection.is_empty():
 		_screen.loadout_backpack_detail_region.visible = false
 	else:
 		_render_loadout_backpack_detail(_screen.loadout_backpack_selection)
+
+
+func _on_comparison_changed(pin: String, cue: String) -> void:
+	_screen.loadout_backpack_pinned_id = pin
+	if is_instance_valid(_screen.candidate_filter_bar):
+		_screen.candidate_filter_bar.set_comparison_cue(cue)
+
+
+func _on_gear_page(_index: int, _total: int, backpack: EquipmentBackpackGrid) -> void:
+	var ids := backpack.visible_instance_ids()
+	if ids.is_empty():
+		return
+	_screen.loadout_backpack_pinned_id = ""
+	var choice := ids[0]
+	if choice == _screen.loadout_backpack_equipped_id and ids.size() > 1:
+		choice = ids[1]
+	backpack.select_item(choice)
+	_on_loadout_backpack_inspected(choice)
 
 
 func _on_loadout_backpack_inspected(instance_id: String) -> void:
@@ -518,7 +773,7 @@ func _on_loadout_backpack_inspected(instance_id: String) -> void:
 		# Focus transfer from an inventory cell to an action in the shared detail
 		# pane settles after the cell's focus_exited signal. Decide on the next idle
 		# turn so moving toward "Full Details" does not destroy the button mid-click.
-		call_deferred("_finish_loadout_backpack_exit")
+		_finish_loadout_backpack_exit.call_deferred()
 		return
 	if instance_id == _screen.loadout_backpack_selection:
 		return
@@ -530,6 +785,11 @@ func _on_loadout_backpack_activated(instance_id: String) -> void:
 	if _screen.inventory_item_by_id(_screen.loadout_backpack_items, instance_id).is_empty():
 		return
 	_screen.loadout_backpack_pinned_id = instance_id
+	if _on_road():
+		var rack := _screen.find_child("EquipmentBackpack",true,false) as EquipmentBackpackGrid
+		if rack:
+			_screen.loadout_backpack_pinned_id = rack.pinned_item()
+		return
 	_screen.loadout_backpack_selection = instance_id
 	_render_loadout_backpack_detail(instance_id)
 
@@ -540,10 +800,12 @@ func _on_loadout_detail_mouse_entered() -> void:
 
 func _on_loadout_detail_mouse_exited() -> void:
 	_screen.loadout_detail_pointer_inside = false
-	call_deferred("_finish_loadout_backpack_exit")
+	_finish_loadout_backpack_exit.call_deferred()
 
 
 func _finish_loadout_backpack_exit() -> void:
+	if not is_instance_valid(_screen) or _on_road():
+		return
 	if _screen.item_detail_dialog != null and _screen.item_detail_dialog.visible:
 		return
 	if _screen.loadout_detail_pointer_inside:
@@ -574,6 +836,10 @@ func _render_loadout_backpack_detail(instance_id: String) -> void:
 		return
 	UiKit.clear_children(_screen.loadout_backpack_detail)
 	var item: Dictionary = _screen.inventory_item_by_id(_screen.loadout_backpack_items, instance_id)
+	if is_instance_valid(_words):
+		var traits := FacilityItemDetailScript.item_traits(item,_affix_families())
+		_words.present(item,_screen.readable_build,traits,_screen.LawForgeScript.MAX_AFFIXES)
+		_words.show_capacity(instance_id == _screen.loadout_backpack_equipped_id)
 	if is_instance_valid(_screen.loadout_empty_hint):
 		_screen.loadout_empty_hint.visible = item.is_empty()
 	if item.is_empty():
@@ -593,22 +859,45 @@ func _add_current_item_backpack_detail(item: Dictionary) -> void:
 	var instance_id := String(item.get("instance_id", ""))
 	var slot := String(item.get("slot", _screen.focus_slot))
 	var token := UiKit.stable_node_token(instance_id)
-	var title: Label = FacilityWidgets.body_label("Equipped · %s" % _screen.item_display_name(item))
+	var header := HBoxContainer.new()
+	header.add_theme_constant_override("separation", 10)
+	_screen.loadout_backpack_detail.add_child(header)
+	header.add_child(_item_legend(item))
+	var title: Label = FacilityWidgets.heading_label("Equipped · %s" % _screen.item_display_name(item))
 	title.name = "BackpackDetailName"
-	_screen.loadout_backpack_detail.add_child(title)
-	var summary: Label = FacilityWidgets.note_label(_item_inline_summary_text(item))
-	summary.name = "CurrentItemSummary_%s" % UiKit.stable_node_token(slot)
-	summary.add_theme_color_override("font_color", ShellThemeScript.BONE)
-	_screen.loadout_backpack_detail.add_child(summary)
+	header.add_child(title)
+	# The facts take whatever the fixed pane has left. Actions keep their floor.
+	var facts := ScrollContainer.new()
+	facts.name = "CurrentItemFacts"
+	facts.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	facts.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	ShellThemeScript.hide_passive_scrollbar_chrome(facts)
+	_screen.loadout_backpack_detail.add_child(facts)
+	var fact_lines := VBoxContainer.new()
+	fact_lines.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	facts.add_child(fact_lines)
+	if _on_road():
+		_worn_marks(fact_lines,facts,item)
+	else:
+		var summary: Label = FacilityWidgets.note_label(_item_inline_summary_text(item))
+		summary.name = "CurrentItemSummary_%s" % UiKit.stable_node_token(slot)
+		summary.add_theme_color_override("font_color", ShellThemeScript.BONE)
+		fact_lines.add_child(summary)
+		for raw_affix in UiKit.as_array(item.get("affixes", [])):
+			if raw_affix is Dictionary:
+				fact_lines.add_child(FacilityWidgets.note_label(_screen.readable_build.format_affix(raw_affix)))
 	var actions: HBoxContainer = FacilityWidgets.make_row("BackpackActions")
 	_screen.loadout_backpack_detail.add_child(actions)
-	_screen.action_button(actions, "Unequip", "unequip_item", {"slot": slot}, "Unequip_%s" % UiKit.stable_node_token(slot))
-	_screen.add_full_item_detail_button(
+	var remove: Button = _screen.action_button(actions, "Unequip", "unequip_item", {"slot": slot}, "Unequip_%s" % UiKit.stable_node_token(slot))
+	var details: Button = _screen.add_full_item_detail_button(
 		actions,
 		item,
 		"Equipped · %s" % _screen.item_display_name(item),
 		_item_summary_text(item, true)
 	)
+	if _on_road():
+		details.text = "Details"
+		actions.move_child(details,0)
 	var salvage := _salvage_action_for(item, instance_id)
 	if not salvage.is_empty():
 		var salvage_button := Button.new()
@@ -623,9 +912,45 @@ func _add_current_item_backpack_detail(item: Dictionary) -> void:
 			int(salvage.get("amount", 0)),
 			slot
 		))
-		# Destructive work gets its own full-width secondary row. It must never make
-		# Unequip or complete details collapse into three wrapped columns.
-		_screen.loadout_backpack_detail.add_child(salvage_button)
+		_quiet_destructive(salvage_button)
+		if _on_road():
+			salvage_button.tooltip_text = salvage_button.text
+			salvage_button.text = "Salvage ×%d" % int(salvage.amount)
+			actions.add_child(salvage_button)
+			actions.move_child(remove,-1)
+		else:
+			_screen.loadout_backpack_detail.add_child(salvage_button)
+
+
+func _worn_marks(parent: Container, facts: ScrollContainer, item: Dictionary) -> void:
+	var top := VBoxContainer.new()
+	parent.add_child(top)
+	var inscriptions := Effects.new()
+	top.add_child(inscriptions)
+	inscriptions.present(item,_screen.readable_build,FacilityItemDetailScript.item_traits(item,_affix_families()),true)
+	var rune := String(item.get("rune_id",""))
+	var law := String(item.get("law_id",""))
+	if not rune.is_empty():
+		top.add_child(Seals.with_icon(rune,FacilityWidgets.body_label(tr("Rune")+"  ·  "+tr(_screen.readable_build.rune_title(rune)),ProjectionView.Jade)))
+	if not law.is_empty():
+		top.add_child(Seals.with_icon(law,FacilityWidgets.body_label(tr("Law")+"  ·  "+tr(_screen.readable_build.law_title(law)),ProjectionView.Gold)))
+	if (rune=="breeding_split" or law=="pack_hunt_mark") and not ProjectionView.split_active(_screen.facility_data.resolved_build):
+		var missing := FacilityWidgets.note_label(Pair.missing(_screen.profile,law=="pack_hunt_mark"))
+		missing.add_theme_color_override("font_color",ProjectionView.Gold)
+		top.add_child(missing)
+	var arrows := ProjectionView.new()
+	parent.add_child(arrows)
+	arrows.present(_screen.facility_data.resolved_build,true,true)
+	arrows.accompany(facts,top)
+	Cloth.add_to(parent,item,inscriptions.key_stat(),_screen.profile)
+
+
+## Salvage stays available without competing with Equip. The warning colour
+## appears on approach, before the confirmation.
+func _quiet_destructive(button: Button) -> void:
+	button.add_theme_color_override("font_color", ShellThemeScript.NEUTRAL)
+	for state: String in ["font_hover_color", "font_focus_color", "font_pressed_color"]:
+		button.add_theme_color_override(state, Color("f08a78"))
 
 
 ## Show the fixed Ranger portrait beside the equipped slots.
@@ -640,7 +965,10 @@ func _build_character_column(parent: Container) -> void:
 	studio.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	studio.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	studio.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	studio.self_modulate = Color(0.82, 0.85, 0.92)
+	studio.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	var light := ShaderMaterial.new()
+	light.shader = Studio
+	studio.material = light
 	var panel: PanelContainer = _screen.section_panel(content)
 	panel.add_child(studio)
 	panel.move_child(studio, 0)
@@ -657,6 +985,11 @@ func _build_character_column(parent: Container) -> void:
 	# visible without reducing the authored portrait cell.
 	view.tooltip_text = "Current Ranger · Teal Hood · Bow and Saffron Scarf\nEquipment changes stats, not the current appearance."
 	view.mouse_filter = Control.MOUSE_FILTER_STOP
+	var frame := Control.new()
+	frame.name = "LoadoutCharacterFrame"
+	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	FacilityItemDetailScript.engrave(frame)
+	panel.add_child(frame)
 	var caption: Label = FacilityWidgets.note_label("Current Ranger · Teal Hood\nBow and Saffron Scarf · Fixed Appearance")
 	caption.name = "LoadoutCharacterCaption"
 	caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -670,6 +1003,16 @@ func character_preview_report() -> Dictionary:
 	var report: Dictionary = _screen.character_view.frame_report()
 	report["present"] = true
 	return report
+
+
+func _item_legend(item: Dictionary) -> Control:
+	var traits := FacilityItemDetailScript.item_traits(item, _affix_families())
+	if not _on_road():
+		return EquipmentBackpackGridScript.trait_legend(traits)
+	var legend := EquipmentBackpackGridScript.named_legend(traits)
+	legend.tooltip_text = Effects.description(item,_screen.readable_build)
+	legend.accessibility_name = legend.tooltip_text
+	return legend
 
 
 func _add_candidate_block(parent: Container, item: Dictionary) -> void:
@@ -687,6 +1030,8 @@ func _add_candidate_block(parent: Container, item: Dictionary) -> void:
 	var header := HBoxContainer.new()
 	header.add_theme_constant_override("separation", 8)
 	content.add_child(header)
+	var legend := _item_legend(item)
+	header.add_child(legend)
 	var headline := HBoxContainer.new()
 	headline.name = "CandidateHeadline_%s" % token
 	headline.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -696,26 +1041,41 @@ func _add_candidate_block(parent: Container, item: Dictionary) -> void:
 	name_label.name = "CandidateName_%s" % token
 	headline.add_child(name_label)
 	if instance_id == _screen.loadout_review_instance_id:
-		var located: Label = FacilityWidgets.note_label("This Run's Drop · Located")
+		var source := "This Run's Drop · Located"
+		if _on_road():
+			source = "Patrol find" if _screen.facility_data.get("initial_focus",{}).get("patrol_find",false) else "This run"
+			if _screen.facility_data.get("return_route","")=="immortality":
+				source = "Spire reward"
+			elif _screen.facility_data.get("return_route","")=="training":
+				source = "Split Shot" if item.get("slot")=="gloves" else "Shared Prey"
+		var located: Label = FacilityWidgets.note_label(source)
+		if _on_road():
+			located.autowrap_mode = TextServer.AUTOWRAP_OFF
+			located.size_flags_horizontal = Control.SIZE_SHRINK_END
 		located.name = "ReviewedDrop_%s" % token
 		located.add_theme_color_override("font_color", ShellThemeScript.AMBER)
 		headline.add_child(located)
 	var preview_state_text := _candidate_preview_state_text(item)
-	var preview_summary: Label = FacilityWidgets.note_label("Verified" if preview_state_text.begins_with("Sacred Law Preview: Verified") else "Unverified")
+	var fallback := "Preview" if _on_road() else "Unverified"
+	var preview_summary: Label = FacilityWidgets.note_label("Verified" if preview_state_text.begins_with("Sacred Law Preview: Verified") else fallback)
 	preview_summary.name = "CandidatePreviewStateSummary_%s" % token
 	preview_summary.tooltip_text = preview_state_text
+	if _on_road():
+		preview_summary.mouse_filter = Control.MOUSE_FILTER_PASS
+		preview_summary.tooltip_text = "The trial at Iven’s Range applies only to the build you tested." if preview_summary.text=="Verified" else "No trial yet. Test this gear at Iven’s Range."
 	preview_summary.size_flags_horizontal = Control.SIZE_SHRINK_END
-	preview_summary.custom_minimum_size.x = 112.0
+	preview_summary.custom_minimum_size.x = 80.0 if _on_road() else 112.0
 	preview_summary.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	headline.add_child(preview_summary)
 	var actions: HBoxContainer = FacilityWidgets.make_row("BackpackActions")
 	var equip: Button = _screen.action_button(actions, "Equip", "equip_item", {"instance_id": instance_id}, "Equip_%s" % token)
 	equip.tooltip_text = "Equip and Apply · " + _screen.item_display_name(item)
-	var decision_text := _candidate_decision_text(instance_id)
+	var decision_text := "These values include all your gear and talents." if _on_road() else _candidate_decision_text(instance_id)
 	var preview := _equip_preview_data(instance_id)
 	var comparison_scroll := ScrollContainer.new()
 	comparison_scroll.name = "CandidateFactsRow_%s" % token
 	comparison_scroll.custom_minimum_size.y = 78
+	comparison_scroll.add_theme_stylebox_override("panel", UiKit.flat_style(Color.TRANSPARENT,Color.TRANSPARENT,0,0,Vector4(0,0,10,0)))
 	comparison_scroll.focus_mode = Control.FOCUS_ALL
 	comparison_scroll.follow_focus = true
 	comparison_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -723,19 +1083,86 @@ func _add_candidate_block(parent: Container, item: Dictionary) -> void:
 	content.add_child(comparison_scroll)
 	var comparison_body := VBoxContainer.new()
 	comparison_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	comparison_body.add_theme_constant_override("separation", 0)
 	comparison_scroll.add_child(comparison_body)
-	var comparison = preload("res://src/presentation/equipment_comparison.gd").new()
+	var comparison = EquipmentComparisonScript.new(_on_road(),_screen.readable_build.everlife)
 	comparison.name = "CandidateDecision_%s" % token
 	comparison.tooltip_text = decision_text
+	if _on_road():
+		comparison.chance_hints = Exchange.hints(Exchange.rows(_screen.facility_data,item,preview,_screen.readable_build))
 	comparison.present(_screen.facility_data.resolved_build.final_parameters, preview.get("final_parameters", {}),
 		"When Equipped", _screen.facility_data.resolved_build, preview.get("resolved_build", {}))
 	comparison_body.add_child(comparison)
+	FacilityItemDetailScript.dress_comparison(comparison,_on_road())
 	var facts := _candidate_inline_item_facts(item)
-	var summary: Label = FacilityWidgets.note_label(facts.split("\n", true, 1)[-1].replace(" · Multiplier included in the comparison above", ""))
-	summary.tooltip_text = facts
-	summary.name = "CandidateSummary_%s" % token
-	comparison_body.add_child(summary)
-	_screen.add_interface_changes(content, preview)
+	if _on_road():
+		name_label.mouse_filter = Control.MOUSE_FILTER_PASS
+		name_label.tooltip_text = legend.tooltip_text
+	else:
+		var summary: Label = FacilityWidgets.note_label(facts.split("\n", true, 1)[-1].replace(" · Multiplier included in the comparison above", ""))
+		summary.tooltip_text = facts
+		summary.name = "CandidateSummary_%s" % token
+		comparison_body.add_child(summary)
+	var changes := VBoxContainer.new()
+	var transfer_row: Container = content
+	if _on_road() and preview.has("transfer"):
+		transfer_row = HBoxContainer.new()
+		transfer_row.add_theme_constant_override("separation",12)
+		changes.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		changes.alignment = BoxContainer.ALIGNMENT_CENTER
+		content.add_child(transfer_row)
+	transfer_row.add_child(changes)
+	var arrows := ProjectionView.new() if _on_road() else null
+	if arrows:
+		comparison_body.add_child(arrows)
+		arrows.present(preview.get("resolved_build",{}),false,true)
+		arrows.accompany(comparison_scroll,comparison)
+		var current: Dictionary = _screen.inventory_item_by_id(_screen.loadout_backpack_items,_screen.loadout_backpack_equipped_id)
+		var pair := GearComparison.add_to(comparison_body,_screen,current,item)
+		if pair and is_instance_valid(_words):
+			pair.coverage_changed.connect(_words.show_capacity)
+		changes.add_child(ProjectionView.describe(_screen.facility_data.resolved_build,preview.get("resolved_build",{}),_screen.readable_build,_screen.profile))
+	else:
+		_screen.add_interface_changes(changes, preview)
+	if preview.has("transfer"):
+		var move: Dictionary = preview.transfer
+		var keep := CheckBox.new()
+		_screen.style_check(keep)
+		keep.name = "MoveEffect"
+		if _on_road():
+			keep.add_theme_font_size_override("font_size",18)
+			for state: String in ["normal","pressed","hover","hover_pressed"]:
+				var lit := "pressed" in state
+				var box := UiKit.flat_style(Color("143037") if lit else Color("1e242e"),Color("59cbbd") if lit else Color("997242"),0,0,Vector4(9,5,9,5))
+				box.border_width_left = 3
+				keep.add_theme_stylebox_override(state,box)
+		keep.text = "Move Split Shot from worn gloves" if move.effect == "breeding_split" else "Move Shared Prey from worn ring"
+		keep.tooltip_text = "Equip to move the effect. Both items stay in your bag."
+		transfer_row.add_child(keep)
+		if _on_road():
+			transfer_row.move_child(keep,0)
+		var move_equip: Button = _screen.action_button(actions, "Move & equip", "equip_item",
+			{"instance_id":instance_id, "move_from":move.source_id}, "MoveEquip_" + token)
+		var identity := [move.source_id,instance_id,move.effect]
+		keep.set_meta("transfer",identity)
+		move_equip.set_meta("transfer",identity)
+		move_equip.visible = false
+		keep.toggled.connect(func(on: bool):
+			move_equip.visible = on
+			equip.visible = not on
+			for child in actions.get_children():
+				if child != move_equip and child != equip:
+					child.visible = not on
+			preview_summary.visible = not on
+			changes.visible = not on
+			var candidate: Dictionary = move.resolved_build if on else preview.resolved_build
+			comparison.present(_screen.facility_data.resolved_build.final_parameters, candidate.final_parameters,
+				"When Equipped", _screen.facility_data.resolved_build, candidate)
+			FacilityItemDetailScript.dress_comparison(comparison,_on_road())
+			if arrows:
+				arrows.present(candidate,false,true)
+				arrows.refresh_fit(comparison_scroll,comparison)
+			comparison.tooltip_text = keep.tooltip_text if on else decision_text)
 	content.add_child(actions)
 	var detail_text := "%s\n\nEquipment Conclusion\n%s\n\nSacred Law Preview\n%s\n%s" % [
 		_item_summary_text(item, true),
@@ -762,6 +1189,7 @@ func _add_candidate_block(parent: Container, item: Dictionary) -> void:
 			String(salvage.get("operation", "")),
 			int(salvage.get("amount", 0))
 		))
+		_quiet_destructive(salvage_button)
 		actions.add_child(salvage_button)
 	actions.move_child(equip, -1)
 
@@ -788,6 +1216,8 @@ func _same_slot_candidates(slot: String, equipped_id: String, inventory: Array) 
 
 func _build_candidate_filters(parent: Container, candidates: Array[Dictionary]) -> void:
 	_screen.candidate_filter_bar = EquipmentFilterBarScript.new()
+	if _on_road():
+		_screen.candidate_filter_bar.use_compact_row()
 	parent.add_child(_screen.candidate_filter_bar)
 	_screen.candidate_filter_bar.configure(_screen.candidate_query, candidates, UiKit.as_dictionary(_screen.facility_data.get("affix_families", {})))
 	_screen.candidate_filter_bar.query_changed.connect(_on_candidate_query_changed)
@@ -944,8 +1374,8 @@ func _equip_preview_text(instance_id: String) -> String:
 				parameter_changes.append("%s: Not Recorded -> %s (New)" % [_screen.readable_build.parameter_name(parameter), _screen.readable_build.format_parameter_value(parameter, next_float)])
 		if not parameter_changes.is_empty():
 			lines.append("Build Changes When Equipped:" + "  ·  ".join(parameter_changes))
-	FacilityItemText.append_preview_group(lines, preview, "interfaces_gained", "Interfaces Gained")
-	FacilityItemText.append_preview_group(lines, preview, "interfaces_lost", "Interfaces Lost")
+	FacilityItemText.append_preview_group(lines, preview, "interfaces_gained", "Effects Gained")
+	FacilityItemText.append_preview_group(lines, preview, "interfaces_lost", "Effects Lost")
 	FacilityItemText.append_preview_group(lines, preview, "tags_gained", "Tags Gained")
 	FacilityItemText.append_preview_group(lines, preview, "tags_lost", "Tags Lost")
 	return "\n".join(lines)
@@ -1000,4 +1430,35 @@ func _on_salvage_pressed(instance_id: String, readable_identity: String, operati
 		amount,
 		equipped_notice,
 	]
-	_screen.salvage_dialog.popup_centered()
+	var effect := ""
+	for item in _screen.facility_data.get("inventory_equipment",[]):
+		if not item is Dictionary or item.get("instance_id") != instance_id:
+			continue
+		if item.get("source",{}).get("type") in ["campaign_first_reward","campaign_drop"]:
+			if item.get("rune_id") == "breeding_split":
+				effect = "Split Shot"
+			elif item.get("law_id") == "pack_hunt_mark":
+				effect = "Shared Prey"
+		break
+	var warning: CheckBox = _screen.salvage_ack
+	warning.visible = effect != ""
+	warning.set_pressed_no_signal(false)
+	_screen.salvage_dialog.get_ok_button().disabled = warning.visible
+	if warning.visible:
+		warning.text = tr("Destroy %s") % tr(effect)
+		warning.tooltip_text = tr("To keep the effect, wear this item and move it to another drop.")
+		_screen.pending_salvage["protected"] = true
+	var dialog: ConfirmationDialog = _screen.salvage_dialog
+	var subject: Dictionary = _screen.inventory_item_by_id(_screen.facility_data.get("inventory_equipment",[]),instance_id)
+	if _on_road() and not subject.is_empty():
+		dialog.dialog_text = ""
+		dialog.get_label().hide()
+		var page := dialog.get_node_or_null("ItemInspector") as FacilityItemDetailScript.Inspector
+		if not page:
+			page = FacilityItemDetailScript.Inspector.new()
+			dialog.add_child(page)
+		page.present(_screen.facility_data,subject,_screen.item_display_name(subject),
+			FacilityItemDetailScript.item_traits(subject,_affix_families()),_screen.readable_build,_screen.pending_salvage)
+	else:
+		dialog.popup_centered()
+	dialog.get_cancel_button().grab_focus()

@@ -127,14 +127,14 @@ func _check_equipment_comparison_state() -> void:
 		_expect(grid != null and grid.columns == 4 and fixtures._comparison_text(grid).begins_with("Build Stats\nCurrent\nWhen Equipped\n"),
 			"detail state: comparison columns lost their current/replacement meaning")
 		for row in [
-			["Continuation Chance", "61%", "↓ 54%", FacilityScreenScript.ShellThemeScript.WARNING],
+			["Chain Chance", "61%", "↓ 54%", FacilityScreenScript.ShellThemeScript.WARNING],
 			["Damage", "160", "↓ 140", FacilityScreenScript.ShellThemeScript.WARNING],
-			["Health", "112", "↑ 120", FacilityScreenScript.ShellThemeScript.PROXY],
-			["Arrow Chain Lifetime", "34s", "↑ 40s", FacilityScreenScript.ShellThemeScript.PROXY],
+			["Max Health", "112", "↑ 120", FacilityScreenScript.ShellThemeScript.PROXY],
+			["Chain Duration", "34s", "↑ 40s", FacilityScreenScript.ShellThemeScript.PROXY],
 			["Arrow Speed", "682", "↑ 750.2", FacilityScreenScript.ShellThemeScript.PROXY],
 			["Range", "165", "↑ 180", FacilityScreenScript.ShellThemeScript.PROXY],
 			["Turn Time", "0.16s", "↓ 0.12s", FacilityScreenScript.ShellThemeScript.PROXY],
-			["Critical Chance", "5%", "↑ 8%", FacilityScreenScript.ShellThemeScript.PROXY],
+			["Crit Chance", "5%", "↑ 8%", FacilityScreenScript.ShellThemeScript.PROXY],
 		]:
 			fixtures._expect_comparison_row(grid, row[0], row[1], row[2], row[3], failures)
 		_expect(grid != null and grid.get_child_count() == 36,
@@ -157,7 +157,7 @@ func _check_equipment_comparison_state() -> void:
 			local_scroll.scroll_vertical = int(bar.max_value - bar.page)
 			await _settle_frames()
 			var tail := screen.find_child("InterfaceLost", true, false) as Label
-			_expect(tail != null and tail.text.contains("Lost: Breedable Child Arrows, Branch Target History")
+			_expect(tail != null and tail.text.contains("Lost: Split Shot, Shared Prey")
 				and detail.get_global_rect().encloses(tail.get_global_rect())
 				and tail.get_global_rect().position.y >= local_scroll.get_global_rect().end.y\
 				and tail.get_global_rect().end.y <= equip.get_global_rect().position.y,
@@ -173,8 +173,8 @@ func _check_equipment_comparison_state() -> void:
 			var text := screen.find_child("ItemDetailText", true, false) as Label
 			_expect(text != null and text.text.contains("Piercing Arrow Continuation Chance: 61% → 54%")
 				and text.text.contains("Turn Time (Lower Is Better): 0.16 s → 0.12 s")
-				and text.text.contains("Interfaces Gained: Quick Draw")
-				and text.text.contains("Interfaces Lost: Breedable Child Arrows, Branch Target History"),
+				and text.text.contains("Effects Gained: Quick Draw")
+				and text.text.contains("Effects Lost: Split Shot, Shared Prey"),
 				"detail state: complete equipment details lost numeric or interface gains/losses")
 			await _close_build_reference(screen)
 			_expect(backpack.page_index() == page_before and _focus_owner_name(screen) == "FullItemDetails_loot_bow_2",
@@ -220,8 +220,8 @@ func _check_forge_pagination_and_count_copy() -> void:
 			var token_name := "Rewrite Law Token" if cost == 1 else "Rewrite Law Tokens"
 			var browse := screen.find_child("ForgeBrowseSelectionState", true, false) as Label
 			var confirm: Button = screen.get_action_button("ForgeConfirmSelection")
-			_expect(browse != null and browse.text.contains("Selecting costs %d %s\n" % [cost, token_name])
-				and confirm != null and confirm.text == "Confirm Commit · Spend %d %s" % [cost, token_name],
+			_expect(browse != null and browse.text.contains("Forge for %d %s\n" % [cost, token_name])
+				and confirm != null and confirm.text == "Forge  ·  Spend %d %s" % [cost, token_name],
 				"forge browse and commit did not display the exact cost with natural counted-token grammar")
 			for spec in [["ForgePreviousCandidate", "Prev", "Previous Candidate"], ["ForgeNextCandidate", "Next", "Next Candidate"]]:
 				var button: Button = screen.get_action_button(spec[0])
@@ -250,7 +250,7 @@ func _check_new_forge_session_flow() -> void:
 	)
 	screen.present("forge", {}, {}, "", fixtures._forge_snapshot(true))
 	await _settle_frames()
-	_expect(screen.get_visible_text().contains("No future has been forecast") and not screen.get_visible_text().contains("Candidate "),
+	_expect(screen.get_visible_text().contains("Choose an item and a token") and not screen.get_visible_text().contains("Candidate "),
 		"forge session: unrevealed snapshot exposed candidates")
 	_expect(actions.is_empty(), "forge session: first present emitted a domain action")
 	screen.present("forge", {}, {}, "", fixtures._forge_snapshot(true))
@@ -302,7 +302,7 @@ func _check_new_forge_session_flow() -> void:
 	screen.present("forge", {}, {}, "", fixtures._forge_snapshot(true, true, "candidate-2"))
 	await _settle_frames()
 	var text := screen.get_visible_text()
-	_expect(text.contains("Candidate 2 / 2 · Selecting costs 2 Rewrite Law Tokens")
+	_expect(text.contains("Candidate 2 / 2 · Forge for 2 Rewrite Law Tokens")
 		and screen.find_child("ForgeBuildComparison", true, false) != null,
 		"forge session: restored result lost its cost or compact build comparison")
 	var full := screen.get_action_button("ForgeFullResultDetail")
@@ -326,7 +326,7 @@ func _check_new_forge_session_flow() -> void:
 	var cancel: Button = screen.get_action_button("ForgeCancelSelection")
 	if cancel != null: cancel.pressed.emit()
 	_expect(actions == [{"facility": "forge", "action": "forge_cancel", "payload": {"session_id": "forge-session-1"}}]
-		and screen.get_visible_text().contains("Current Future Selected · Ready to Commit"),
+		and screen.get_visible_text().contains("Selected · Ready to forge"),
 		"forge session: cancel did not emit once or mutated the view before an authoritative response")
 	fixtures.free()
 	await _end(screen)
@@ -338,7 +338,7 @@ func _check_readable_filters_and_skill_entry() -> void:
 	data["early_skill_registry"] = {"piercing_arrow": {
 		"name": "Piercing Arrow", "key_bindings": ["Left Mouse Button"], "type": "Active Attack", "target_rule": "Toward the Pointer",
 		"range_rule": "Affected by Targeting and Piercing Arrow Range", "full_effect": "Pierce the target and keep flying; retain the remaining pierces and record the target hit.Pierce the target and keep flying; retain the remaining pierces and record the target hit.Pierce the target and keep flying; retain the remaining pierces and record the target hit.Pierce the target and keep flying; retain the remaining pierces and record the target hit.Pierce the target and keep flying; retain the remaining pierces and record the target hit.Pierce the target and keep flying; retain the remaining pierces and record the target hit.Pierce the target and keep flying; retain the remaining pierces and record the target hit.Pierce the target and keep flying; retain the remaining pierces and record the target hit.", "cooldown_ticks": 12,
-		"duration_ticks": 30, "equipment_parameters": ["p", "critical_chance"], "synergies": ["Breeding Split"], "limitations": ["Target Required"],
+		"duration_ticks": 30, "equipment_parameters": ["p", "critical_chance"], "synergies": ["Split Shot"], "limitations": ["Target Required"],
 	}}
 	(data["resolved_build"] as Dictionary)["final_parameters"]["critical_chance"] = 0.05
 	(data["equip_previews"] as Dictionary)["loot:bow/2"]["final_parameters"]["critical_chance"] = 0.08

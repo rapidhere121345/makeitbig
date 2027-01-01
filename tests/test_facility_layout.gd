@@ -154,7 +154,7 @@ func _run_layout_checks(failures: Array[String]) -> void:
 		and item_scroll.is_ancestor_of(item_copy)
 		and item_copy.text.contains("Ash Longbow") and item_copy.text.contains("Slot: Main Hand")
 		and item_copy.text.contains("Base Stats") and item_copy.text.contains("Piercing Arrow Continuation Chance Tier II")
-		and item_copy.text.contains("Rune: Breeding Split") and item_copy.text.contains("Law: Pack Hunt Mark"),
+		and item_copy.text.contains("Rune: Split Shot") and item_copy.text.contains("Law: Shared Prey"),
 		"facility layout: complete item modal is unbounded, undersized, externally scroll-backed, or missing item facts", failures)
 	if item_dialog != null:
 		item_dialog.get_ok_button().pressed.emit()
@@ -231,12 +231,12 @@ func _run_layout_checks(failures: Array[String]) -> void:
 	await _settle_frames()
 	text = screen.get_visible_text()
 	var forge_reveal: Button = screen.get_action_button("ForgeReveal")
-	_expect(forge_reveal != null and forge_reveal.text == "Forecast with Inscribe Law Tokens · No Tokens Spent Yet"
-		and text.contains("No future has been forecast") and text.contains("Law Tokens"),
+	_expect(forge_reveal != null and forge_reveal.text == "Forecast Inscribe  ·  Free"
+		and text.contains("Choose an item and a token") and text.contains("Law Tokens"),
 		"facility layout: the forge page lost its zero-spend foresight warning or law-token state", failures)
 	_expect(screen.get_action_button("ForgePreviousAffix") == null and screen.get_action_button("ForgeNextAffix") == null
 		and screen.find_child("ForgeStage1Title", true, false).text == "Step 1 · Choose"
-		and screen.find_child("ForgeStage2Title", true, false).text == "Step 2 · Forecast and Commit",
+		and screen.find_child("ForgeStage2Title", true, false).text == "Step 2 · Forecast and Forge",
 		"facility layout: simplified target-and-operation step retained affix controls", failures)
 	_check_logical_layout(screen, host.size, "forge unlocked @1024x576", failures)
 	var short_law := _forge_snapshot(true, true, "candidate-2")
@@ -248,6 +248,14 @@ func _run_layout_checks(failures: Array[String]) -> void:
 	_expect(unaffordable != null and unaffordable.disabled and unaffordable.text.contains("Not Enough Law Tokens")
 		and unaffordable.text.contains("Need 2") and unaffordable.text.contains("Have 1"),
 		"facility layout: an unaffordable selected candidate did not show its needed and held law tallies", failures)
+	var notice := screen.find_child("ForgeBrowseSelectionState", true, false) as Label
+	_expect(notice != null and notice.text.contains("Selected · Not enough tokens") and not notice.text.contains("Ready"),
+		"facility layout: an unfunded change must not advertise readiness", failures)
+	var forecast := screen.find_child("ForgeBuildComparison", true, false) as GridContainer
+	var heading := forecast.get_child(2) as Label if forecast != null and forecast.get_child_count() > 2 else null
+	_expect(heading != null and heading.text == "After forging" and heading.get_line_count() == 1
+		and heading.autowrap_mode != TextServer.AUTOWRAP_OFF and not heading.clip_text,
+		"facility layout: the selected forecast heading must fit at 1024 without disabling wrapping", failures)
 	_check_logical_layout(screen, host.size, "forge short law tally @1024x576", failures)
 
 	screen.present("proxy", {}, {}, "", _proxy_unlocked_snapshot())
@@ -462,7 +470,7 @@ func _run_layout_checks(failures: Array[String]) -> void:
 		"facility layout: the forge stage titles are missing", failures)
 	if stage_one_title != null and stage_two_title != null:
 		var first_screen := Rect2(Vector2.ZERO, host.size)
-		_expect(stage_one_title.text == "Step 1 · Choose" and stage_two_title.text == "Step 2 · Forecast and Commit",
+		_expect(stage_one_title.text == "Step 1 · Choose" and stage_two_title.text == "Step 2 · Forecast and Forge",
 			"facility layout: forge stages lost their two-stage terminology", failures)
 		_expect(stage_one_title.is_visible_in_tree() and stage_two_title.is_visible_in_tree()
 			and first_screen.encloses(stage_one_title.get_global_rect())

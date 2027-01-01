@@ -8,6 +8,14 @@ extends RefCounted
 const EarlyItemRegistryScript = preload("res://src/content/early_item_registry.gd")
 const EarlyInterfaceVocabularyScript = preload("res://src/content/early_interface_vocabulary.gd")
 
+## Describe the number of arrows in each new generation. "Critical" on
+## a hit refers to damage. R = 1 means a steady number of arrows.
+const CHAIN_STATES := {
+	"convergent":["Fading","Fewer arrows each generation, on average."],
+	"critical":["Steady","Each generation replaces itself on average."],
+	"exponential":["Exponential","More arrows each generation, on average."],
+}
+
 const PARAMETER_ORDER: Array[String] = ["p", "T", "v", "d", "turn", "damage", "critical_chance", "max_health"]
 const PARAMETER_LABELS := {
 	"p": "Piercing Arrow Continuation Chance",
@@ -19,6 +27,8 @@ const PARAMETER_LABELS := {
 	"critical_chance": "Critical Chance",
 	"max_health": "Maximum Health",
 }
+const COMPACT_LABELS := preload("res://src/localization/gear_names.gd").STATS
+const EVERLIFE_HINT := "You can’t die. Hits can still push you back or interrupt an attack."
 const SLOT_LABELS := {
 	"main_hand": "Main Hand", "off_hand": "Off Hand", "gloves": "Gloves", "ring_1": "Ring",
 	"ring_2": "Ring", "necklace": "Necklace", "head": "Head", "chest": "Chest",
@@ -33,6 +43,9 @@ const OPERATION_LABELS := {
 const TIER_LABELS: Array[String] = ["", "Tier I", "Tier II", "Tier III", "Tier IV"]
 
 var item_registry: Variant = null
+# Gear still has a base health multiplier after Everlife. The values
+# remain part of the item, but they no longer affect the player.
+var everlife := false
 
 
 func _init(registry: Variant = null) -> void:
@@ -42,6 +55,26 @@ func _init(registry: Variant = null) -> void:
 	var loaded = EarlyItemRegistryScript.new()
 	if loaded.load_all().is_empty():
 		item_registry = loaded
+
+
+static func growth_title(state: String) -> String:
+	return CHAIN_STATES.get(state.to_lower(),["Untested"])[0]
+
+
+static func growth_hint(state: String) -> String:
+	var names: Array = CHAIN_STATES.get(state.to_lower(),[])
+	return names[1] if not names.is_empty() else "Test your equipped gear at Iven’s Range. A gear change can alter your growth."
+
+
+# The live context changes labels only. The stored item stays intact.
+static func immortal(profile: Dictionary) -> bool:
+	return profile.get("immortality", {}).get("unlocked", false)
+
+
+func gear_stat(parameter: String) -> String:
+	if everlife and parameter=="max_health":
+		return "Max Health (inactive)"
+	return COMPACT_LABELS.get(parameter,"Unknown Effect")
 
 
 func parameter_label(parameter: String) -> String:
@@ -135,8 +168,8 @@ func format_candidate_decision_summary(current_values: Dictionary, preview: Dict
 			parameter_changes.append("%s %s" % [_decision_parameter_label(parameter), _format_delta(parameter, before_number, after_number)])
 		if not parameter_changes.is_empty():
 			lines.append("Stats: " + " · ".join(parameter_changes))
-	_append_named_preview_group(lines, preview, "interfaces_gained", "Interfaces Gained", resolved_interface_names)
-	_append_named_preview_group(lines, preview, "interfaces_lost", "Interfaces Lost", resolved_interface_names)
+	_append_named_preview_group(lines, preview, "interfaces_gained", "Effects Gained", resolved_interface_names)
+	_append_named_preview_group(lines, preview, "interfaces_lost", "Effects Lost", resolved_interface_names)
 	var tags_gained := _variant_array(preview.get("tags_gained", []))
 	var tags_lost := _variant_array(preview.get("tags_lost", []))
 	if not tags_gained.is_empty() or not tags_lost.is_empty():
@@ -144,8 +177,8 @@ func format_candidate_decision_summary(current_values: Dictionary, preview: Dict
 	if not lines.is_empty():
 		return "\n".join(lines)
 	if final_values.is_empty() or current_values.is_empty():
-		return "Stat Comparison Missing · No Reported Interface Changes"
-	return "No Stat or Interface Changes"
+		return "Stats unavailable · No effect changes reported"
+	return "No change to stats or effects"
 
 
 func format_modifier(modifier: Dictionary) -> String:
@@ -198,6 +231,22 @@ func format_affix(affix: Dictionary) -> String:
 	var modifier: Dictionary = item_registry.modifier_for_affix(family_id, tier)
 	var effect := format_modifier(modifier) if not modifier.is_empty() else "Incomplete Effect Data"
 	return "%s %s: %s" % [String(definition.get("name", "Unknown Affix")), tier_label(tier), effect]
+
+
+func rune_title(id: String) -> String:
+	return String(_definition("runes",id).get("name","Unknown Rune"))
+
+
+func law_title(id: String) -> String:
+	return String(_definition("laws",id).get("name","Unknown Law"))
+
+
+func rune_description(id: String) -> String:
+	return String(_definition("runes",id).get("semantics",""))
+
+
+func law_description(id: String) -> String:
+	return String(_definition("laws",id).get("semantics",""))
 
 
 func format_rune(rune_id: String) -> String:
@@ -312,7 +361,8 @@ func _format_delta(parameter: String, before: float, after: float) -> String:
 	var delta := after - before
 	var sign_text := "+" if delta > 0.0 else ""
 	if parameter in ["p", "critical_chance"]:
-		return "%s%s percentage points" % [sign_text, _number(delta * 100.0, 2)]
+		var points := _number(delta * 100.0, 2)
+		return sign_text + points + (" percentage point" if points in ["1","-1"] else " percentage points")
 	if parameter in ["T", "turn"]:
 		return "%s%s s" % [sign_text, _number(delta, 4)]
 	if parameter == "v":

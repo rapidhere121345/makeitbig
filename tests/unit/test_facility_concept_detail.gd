@@ -73,6 +73,13 @@ func _capture(file_id: String, route_id: String, size: Vector2i, fixture: Dictio
 		"trace": screen.training_trace_report(),
 	}
 	if route_id == "loadout":
+		var table := screen.find_child("CandidateDecision_*",true,false) as GridContainer
+		_expect(table != null,"loadout: comparison grid disappeared")
+		if table and file_id=="loadout":
+			# A cell can fit its rectangle and still break a word or split
+			# an arrow from the value it qualifies in the measured example.
+			for cell: Label in table.get_children():
+				_expect(cell.get_line_count()==1,"%s: %s must stay on one line" % [size,cell.text])
 		var strip: Control = screen.find_child("OpenSlotStrip", true, false)
 		var comparison: Control = screen.find_child("SlotCompareSection", true, false)
 		var portrait: Control = screen.find_child("LoadoutCharacterPanel", true, false)

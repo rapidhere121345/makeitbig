@@ -16,7 +16,7 @@ const _SHORT_NODE_LABELS := {
 	"mainline_04_hazard_and_forge": "Main Quest 04",
 	"mainline_05_growth_gate": "Main Quest 05",
 	"threshold_colossus": "Threshold Colossus",
-	"auto_certification": "AUTO Trial",
+	"auto_certification": "Auto Trial",
 }
 ## While the first hunt is pending, the header goal names the stand and the
 ## contract itself; the authored story line stays reachable as tooltip context.
@@ -24,8 +24,12 @@ const FIRST_HUNT_OBJECTIVE_TEXT := "Contract Board: First Hunt"
 ## The authored reward a locked page is waiting for. Both the card and the world
 ## marker read this table, so "locked" always names the one real gate.
 const _UNLOCK_REASONS := {
-	"forge": "Needs forge reward",
+	"forge": "Main 04 Forge",
 	"proxy": "First Colossus Kill",
+}
+const STREET_HINTS := {
+	"forge": "Clear Main 04 · Hazards and the Forge",
+	"proxy": "Defeat the Threshold Colossus",
 }
 ## Stable outcome/status tokens become readable copy; anything the
 ## tables do not name is passed through verbatim, so a new save state is never
@@ -69,7 +73,10 @@ func _settlement_text() -> String:
 		return "Latest Result: No Contract Record"
 	var rewards := UiKit.as_dictionary(_hub._last_result.get("rewards", {}))
 	var equipment_count := maxi(0, int(rewards.get("equipment_drop_count", 0)))
-	var drop_summary := "Equipment: %d Items" % equipment_count if equipment_count > 0 else String(_hub._last_result.get("drop", _hub._last_result.get("last_drop", rewards.get("drop_label", rewards.get("drop_id", "None")))))
+	if equipment_count > 0:
+		var outcome := _localized_outcome(String(_hub._last_result.get("outcome", "Unknown")))
+		return "Latest: %s\nEquipment: %d Items" % [outcome,equipment_count] if equipment_count > 1 else "Latest: %s\nEquipment: 1 Item" % outcome
+	var drop_summary := String(_hub._last_result.get("drop", _hub._last_result.get("last_drop", rewards.get("drop_label", rewards.get("drop_id", "None")))))
 	return "Latest: %s\nDrops: %s" % [_localized_outcome(String(_hub._last_result.get("outcome", "Unknown"))), drop_summary]
 
 
@@ -183,15 +190,15 @@ func _next_objective_text() -> String:
 		"mainline_02_priority_under_pressure":
 			return "Contract Board: ranged and charging foes"
 		"mainline_03_first_elite":
-			return "Defeat your first elite for Breeding Split"
+			return "Defeat your first elite for Split Shot"
 		"mainline_04_hazard_and_forge":
 			return "Cross the hazards to unlock Law Token forging"
 		"mainline_05_growth_gate":
-			return "Fix your build and pass the growth threshold"
+			return "Earn the Shared Prey ring"
 		"threshold_colossus":
 			return "Prepare to challenge the Threshold Colossus"
 		"auto_certification":
-			return "Install four Common cores; complete an Auto trial"
+			return "Start the Auto Trial at the East Gate"
 	if bool(_hub._campaign_snapshot.get("early_game_complete", false)):
 		return "Chapter complete: try side contracts"
 	return "Visit the Contract Board"

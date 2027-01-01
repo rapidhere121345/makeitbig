@@ -58,9 +58,9 @@
         "id": "journal_p00_place_by_the_door",
         "entry_type": "Main Story",
         "pages": [
-          "Wind slips through the gap in Hearth Hall's door. Leia has dragged the stool toward the tower. It is too cold to sit there now.",
-          "The old road's cargo labels have worn smooth. A colossus still blocks the depths. The old world left no explanation, only a few machines that still work.",
-          "Mira keeps her shifts, with Leia learning beside her. The Wanderer takes a bow to the outer road to find what still works. A seat will be waiting inside."
+          "Leia folds a second blanket over the stool by the door. By dusk, she has to move it closer to the tower.",
+          "Outside, the names have worn off the freight tags. Some of the old machines still turn. One guards the road into the depths.",
+          "Mira takes the watch. Leia opens the logbook beside her. You take your bow out to the old road."
         ]
       },
       "conversations": [
@@ -69,10 +69,10 @@
           "npc": "mira",
           "title": "Close the Door First",
           "pages": [
-            "Mira: Wanderer, close the door, the wind's getting in. It's cold by the entrance now, so Leia moved the stool to the tower side for the haulers.",
-            "Wanderer: I know the bow and the way home. What's out there that keeps you on watch, shift after shift?",
-            "Mira: Old parts run short, but the tower keeps turning, and no one knows what came before. The colossus blocks the depths, so start outside it and bring back what works.",
-            "Mira: I'll keep the fire. You win us a stretch of road. Check your bow, and come back yourself first."
+            "Mira: Wanderer, shut the door, would you? The heat used to reach that stool.",
+            "Wanderer: I saw Leia move it. How much time have you spent at that pipe tonight?",
+            "Mira: Long enough for my supper to go cold. We're short of parts. Can you open the road for the haulers?",
+            "Mira: Stay this side of the colossus for now. Even if you find nothing, come home."
           ]
         },
         {
@@ -80,9 +80,9 @@
           "npc": "leia",
           "title": "Where the Stool Goes",
           "pages": [
-            "Leia: I used to listen for footsteps by the door. Now the wind gets here first, so the stool has to move inside.",
-            "Mira: That place by the door stays. Come watch the coupling with me. We need hot food and someone ready for the next shift.",
-            "Leia: Then teach me. You find things worth bringing home; I'll learn to look after those who stay."
+            "Leia: I used to sit there and listen for the haulers’ boots. Now all I hear is wind.",
+            "Mira: Leave the spot free. Come here. See that needle above the joint?",
+            "Leia: Two marks lower than last shift. Show me what to do if it drops again."
           ]
         }
       ],
@@ -90,7 +90,7 @@
         {
           "id": "town_p00_door_position",
           "title": "A Seat Moved Inward",
-          "description": "The stool moves toward the tower, but its place by the door is kept. Leia begins learning to watch the coupling."
+          "description": "Leia has moved the stool closer to the tower. She checks the gauge beside Mira."
         }
       ]
     },
@@ -112,27 +112,27 @@
         "id": "journal_p01_outer_road",
         "entry_type": "Main Story",
         "pages": [
-          "The outer road can be walked both ways again. Worn cargo labels and the huge loading grounds still show the freight that once passed through.",
-          "Taren knows the freight road farther in. He wants to know where the bow let you down."
+          "You can hear cart wheels again. On the loading ground, old wheel ruts run four abreast.",
+          "Taren knows the next stretch. He asks where you had to stop and draw twice."
         ]
       },
       "conversations": [
         {
           "id": "talk_p01_taren_route",
           "npc": "taren",
-          "title": "Learn the Outer Road",
+          "title": "A Hauler’s Question",
           "pages": [
-            "Taren: You came back with your bow still in hand. I used to test bows for aim; now I ask if one can bring you home.",
-            "Taren: Farther in are the loading grounds. Don't rush the colossus; learn this stretch first, then tell me where the bow let you down.",
-            "Wanderer: The old road can still be walked. I want gear that fits, and to see how far this bow takes me."
+            "Taren: Good. You got back before the cart. Tell me, where did you need that second shot?",
+            "Taren: The loading ground is wide. A pack can close in while you're drawing.",
+            "Wanderer: I'll watch the distance this time. If I have to back up, I'll tell you where."
           ]
         }
       ],
       "town_changes": [
         {
           "id": "town_p01_outer_road_open",
-          "title": "An Open Round Trip",
-          "description": "The outer salvage road is passable again, so haulers skip one detour. Taren can now explain the way farther in."
+          "title": "One Less Detour",
+          "description": "Taren can take the cart straight to the outer road and bring it back the same way."
         }
       ]
     },
@@ -150,15 +150,15 @@
       "title": "An Unplanned Find",
       "objective": {
         "id": "compare_first_real_find",
-        "text": "Compare your new find with your gear, then go deeper",
+        "text": "Compare your find in Loadout",
         "campaign_node": "mainline_03_first_elite"
       },
       "journal": {
         "id": "journal_p02_unexpected_find",
         "entry_type": "Discovery",
         "pages": [
-          "The gear in your pack still carries the outside cold. It was not on the list. The old world fell apart, but these things still work.",
-          "Oren asks what it can still do. Compare it with what you wear. Getting home matters more than a promising shine."
+          "There's still frost on the straps of your pack. Oren checks the list twice.",
+          "He made a space on the shelf for two things, side by side. The piece you brought back and the one you wear."
         ]
       },
       "conversations": [
@@ -167,8 +167,8 @@
           "npc": "oren",
           "title": "Not on the List",
           "pages": [
-            "Oren: Fresh from outside? Warm your hands. Its old owners are gone, so let's see what it does in your hands.",
-            "Oren: Not on the list doesn't mean useless. Compare it with what you wear; if it gets you home, keep it."
+            "Oren: Warm your hands first. I can't find this one on the list.",
+            "Oren: Put yours beside it. What would you gain by swapping? What would you lose?"
           ]
         }
       ],
@@ -176,7 +176,7 @@
         {
           "id": "town_p02_return_shelf",
           "title": "Room in the Salvage Shed",
-          "description": "The Salvage Shed keeps a shelf for comparing finds. Oren takes in whatever the Wanderer brings home."
+          "description": "Oren clears a shelf in the Salvage Shed so you can lay out two pieces together."
         }
       ]
     },
@@ -194,25 +194,25 @@
       "title": "Write Down the Result",
       "objective": {
         "id": "inspect_growth_report",
-        "text": "Test your build and spot its weak points",
+        "text": "Try changing one thing at Iven’s Range",
         "campaign_node": "mainline_04_hazard_and_forge"
       },
       "journal": {
         "id": "journal_p03_more_then_no_more",
         "entry_type": "Training",
         "pages": [
-          "The first growth observation is on record, with the equipment, talents, and setup you used. Iven keeps it like a road report.",
-          "What you saw tells you what to ask next. Training and reading are not required before you leave."
+          "Iven files the first result with his road reports. He leaves room for the gear and talents that produced it.",
+          "There’s a clean column beside the first. What would happen if you changed just one thing?"
         ]
       },
       "conversations": [
         {
           "id": "talk_p03_iven_where_stopped",
           "npc": "iven",
-          "title": "Keep the Result First",
+          "title": "One Change at a Time",
           "pages": [
-            "Iven: We've kept what you saw. On the old road I mark each stretch I walk, so I know if the road changed or I strayed.",
-            "Wanderer: I'll keep the equipment and setup with it. A fine result alone won't help me when something new appears."
+            "Iven: Same bow. Same distance. Now if the tally changes, we'll know where to look.",
+            "Wanderer: Leave me that column. I have a piece I'd like to try."
           ]
         }
       ],
@@ -220,7 +220,7 @@
         {
           "id": "town_p03_record_desk",
           "title": "A Page at the Record Desk",
-          "description": "Iven files the setup and result of the first observation with his road reports, ready for the next comparison."
+          "description": "Iven slips the first tally into the road book and sharpens his pencil."
         }
       ]
     },
@@ -242,20 +242,20 @@
         "id": "journal_p04_knowing_where_to_look",
         "entry_type": "Main Story",
         "pages": [
-          "After the road's dangers, the next trip has a clearer purpose. Taren helps match the gaps in your setup to likely sources.",
-          "Small signs by the Contract Board list source types, storms, collapses, and ways back. Knowing where to look is not knowing what you'll find.",
-          "Mira keeps the outer watch. Leia's meal sits cold while she waits for relief. Searches and shifts carry the same long winter."
+          "Taren spreads the old freight lists across a bench. You recognize the stamp on your gear.",
+          "The stamps tell you what came through here. What survived the winter?",
+          "On watch, Leia has set her bowl beside the gauge. A skin has formed on the soup."
         ]
       },
       "conversations": [
         {
           "id": "talk_p04_taren_source",
           "npc": "taren",
-          "title": "Which Kind, Not Which Piece",
+          "title": "The Freight Lists",
           "pages": [
-            "Taren: When I test a bow, I start with what feels worst. Try choosing equipment that way. What is this setup actually missing?",
-            "Wanderer: I'll follow the gap, not whatever catches my eye. Each trip should leave something for the next.",
-            "Taren: The Contract Board shows where each kind of old stock turns up, plus collapses and ways back. That spares you some blind searching."
+            "Taren: When you give ground, what's slowing you down? The draw? The wait between shots?",
+            "Wanderer: I want the next arrow back a little sooner. Where would you look?",
+            "Taren: I'd check the board for that kind of gear. I can tell you where it went. What’s left is anyone’s guess."
           ]
         },
         {
@@ -263,17 +263,17 @@
           "npc": "mira",
           "title": "The Watch Goes On",
           "pages": [
-            "Mira: Back to the old road? Your searching gives the Salvage Shed hope. But this warmth must be kept, one shift at a time.",
-            "Mira: Iven brings news, Taren helps with your bow, and Oren takes in what you find. Don't carry the whole town. Walk today's stretch well."
+            "Mira: Going out again? Leave your wet things here. I'll hang them by the fire.",
+            "Mira: Taren has the roads. Oren has the repairs. You can put that pack down for a minute."
           ]
         },
         {
           "id": "talk_p04_leia_cold_meal",
           "npc": "leia",
-          "title": "A Meal by the Station",
+          "title": "Soup Beside the Gauge",
           "pages": [
-            "Leia: My meal's gone cold by the station. I used to watch the door for someone coming home. Now I see how long Mira waits for relief.",
-            "Leia: I can't take a whole shift yet, but I can watch for now. When Mira comes, I'll give her the readings and warm my food."
+            "Leia: I used to wonder why Mira always ate cold soup. Now it's my turn to watch the needle.",
+            "Leia: I'll give her the readings when she gets here. Think the fire's still hot enough for this bowl?"
           ]
         }
       ],
@@ -281,7 +281,7 @@
         {
           "id": "town_p04_route_board",
           "title": "Sources on the Board",
-          "description": "The Contract Board's signs list source types, risks, and ways back. The watch keeps its usual shifts on the outer stretch."
+          "description": "Taren pins his notes by the Contract Board. Each route lists the gear you might find and the risks along the way."
         }
       ]
     },
@@ -303,9 +303,9 @@
         "id": "journal_p05_what_to_keep",
         "entry_type": "Choice",
         "pages": [
-          "At the Tempering Anvil, things can be kept or taken apart. Oren values the work old objects still do. The choice is yours.",
-          "Mira relieves Leia so she can warm her meal. Before leaving the station, Leia reports her readings and asks what she doesn't understand.",
-          "What makes a bow grow cannot repair the tower. Oren tends the outer parts he knows while you ready your gear."
+          "Oren sets a piece of chalk beside the anvil. A white line across a buckle means he's had a look.",
+          "Mira takes the watch. Leia has one question left before she goes to warm her soup.",
+          "The tower joint gets its own mark. Oren can mend the outer casing. He leaves the inner bolts alone."
         ]
       },
       "conversations": [
@@ -314,9 +314,9 @@
           "npc": "oren",
           "title": "Don't Salvage This Yet",
           "pages": [
-            "Oren: Don't rush to take it apart. Whole doesn't always mean useful; old doesn't always mean rubbish.",
-            "Wanderer: I'll see which setup it fits before I keep or change it. If I take it apart, I want to know what I'm losing.",
-            "Oren: Before you reforge, look at what the hammer leaves you. Keep what travels with you; salvage the rest for materials."
+            "Oren: Wait. I marked that one for a second look. See the mark on the buckle?",
+            "Wanderer: I'll try it with the rest of my gear. I want to know what I'd be giving up.",
+            "Oren: Try the forecast at the anvil. If you still want to salvage it, do that in Loadout."
           ]
         },
         {
@@ -324,17 +324,17 @@
           "npc": "mira",
           "title": "Let the Gloves Dry",
           "pages": [
-            "Mira: Leave those wet gloves by the hearth. Take your time with the equipment; I'll watch the coupling for Leia.",
-            "Mira: She fears one missed glance will cost us. Covering her shift gives her time for a hot meal."
+            "Mira: Leave those wet gloves by the hearth. I'm taking over for Leia.",
+            "Mira: She keeps asking how long she's allowed to look away. Long enough for a hot meal, I told her."
           ]
         },
         {
           "id": "talk_p05_leia_handoff",
           "npc": "leia",
-          "title": "Ask Before You Leave",
+          "title": "The Second Reading",
           "pages": [
-            "Leia: Mira came to relieve me. I gave her the readings and asked what I wasn't sure of. A handover isn't just saying all's fine.",
-            "Leia: I'm learning to take over the work others leave. This time I know why it's safe to leave the station."
+            "Leia: I asked Mira why the needle jumped when the pipe went quiet.",
+            "Leia: She came over to listen. We took a second reading together. Now I can go eat."
           ]
         },
         {
@@ -342,8 +342,8 @@
           "npc": "oren",
           "title": "The Part I Know",
           "pages": [
-            "Oren: I know the outside of that old coupling. When it wears down, I can mend it bit by bit.",
-            "Oren: But what works on a bow can't be fitted to the tower. No one has seen how it connects inside."
+            "Oren: These dents tell me how the outer joint was fitted. I could make you another one.",
+            "Oren: Inside? I haven't opened it. Even your best bow can't tell us what's safe to put in there."
           ]
         }
       ],
@@ -351,7 +351,7 @@
         {
           "id": "town_p05_salvage_corner",
           "title": "A Salvage Corner Takes Shape",
-          "description": "Finds awaiting salvage and their records gather beside the Tempering Anvil. Oren weighs their uses; you decide what to keep. Leia asks her questions before handing over."
+          "description": "Oren keeps the chalked pieces beside the anvil. Leia and Mira put both readings in the log."
         }
       ]
     },
@@ -376,9 +376,9 @@
         "id": "journal_p06_first_real_difference",
         "entry_type": "Growth",
         "pages": [
-          "Under these conditions, each generation of arrows outnumbers the last. That is exponential growth, earned by your whole setup. The shared lifetime is still counting down.",
-          "Iven keeps the full conditions beside the fragmentary old markings. The discovery brings confidence, not an explanation of the catastrophe.",
-          "Mira leaves a meal in the hall, and the tower's shifts go on. Growth in battle and heat in town rest on different conditions."
+          "For the first time, each arrow leads to more than one new arrow on average. The count grows exponentially until time runs out.",
+          "Iven copies the whole setup onto a fresh sheet. A scrap of much older paper shows the same branching lines.",
+          "Mira finds you tracing the lines with a finger. She slides a bowl across the table."
         ]
       },
       "conversations": [
@@ -387,9 +387,9 @@
           "npc": "iven",
           "title": "The Earlier Pieces Matter Too",
           "pages": [
-            "Iven: Each generation of arrows outnumbers the last. At a fork in the road, I always wish for one more way out.",
-            "Wanderer: The whole setup did it together. I want to see how much road it can open.",
-            "Iven: Keep the whole setup. I'll point out the dangers I can see; you ready your bow."
+            "Iven: There. More arrows in the next generation, on average. Which piece did you change last?",
+            "Wanderer: That last piece needs the others. What if I take one of the earlier ones off?",
+            "Iven: Then I need the whole list. Even the things you wore yesterday."
           ]
         },
         {
@@ -397,8 +397,8 @@
           "npc": "mira",
           "title": "A Meal in the Hall",
           "pages": [
-            "Mira: I left you a meal in the hall. They say your arrows kept multiplying. That gives me hope too.",
-            "Mira: Sit awhile. We'll keep our turns at the tower, and Leia's learning. Next time, people behind you will keep this warmth."
+            "Mira: Iven came running in for more paper. I take it the bow's working?",
+            "Mira: Sit with me a minute. I want to hear what all those arrows sounded like."
           ]
         },
         {
@@ -406,8 +406,8 @@
           "npc": "iven",
           "title": "Leave the Gaps",
           "pages": [
-            "Iven: Only a date's last digit remains on the old markings. Did people back then see growth like this too?",
-            "Iven: I haven't found the missing link. Keep both records, gaps and all. Trust what you've seen, not a guess."
+            "Iven: The lines on this scrap look like yours. Only the last digit of the date survived.",
+            "Iven: Did they see the same thing? I'll leave that space blank."
           ]
         }
       ],
@@ -415,7 +415,7 @@
         {
           "id": "town_p06_warm_meal",
           "title": "One More Hot Meal",
-          "description": "Mira sets aside a hot meal for the salvager. The residents keep their usual tower shifts."
+          "description": "Mira sets a bowl beside the new records. Leia reads the gauge aloud."
         }
       ]
     },
@@ -430,16 +430,16 @@
       "title": "Threshold Colossus",
       "objective": {
         "id": "configure_first_auto",
-        "text": "Sort the four white cores and prepare a starter proxy",
+        "text": "See how the four cores work at the Proxy Bay",
         "campaign_node": ""
       },
       "journal": {
         "id": "journal_p07_threshold_colossus",
         "entry_type": "First Kill",
         "pages": [
-          "The Threshold Colossus has fallen. Layer on layer of reinforcement crosses the gate, and no one knows what it was meant to keep out. The salvage road is open.",
-          "The first-kill rewards include four white cores, enough to start a proxy. The road is open; what comes next is your choice.",
-          "Back in the hall, wind still slips through the door. Mira keeps watch and the stool stays by the tower. The haulers have a shorter route, but the tower won't repair itself."
+          "The Threshold Colossus has fallen. Behind it, three sets of hinges on a single gate. What took that much iron to keep out?",
+          "Oren fits the four cores from the Colossus. The proxy takes three steps, stops, and waits for you.",
+          "The road is shorter now. The walk from the door to a warm seat is just as long."
         ]
       },
       "conversations": [
@@ -448,9 +448,9 @@
           "npc": "taren",
           "title": "Beyond the Gate",
           "pages": [
-            "Taren: You made it beyond the gate? I remember the layers of reinforcement and the colossus standing guard.",
-            "Wanderer: I did. The old scars are still there. The gear I found along the way carried me through.",
-            "Taren: Then I'll update the source signs. One less detour for the haulers. Go warm your hands; I'll write the cargo list."
+            "Taren: Past the gate? Both ways?",
+            "Wanderer: Both ways. There's room for a cart.",
+            "Taren: Hand me the list. I can strike a whole stretch off tomorrow's run."
           ]
         },
         {
@@ -458,9 +458,9 @@
           "npc": "mira",
           "title": "The Road Is Open",
           "pages": [
-            "Mira: The colossus no longer guards the depths. When word reached the hall, I thought of the wind it would spare the haulers.",
-            "Mira: The coupling still needs watching, and someone will be on duty tonight. That much I can promise.",
-            "Mira: Now you're home, sit down. Someone should bring a bowl to the one who opened the road."
+            "Mira: The haulers will miss the worst of the wind now. That bend used to take half the morning.",
+            "Mira: The joint still needs watching. I'll be here tonight.",
+            "Mira: Hold still a moment. It's hard to put a bowl in your hands when you're halfway out the door."
           ]
         },
         {
@@ -468,8 +468,8 @@
           "npc": "oren",
           "title": "Don't Dismantle It Yet",
           "pages": [
-            "Oren: The road's open, so we can reach the Winterwatch Tower's casing. That will keep me busy.",
-            "Oren: We don't know the connections inside, so leave the tower intact. Keep or salvage ordinary equipment as you see fit."
+            "Oren: That gives me a way to reach the casing on Winterwatch Tower. I can mend it.",
+            "Oren: Leave the inner bolts alone. I still don't know what's on the other side."
           ]
         },
         {
@@ -477,9 +477,9 @@
           "npc": "leia",
           "title": "Leave the Stool Here",
           "pages": [
-            "Leia: When I heard the colossus fell, I looked at this stool first. Today you really cleared the road.",
-            "Leia: It's still cold by the door, so the stool stays near the tower. Opening the road is your work; warming your hands is ours.",
-            "Leia: Next time someone comes through that door, I'll tell them where to sit before asking about the outside."
+            "Leia: When Taren told me you’d beaten the colossus, I went straight for the stool.",
+            "Leia: Then I sat by the door for a minute. Still cold.",
+            "Leia: So I brought it back here. Sit down. I'll take your coat."
           ]
         }
       ],
@@ -487,7 +487,7 @@
         {
           "id": "town_p07_recovery_road",
           "title": "The Salvage Road Opens",
-          "description": "The colossus no longer blocks the direct salvage route. The coupling still needs watching, and the stool stays by the tower."
+          "description": "Taren takes the cart through the gate. Leia sets the stool by the tower again."
         }
       ]
     },
@@ -505,44 +505,44 @@
       "title": "Let It Follow the Plan",
       "objective": {
         "id": "finish_contemporary_recovery",
-        "text": "Set up slot 1 and complete a basic Auto assessment",
+        "text": "Take the Auto Trial at the East Gate",
         "campaign_node": "auto_certification"
       },
       "journal": {
         "id": "journal_p08_let_it_follow_the_plan",
         "entry_type": "Auto",
         "pages": [
-          "The four white cores can support a starter proxy. With four white cores, the proxy uses slot 1 only. Choose a setup and run a basic Auto assessment.",
-          "Taren wants fewer blind trips. Oren tends the chassis, and Iven waits for real results. A plan still has to match what the proxy can do this time.",
-          "Leia compares what she sees with the last shift's readings and calls Mira when they differ. Taking charge starts with seeing clearly."
+          "Taren marks a crate in the freight yard. One trip out, one crate back. A first job for the proxy.",
+          "Oren checks the knee joints. Iven draws two columns for the trial. Where did the proxy stop? Where did it shoot?",
+          "At the tower, Leia compares the needle with the last shift’s entry. She calls Mira over to check the difference."
         ]
       },
       "conversations": [
         {
           "id": "talk_p08_iven_which_step",
           "npc": "iven",
-          "title": "Start with What It Can Do",
+          "title": "Watch Its Feet",
           "pages": [
-            "Iven: Four white cores can start a proxy, but the old road must be tested a stretch at a time. Give it a plan it can carry out now.",
-            "Wanderer: I'll set up slot 1 and choose the basic assessment. Whether it follows my plan depends on this trip's result."
+            "Iven: Four cores. Watch the sight turn. Which target do you think it'll pick?",
+            "Wanderer: You watch the sight. I'll watch its feet. Let's try it on the road."
           ]
         },
         {
           "id": "talk_p08_leia_compare",
           "npc": "leia",
-          "title": "Following Still Means Checking",
+          "title": "A Change on the Dial",
           "pages": [
-            "Leia: You're having the proxy follow a plan. I bring the last shift's readings to the coupling and ask if anything has changed.",
-            "Leia: If it doesn't match, I call Mira. I can take a little work, not a whole shift yet."
+            "Leia: That needle should be level with the scratch in the brass. It's a little low.",
+            "Leia: It was steady yesterday. I'm waking Mira before I touch anything."
           ]
         },
         {
           "id": "talk_p08_oren_proxy_mount",
           "npc": "oren",
-          "title": "Chassis and Setup",
+          "title": "A Strip of Red Cloth",
           "pages": [
-            "Oren: I can check the chassis fittings. You decide what setup goes inside.",
-            "Oren: Let it do the stretch it can handle first. If it saves one round trip, we gain time for the town."
+            "Oren: The knees hold. I tied that red strip on so I can see it coming through the snow.",
+            "Oren: If it brings that crate home, Taren gets an evening off. Worth a little cloth."
           ]
         },
         {
@@ -550,8 +550,8 @@
           "npc": "taren",
           "title": "Choose a Short Route First",
           "pages": [
-            "Taren: When I test a new bow, the first arrow doesn't go to the farthest target. Pick a short route the proxy can handle.",
-            "Taren: I want fewer blind cargo runs, not another thing to chase after. The colossus is down, but we still have to learn this road."
+            "Taren: First time I test a bow, I stand close enough to find the arrow again.",
+            "Taren: Same goes for this thing. One crate. I want to see it come back."
           ]
         }
       ],
@@ -559,7 +559,7 @@
         {
           "id": "town_p08_proxy_bay",
           "title": "A Starter Proxy Bay",
-          "description": "Four white cores are fitted to the proxy chassis. Each resident tends the part they know; the plan stays with you."
+          "description": "Four cores hum in the chassis. Oren ties a strip of red cloth to the leg so he can see it through the snow."
         }
       ]
     },
@@ -577,17 +577,17 @@
       "title": "Passage Restored",
       "objective": {
         "id": "chapter_one_epilogue",
-        "text": "Return to the hall for a hot meal",
+        "text": "There’s a place for you at the table",
         "campaign_node": ""
       },
       "journal": {
         "id": "journal_p09_open_again",
         "entry_type": "Daily Life",
         "pages": [
-          "The basic Auto assessment is complete, and the Salvage Shed records that this delivery can go direct. The blocked road is open, and the haulers face one less journey in the wind.",
-          "The stool moves a little closer to the door, though it is still colder there. Mira keeps watch, and Leia goes to serve hot food.",
-          "Iven keeps the record, Taren puts away the cargo list, and Oren keeps his tools ready. The tower is not fully repaired, but the road ties their days together.",
-          "The Wanderer has a way to keep traveling and a place to return to. The first chapter ends with this hot meal."
+          "The crate came back dry. Taren crossed a trip off the night roster and left his boots by the door.",
+          "The outer joint holds. Leia moves the stool a handspan closer to the door. She tries it, then leaves it there.",
+          "Mira has the watch. Oren hangs his tools up within reach. Iven comes to the table without his book.",
+          "The proxy can walk the old road now. For once, you're here while the soup is hot."
         ]
       },
       "conversations": [
@@ -596,9 +596,9 @@
           "npc": "mira",
           "title": "Eat First",
           "pages": [
-            "Mira: The assessment's done, and the Salvage Shed can mark this delivery direct. The outer stretch is holding.",
-            "Mira: It's still cold by the door, and the tower isn't whole. But you opened the road, and everyone took up their part.",
-            "Mira: Eat first. Tonight, not every word has to become the next errand. You belong at this table too."
+            "Mira: The outer section is holding. I can hear the pipes from here.",
+            "Mira: The inside? We've never opened it. That can wait until morning.",
+            "Mira: Eat first. That place at the table is yours."
           ]
         },
         {
@@ -606,9 +606,9 @@
           "npc": "leia",
           "title": "A Little Closer",
           "pages": [
-            "Leia: We can move the stool a little toward the door again. It's still cold there, so here is far enough.",
-            "Leia: Mira's still at the station. I'll serve the food, then make sure I understand this shift.",
-            "Leia: You found things we could use. I found something I could do too. Come, sit down."
+            "Leia: A handspan. That's how far I moved it back. Any farther and my feet get cold.",
+            "Leia: Mira's still on watch. I'll take her a bowl when I've filled yours.",
+            "Leia: Sit down, will you? I want to see if I got the distance right."
           ]
         },
         {
@@ -616,9 +616,9 @@
           "npc": "iven",
           "title": "Record This Stretch",
           "pages": [
-            "Iven: The assessment result is filed, and we know more about where the old road leads. Before, I could only point to a stretch of snow.",
-            "Iven: Now I can tell the next traveler about the part you've walked. We'll leave the unknown parts blank.",
-            "Iven: I'll sit in the hall tonight too. The records can stay on the desk; no one has to guard the paper forever."
+            "Iven: The spot where the proxy stopped is here. I used to draw a snowdrift there.",
+            "Iven: I'll mark the turn for the next traveler. The rest stays blank until somebody walks it.",
+            "Iven: You go ahead. I'm coming too. Let me put the book away."
           ]
         },
         {
@@ -626,8 +626,8 @@
           "npc": "taren",
           "title": "Direct Delivery This Time",
           "pages": [
-            "Taren: The shed says this delivery can go direct. We'll still check each load, but today's entry should say the detour is gone.",
-            "Taren: I've tested plenty of bows. What I remember most is you returning with your gear, again and again."
+            "Taren: See that line through my name? That was tonight's run.",
+            "Taren: I can't remember the last time I got my boots off before dark."
           ]
         },
         {
@@ -635,8 +635,8 @@
           "npc": "oren",
           "title": "Keep the Tools Ready",
           "pages": [
-            "Oren: Keep the tools ready and compare a few more shifts' readings. One night's celebration won't make old things mend themselves.",
-            "Oren: I'll look at what you bring back for the uses it still has. Tonight, go eat."
+            "Oren: I'll check the joint again in the morning. My tools are right here if you need them.",
+            "Oren: And if you see a strip of red cloth drying by the fire, leave it. I need it tomorrow."
           ]
         }
       ],
@@ -644,7 +644,7 @@
         {
           "id": "town_p09_direct_delivery",
           "title": "Direct Delivery This Time",
-          "description": "The Salvage Shed notes this delivery as direct. Heating on the outer stretch holds for now. The stool is a little nearer the door, and tools and watchkeepers stay ready."
+          "description": "The Salvage Shed records a direct delivery. The outer joint holds. The stool is one handspan closer to the door."
         }
       ]
     }
@@ -682,7 +682,7 @@
       },
       "objective": {
         "id": "compare_first_real_find",
-        "text": "Compare your new find with your gear, then go deeper",
+        "text": "Compare your find in Loadout",
         "campaign_node": "mainline_03_first_elite"
       }
     },
@@ -694,7 +694,7 @@
       },
       "objective": {
         "id": "inspect_growth_report",
-        "text": "Test your build and spot its weak points",
+        "text": "Try changing one thing at Iven’s Range",
         "campaign_node": "mainline_04_hazard_and_forge"
       }
     },
@@ -742,7 +742,7 @@
       },
       "objective": {
         "id": "configure_first_auto",
-        "text": "Sort the four white cores and prepare a starter proxy",
+        "text": "See how the four cores work at the Proxy Bay",
         "campaign_node": ""
       }
     },
@@ -757,7 +757,7 @@
       },
       "objective": {
         "id": "finish_contemporary_recovery",
-        "text": "Set up slot 1 and complete a basic Auto assessment",
+        "text": "Take the Auto Trial at the East Gate",
         "campaign_node": "auto_certification"
       }
     },
@@ -772,7 +772,7 @@
       },
       "objective": {
         "id": "chapter_one_epilogue",
-        "text": "Return to the hall for a hot meal",
+        "text": "There’s a place for you at the table",
         "campaign_node": ""
       }
     }
@@ -782,7 +782,7 @@
       "title": "More, Then No More",
       "journal_pages": [
         "Iven pencilled a branch beside the first shot. A few turns later the page went blank.",
-        "This build loses arrows on average. Iven left the next column open for a second try."
+        "Each generation has fewer arrows on average. Iven leaves the next column blank for another try."
       ],
       "conversation_pages": [
         "Iven: See this gap? I expected another mark here.",

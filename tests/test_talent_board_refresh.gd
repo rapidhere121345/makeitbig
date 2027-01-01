@@ -120,7 +120,7 @@ func _check_board(screen: Control, state: RefCounted, spent: int, expected_gates
 	var refund := screen.find_child("RefundTalentButton", true, false) as Button
 	_expect(refund.disabled == (spent == 0), "selected refund availability follows authoritative withdrawal")
 	var first_fill := (selected.get_theme_stylebox("normal") as StyleBoxFlat).bg_color
-	_expect(first_fill == (Board.COPPER_BRIGHT if spent > 0 else Board.SLATE_DEEP), "visible allocation fill follows authority")
+	_expect(first_fill == (Board.LEARNED if spent > 0 else Board.SLATE_DEEP), "visible allocation fill follows authority")
 
 func _check_skill_and_edges(state: RefCounted) -> void:
 	var screen = Facility.new()

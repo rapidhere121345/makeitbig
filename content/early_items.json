@@ -85,9 +85,9 @@
   ],
   "runes": [
     {
-      "id": "breeding_split", "name": "Breeding Split", "skill_id": "piercing_arrow",
+      "id": "breeding_split", "name": "Split Shot", "skill_id": "piercing_arrow",
       "provides_interface": "breedable_event",
-      "semantics": "Successful continuation creates a child arrow that can reproduce further; parent and child share the lineage expiry time."
+      "semantics": "Pair with Shared Prey to send two arrows on a successful chain. Both share the original timer."
     },
     {
       "id": "branch_scale", "name": "Branch Tally", "skill_id": "hunter_mark",
@@ -97,15 +97,15 @@
     {
       "id": "afterimage_extension", "name": "Fleeting Shadow", "skill_id": "dash",
       "provides_interface": "lineage_lifetime_pause",
-      "semantics": "Pause existing arrow lineage lifetimes during Dash."
+      "semantics": "Pause the chain timer during a dash."
     }
   ],
   "laws": [
     {
-      "id": "pack_hunt_mark", "name": "Pack Hunt Mark",
+      "id": "pack_hunt_mark", "name": "Shared Prey",
       "requires_interfaces": ["breedable_event"],
       "provides_interface": "branch_target_history",
-      "semantics": "Track hit history separately for each arrow branch against the Hunter's Mark target only; shared expiry is unchanged."
+      "semantics": "Unlocks repeated splits with Split Shot. Both branches can hit the same enemy."
     }
   ],
   "item_instances": [

@@ -10,6 +10,7 @@ const ShellThemeScript = preload("res://src/presentation/shell_theme.gd")
 const StyleScript = preload("res://src/presentation/arena_hud/hud_style.gd")
 const CellsScript = preload("res://src/presentation/arena_hud/hud_skill_cells.gd")
 
+const Note := preload("res://src/presentation/arena_hud/skill_note.gd")
 const Glyph := preload("res://src/presentation/hud_glyph.gd")
 const TOP_BAR_HEIGHT: float = 86.0
 const TOP_PANEL_HEIGHT: float = 76.0
@@ -93,7 +94,8 @@ func build() -> void:
 	_hud._hero_health_bar.show_percentage = false
 	StyleScript.style_progress(_hud._hero_health_bar, Color("6ed7bf"))
 	StyleScript.place(hero_layout, _hud._hero_health_bar, Rect2(84, 32, 252, 13))
-	StyleScript.meter_ticks(_hud._hero_health_bar, 5)
+	if not _hud.compact:
+		StyleScript.meter_ticks(_hud._hero_health_bar, 5)
 	_hud._hero_status_label = _style.named_label("HeroStatusLabel")
 	_hud._hero_status_label.add_theme_font_size_override("font_size", 18)
 	_hud._hero_status_label.clip_text = true
@@ -157,7 +159,8 @@ func build() -> void:
 	_hud._boss_health_bar.show_percentage = false
 	StyleScript.style_progress(_hud._boss_health_bar, StyleScript.COLOR_WARNING)
 	StyleScript.place(boss_layout, _hud._boss_health_bar, Rect2(12, 30, 456, 10))
-	StyleScript.meter_ticks(_hud._boss_health_bar, 4)
+	if not _hud.compact:
+		StyleScript.meter_ticks(_hud._boss_health_bar, 4)
 	_hud._boss_state_label = _style.muted_label("")
 	_hud._boss_state_label.name = "BossStateLabel"
 	_hud._boss_state_label.add_theme_font_override("font", ShellThemeScript.body_font())
@@ -280,17 +283,19 @@ func build() -> void:
 	var action_row := GridContainer.new()
 	action_row.name = "ActionRow"
 	action_row.columns = 6 if _hud.compact else 4
-	action_row.add_theme_constant_override("h_separation", 8)
+	action_row.add_theme_constant_override("h_separation", 0 if _hud.compact else 8)
 	action_row.add_theme_constant_override("v_separation", 0)
 	StyleScript.place(action_layout, action_row, Rect2(0.0, 0.0, ACTION_BAR_CONTENT_WIDTH, 100.0))
 	for slot in CellsScript.SKILL_SLOTS:
 		action_row.add_child(_hud._cells.build_cell(slot))
 	if _hud.compact:
+		action_row.set_anchors_preset(Control.PRESET_CENTER_TOP)
 		for key in RangerSkillRules.TECHNIQUES:
 			var rule: Dictionary = RangerSkillRules.TECHNIQUES[key]
 			var button: Button = _hud._cells.build_cell({"node_name":key, "slot_id":key, "title":rule.title})
 			button.hide()
 			action_row.add_child(button)
+		_hud.add_child(Note.new(action_row))
 	## The one transient strip on the default screen: anchored bottom-left of the
 	## action dock, so an invalid-action hint is readable without ever covering
 	## the icons, the pause button, or the opening-room banner. The label sizes
@@ -313,4 +318,7 @@ func build() -> void:
 		input_feedback_card.add_theme_stylebox_override("panel", StyleScript.transparent_panel_style())
 		input_feedback_card.offset_left = 336
 		input_feedback_card.offset_right = 944
+		# Keep the action cue between the snow line and the Quickdraw crests.
+		input_feedback_card.offset_top = -179
+		input_feedback_card.offset_bottom = -147
 	_hud.set_summary_visible(false)

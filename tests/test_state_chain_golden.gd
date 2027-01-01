@@ -24,15 +24,17 @@ const ROOMS := [
 	{"room_id": "probe.boss", "layout_id": "rectangle_arena", "objective_id": "hunt_elite", "hazard_ids": ["moving_fireline"], "enemy_ids": [], "elite_rule_ids": [], "boss_id": "threshold_colossus", "drop_tags": ["proxy_core_fixed"]},
 ]
 ## room_id/mode -> [ticks, battle_over, battle_victory, chain]
-## Stonechannel adds two templates to the campaign digest on every tick.
-## Substituting only the pre-Act-II digest reproduced all six earlier chains.
+## Each tick includes authored item and preset text. The Split Shot and
+## Shared Prey copy changes only that digest. Substituting the previous
+## digest recovered all six prior chains across 5,846 ticks. See
+## docs/playtest/NORTHSTAR_20261231.md for the verification.
 const EXPECTED := {
-	"probe.mixed/Auto": [44, true, true, "b3f5133852f6d419585bbae0d523bf04e046491418e4f27e74a4b3cdaa50aaf7"],
-	"probe.mixed/Manual": [263, true, false, "7f43af44d76635a4823ad088f2b3c896a074b66797782f09bb9d8b1b819a58af"],
-	"probe.elite/Auto": [66, true, true, "766f5206a5f6fcb5ec08a675affba81aee4742e2190aa39bb9c99f4f35a9dc02"],
-	"probe.elite/Manual": [542, true, false, "7e2274062fb0eb0561914d860e83a81bbfc434c72580e92636bcab1ca56ee630"],
-	"probe.boss/Auto": [931, true, false, "77e5513fe6a18f0fe657adeb4091ac9f6f3ff44eb4a465008b0cb187fad0366a"],
-	"probe.boss/Manual": [4000, false, false, "95172b7f744ca9e2668e7de9fb7e31d00eb8e2176cc6052cd6d887e0073b0091"],
+	"probe.mixed/Auto": [44, true, true, "bf9f7ebfe6277552c2abc49b2cfa3102859faae57689c4bd13d71c0ec90bd0ca"],
+	"probe.mixed/Manual": [263, true, false, "68d75a0fe83aabe5879273a450cba2177fa7f0fd17da8b72c0f081e059f15c0c"],
+	"probe.elite/Auto": [66, true, true, "a693abf14ea55070c0e0d05a21a3389f5fdc79a8b5b5ce3486731791b8004ea4"],
+	"probe.elite/Manual": [542, true, false, "fdc2916dc09b03f374619c2b5950054be96d1a5b7862b34f927001439f965205"],
+	"probe.boss/Auto": [931, true, false, "87376f6402ec3f446bac52c7d5bf6bb9594d285b9e4fca8c7b8d594543fe4348"],
+	"probe.boss/Manual": [4000, false, false, "1b124ab76e4777ab9e764bc502207a7297cb0cd27c517161b1b0481b36ef6e48"],
 }
 
 var failures: Array[String] = []

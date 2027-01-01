@@ -20,6 +20,10 @@ func _run() -> void:
 		audio._dodge_stream(),
 		audio._blocked_stream(),
 		audio._death_stream(),
+		audio._texture_stream(0.19, 1560, 0.07, 2),
+		audio._texture_stream(0.16, 160, 0.68, 1),
+		audio._texture_stream(0.26, 510, 0.50, 4),
+		audio._texture_stream(0.28, 2210, 0.32, 5),
 	]
 	for stream in streams:
 		_expect(stream is AudioStreamWAV, "synthesis did not return a WAV stream", failures)
@@ -31,6 +35,16 @@ func _run() -> void:
 			onset_peak = maxi(onset_peak, absi(stream.data.decode_s16(index * 2)))
 		_expect(onset_peak > 100, "cue starts with an audible-latency block of silence", failures)
 		_expect(stream.get_length() <= 0.31, "combat cue exceeds short feedback duration", failures)
+
+	const Road := preload("res://src/presentation/road_audio.gd")
+	for id in ["boots","hammer","coal","bow","wire","drum","chime"]:
+		var voice := Road.sample(id)
+		var pcm := voice.data
+		var peak := 0
+		for i in range(0,pcm.size(),40):
+			peak = maxi(peak,absi(pcm.decode_s16(i)))
+		_expect(peak > 100 and voice.format == AudioStreamWAV.FORMAT_16_BITS and voice.mix_rate == Road.RATE, "missing voice " + id, failures)
+		_expect(pcm.decode_s16(0) == 0 and pcm.decode_s16(pcm.size()-2) == 0,"hard cutoff " + id,failures)
 
 	var before: Dictionary = audio.report().duplicate(true)
 	audio.handle_event({"event_id": 2, "type": "action_accepted"})

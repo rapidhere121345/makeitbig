@@ -8,6 +8,8 @@ extends RefCounted
 ## materialization and settlement transition.  This adapter preserves the
 ## room-facing protocol used by the game shell without keeping a second ledger.
 
+const Roads := preload("res://src/systems/farther_along.gd")
+const Names := preload("res://src/localization/gear_names.gd")
 const AuthorityScript := preload("res://src/runtime/combat/combat_room_loot_rebuild.gd")
 const GeneratorScript := preload("res://src/systems/equipment_drop_generator.gd")
 const PlacementPortScript := preload("res://src/runtime/world/room_loot_placement_port.gd")
@@ -21,7 +23,7 @@ const CACHE_RADIUS := 24.0
 const CACHE_LEFT_BEHIND := 365.0
 
 var _authority: TargetCombatRoomLoot = null
-var _base_items := {}
+var _items: EarlyItemRegistry
 var _bonus_only := false
 var _left_caches := {}
 
@@ -33,7 +35,7 @@ class CachePlacement extends PlacementPortScript:
 
 func reset() -> void:
 	_authority = null
-	_base_items = {}
+	_items = null
 	_bonus_only = false
 	_left_caches.clear()
 
@@ -62,9 +64,11 @@ func arm_caches(room: Dictionary, root_seed: int, quality: int) -> Dictionary:
 	if not items.load_all().is_empty():
 		return CoreResult.failure("loot_item_registry_unavailable")
 	var previous := _authority
+	var original := _items
 	var configured := configure(armed, String(room.get("room_id", "")), root_seed, items, CachePlacement.new())
 	if not bool(configured.get("ok", false)):
 		_authority = previous
+		_items = original
 		return configured
 	_bonus_only = authored.is_empty()
 	return configured
@@ -131,13 +135,53 @@ func configure(
 	if not bool(configured.get("ok", false)):
 		return configured
 	_authority = authority
-	_base_items = item_registry.base_items
+	_items = item_registry
 	return {"ok": true, "error": "", "enabled": true}
 
 
-func item_name(drop: Dictionary) -> String:
+# Everlife changes health rolls on handoff. Preview that same conversion
+# without writing to a drop, to a pickup receipt or to the loot authority.
+func _shown_item(item: Dictionary, immortal: bool) -> Dictionary:
+	if immortal:
+		for affix: Dictionary in item.get("affixes",[]):
+			if affix.family_id=="maximum_health":
+				var preview := item.duplicate(true)
+				Roads.convert_health(preview)
+				return preview
+	return item
+
+
+func item_name(drop: Dictionary, immortal := false) -> String:
 	var base_id := String(drop.item.base_item_id)
-	return String(_base_items.get(base_id, {}).get("name", ""))
+	if _items==null:
+		return ""
+	var base := String(_items.base_items.get(base_id,{}).get("name",""))
+	return Names.title(_shown_item(drop.item,immortal),base)
+
+
+# Use the materialized drop. A look at the gear cannot open another slot,
+# roll again, claim it, or trigger one of the placement rules.
+func inspect_drop(drop: Dictionary, immortal := false) -> Dictionary:
+	if _items==null or drop.is_empty():
+		return {}
+	var item := _shown_item(drop.item,immortal)
+	var base: Dictionary = _items.base_items.get(item.base_item_id,{})
+	if base.is_empty():
+		return {}
+	var modifiers: Array[Dictionary] = []
+	for affix: Dictionary in item.get("affixes",[]):
+		var modifier := _items.modifier_for_affix(affix.family_id,affix.tier)
+		if modifier.is_empty() or modifier.parameter not in Names.STATS:
+			return {}
+		modifiers.append(modifier)
+	return {"words":Names.title_words(item,base.name),"modifiers":modifiers}
+
+
+func leading_modifier(item: Dictionary, immortal := false) -> Dictionary:
+	var affixes: Array = _shown_item(item,immortal).get("affixes",[])
+	if _items == null or affixes.is_empty():
+		return {}
+	return _items.modifier_for_affix(affixes[0].family_id,affixes[0].tier)
 
 
 func enabled() -> bool:

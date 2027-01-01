@@ -4,6 +4,7 @@ The authoritative production resources are those read by runtime code in `art/pr
 
 | Current resource | Retained source |
 | --- | --- |
+| Ranger campaign presentation, desktop seals, town, combat, journal and Spire | [Northstar artwork](northstar-v01/README.md) includes the sources, recipes and packing checks |
 | Side-view Ranger, five residents, three monsters, two Colossus phases and eight items | [Cast sources, prompts and atlas recipe](side-cast-v01/README.md) |
 | Side-view town, five battlefields and stalls | [Original PNGs, prompts and runtime slicing](side-world-v01/README.md) |
 | Road-facing forge/equipment shop and alternate wall runs | [Town order provenance and prompts](town-order-20261026/provenance.json); deterministic recipe in `tools/art_pipeline/town_order_v01/packing_config.json` uses the shared world-expansion packer |

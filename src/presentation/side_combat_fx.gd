@@ -2,7 +2,8 @@ extends RefCounted
 ## Procedural pixel combat VFX for the side field. Pure drawing: reads battle
 ## data passed in, never mutates it, and scatters with integer hashes (no RNG).
 ## Coordinates are in the 1280 × 720 combat stage; one world unit is 2 px.
-const Ground := preload("res://src/presentation/grounding_effects.gd")
+const Flight := preload("res://src/presentation/side_combat/flight.gd")
+const Gleam := preload("res://src/presentation/side_combat/gleam.gd")
 const OUTLINE := Color("181525")
 const AMBER := Color("ffd58c")
 const HOT := Color("ffb347")
@@ -32,442 +33,343 @@ static func outlined_px(c: CanvasItem, center: Vector2, size: float, color: Colo
 	px(c, center, size, color)
 
 
-static func bar(c: CanvasItem, from_x: float, to_x: float, y: float, thick: float, color: Color) -> void:
-	var left := roundf(minf(from_x, to_x))
-	var width := roundf(absf(to_x - from_x))
-	if width < 1:
-		return
-	c.draw_rect(Rect2(left, roundf(y - thick * 0.5), width, roundf(thick)), color)
-
-
-# --- Mobility -------------------------------------------------------------
-
-## E Dash: long amber streak, committed and unprotected. Bands trail behind
-## the body and the leading chevrons point where the dash carries the Ranger.
-static func dash(c: CanvasItem, feet: Vector2, facing: int, progress: float) -> void:
-	var back := -float(facing)
-	var length := 150.0 + 170.0 * progress
-	var fade := 1.0 - 0.45 * progress
-	var start := feet.x + back * 18
-	# Stepped bands: the body rows stretch into tapering amber ribbons.
-	var rows := [[28.0, 10.0, 1.0], [52.0, 8.0, 0.82], [76.0, 6.0, 0.64], [96.0, 4.0, 0.46]]
-	for row in rows:
-		var y: float = feet.y - row[0]
-		var reach: float = length * row[2]
-		for step in 4:
-			var a := start + back * reach * step / 4.0
-			var b := start + back * reach * (step + 1) / 4.0
-			var thick: float = maxf(2.0, row[1] - step * 2)
-			var alpha: float = fade * (1.0 - step * 0.22)
-			bar(c, a, b, y, thick + 4, Color(OUTLINE, alpha * 0.55))
-			bar(c, a, b, y, thick, Color(EMBER if step > 1 else HOT, alpha))
-			if step == 0:
-				bar(c, a, b, y, maxf(2.0, thick - 4), Color(WHITE, alpha))
-	# Scorched lane line and kicked dust at the feet.
-	bar(c, start, start + back * length, feet.y + 2, 2, Color(HOT, 0.7 * fade))
-	for i in 5:
-		var k := float(i) / 5.0
-		var dust := feet + Vector2(back * (24 + k * length * 0.6), -4 - 10 * hash01(i, 7) * (0.4 + progress))
-		px(c, dust, 6 - i, Color(AMBER, (0.75 - k * 0.6) * fade))
-	# Forward chevrons: the dash commits; there is no protective shell.
-	for i in 2:
-		var x := feet.x + facing * (34 + i * 14 + 10 * progress)
-		var y := feet.y - 56
-		for j in 4:
-			var dy := float(j) * 5
-			px(c, Vector2(x - facing * dy * 0.8, y - dy), 4, Color(AMBER, fade * (0.9 - i * 0.35)))
-			px(c, Vector2(x - facing * dy * 0.8, y + dy), 4, Color(AMBER, fade * (0.9 - i * 0.35)))
-
-
-## Shift Dodge: short teal invulnerability shell, tight to the body.
-static func dodge(c: CanvasItem, feet: Vector2, facing: int, progress: float) -> void:
-	var body := feet - Vector2(0, 57)
-	var alpha := 1.0 - 0.5 * progress
-	var radius := 58.0 - 8.0 * progress
-	# Octagonal pixel shell.
-	for i in 24:
-		var angle := i * TAU / 24
-		var dot := body + Vector2(cos(angle) * radius * 0.8, sin(angle) * radius)
-		outlined_px(c, dot.round(), 4 if i % 3 == 0 else 3, Color(TEAL_LIGHT if i % 3 == 0 else TEAL, alpha))
-	# Corner brackets read as "protected" even over busy stripes.
-	for sx in [-1, 1]:
-		for sy in [-1, 1]:
-			var corner := body + Vector2(sx * radius * 0.62, sy * radius * 0.8)
-			for k in 3:
-				px(c, corner - Vector2(sx * k * 4, 0), 4, Color(TEAL_LIGHT, alpha))
-				px(c, corner - Vector2(0, sy * k * 4), 4, Color(TEAL_LIGHT, alpha))
-	# Short teal slip trail.
-	var back := -float(facing)
-	for i in 3:
-		var y := feet.y - 30 - i * 24
-		bar(c, feet.x + back * 22, feet.x + back * (22 + 46 - i * 10), y, 4, Color(TEAL, alpha * (0.8 - i * 0.2)))
-	# Glints orbit the shell.
-	for i in 4:
-		var angle := progress * PI + i * TAU / 4
-		var glint := body + Vector2(cos(angle) * radius * 0.8, sin(angle) * radius)
-		px(c, glint.round(), 6, Color(WHITE, alpha))
-
-
-# --- Hunter's Mark ---------------------------------------------------------
-
-## Reticle around the marked foe. `remaining` is 1 at application and 0 at
-## expiry; the reticle snaps in on application and blinks before expiry.
-static func mark(c: CanvasItem, feet: Vector2, height: float, remaining: float, time: float) -> void:
-	if remaining < 0.18 and int(time * 10) % 2 == 0:
-		return
-	var center := feet - Vector2(0, height * 0.5)
-	var fresh := clampf((remaining - 0.92) / 0.08, 0.0, 1.0)
-	var pulse := 3.0 * sin(time * 6)
-	var half := Vector2(height * 0.36 + 18 + pulse + fresh * 40, height * 0.5 + 6 + pulse + fresh * 40).round()
-	var arm := 14.0
-	for sx in [-1, 1]:
-		for sy in [-1, 1]:
-			var corner: Vector2 = center + Vector2(sx * half.x, sy * half.y)
-			var h_end: Vector2 = corner - Vector2(sx * arm, 0)
-			var v_end: Vector2 = corner - Vector2(0, sy * arm)
-			c.draw_line(corner, h_end, OUTLINE, 8)
-			c.draw_line(corner, v_end, OUTLINE, 8)
-			c.draw_line(corner, h_end, MINT, 4)
-			c.draw_line(corner, v_end, MINT, 4)
-	# Side ticks aim at the body centre.
-	for sx in [-1, 1]:
-		bar(c, center.x + sx * (half.x + 4), center.x + sx * (half.x - 10), center.y, 4, MINT)
-	# Remaining-duration pips under the feet, always above the stripe band.
-	var pips := ceili(remaining * 6)
-	for i in 6:
-		var at := Vector2(feet.x - 25 + i * 10, feet.y - 14)
-		outlined_px(c, at, 4, Color(MINT if i < pips else Color("2a4d4a"), 0.95))
-
-
-# --- Arrows ----------------------------------------------------------------
-
-## Open diamonds travel along the hollow leg. Only the outbound strike
-## carries an arrowhead. Bound all work independently of group multiplicity.
-static func return_thread(c: CanvasItem, source: Vector2, origin: Vector2, progress: float, age: int) -> void:
-	var fade := 1.0 if age < 0 else (0.52 if age == 0 else 0.24)
-	var steps := clampi(ceili(source.distance_to(origin)/8.0), 8, 92)
-	var last := source
-	for i in range(1, steps+1):
-		var u := progress * i / steps
-		var point := source.lerp(origin,u)
-		point.y -= 76.0 * sin(PI*u)
-		point = point.round()
-		if i % 3 != 0:
-			c.draw_line(last,point,Color(OUTLINE,fade*0.6),4)
-			c.draw_line(last,point,Color(MINT,fade*(0.32+0.55*u)),2)
-		if i % 5 == 0:
-			px(c,point-Vector2(0,4),2,Color(TEAL_LIGHT,fade))
-		last = point
-	for j in 4:
-		var d := Vector2.from_angle(j*PI/2.0)
-		c.draw_line(last+6*d,last+6*d.orthogonal(),Color(MINT,fade),2)
-
-
-static func arrow(c: CanvasItem, tip: Vector2, dir: int, slope: float, crit: bool, count: int, age: int) -> void:
-	var forward := Vector2(dir, slope).normalized()
-	var normal := Vector2(-forward.y,forward.x)
-	if count >= 4:
-		var large := count >= 16
-		var reach := 112 if large else 78
-		for signum in [-1,1]:
-			var prev := tip
-			for j in range(1,19):
-				var u := j / 18.0
-				var spread := sin(u*TAU*1.4-age*0.55) * sin(u*PI) * (18 if large else 10)
-				var at: Vector2 = (tip - forward*reach*u + normal*signum*spread).round()
-				c.draw_line(prev,at,Color(OUTLINE,0.55),5)
-				c.draw_line(prev,at,Color(MINT if signum > 0 else ICE,1-u*0.7),3 if large else 2)
-				if large and j % 4 == 0:
-					px(c,at,5,WHITE)
-				prev = at
-		if large:
-			c.draw_line(tip-forward*74,tip,Color(TEAL,0.45),13)
-			c.draw_line(tip-forward*63,tip,TEAL_LIGHT,7)
-			px(c,tip,11,MINT)
-	var siblings := mini(count,3)
-	for s in siblings:
-		var offset := (-forward*s*9 + normal*(s-(siblings-1)*0.5)*8).round()
-		_shaft(c,tip+offset,dir,slope,crit,count>1,age,s==0)
-
-
-static func _shaft(c: CanvasItem, tip: Vector2, dir: int, slope: float, crit: bool, chain: bool, age: int, lead: bool) -> void:
-	var forward := Vector2(dir, slope).normalized()
-	var back := -forward
-	var side := Vector2(-forward.y, forward.x)
-	var tail := tip + back * 42
-	var edge := MINT if chain else (WHITE if crit else AMBER)
-	var trail_color := MINT if chain else (HOT if crit else EMBER)
-	var trail := mini(2 * age, 9 if crit else (6 if chain else 4))
-	for i in trail:
-		var k := float(i + 1) / (trail + 1)
-		var at := tail + back * (6 + i * 9) + side * (sin(age * 1.3 + i) * (2 if crit else 1))
-		px(c, at.round(), (5.0 if crit else 4.0) * (1.0 - k * 0.6), Color(trail_color, (0.85 if lead else 0.5) * (1.0 - k)))
-	c.draw_line(tail, tip + back * 4, OUTLINE, 5 if crit else 4)
-	c.draw_line(tail, tip + back * 4, WHITE if crit else edge, 2)
-	for s in [-1, 1]:
-		var o: Vector2 = side * s * 3
-		c.draw_line(tail + back * 3 + o, tail - back * 7 + o, edge, 2)
-		c.draw_line(tip + back * 7 + o, tip + back * 3, edge, 2)
-	c.draw_line(tip + back * 6, tip, WHITE, 3 if crit else 2)
-	if crit and lead:
-		var glint := 5.0 + 3.0 * float(age % 4 < 2)
-		c.draw_line(tip - Vector2(glint, 0), tip + Vector2(glint, 0), WHITE, 2)
-		c.draw_line(tip - Vector2(0, glint), tip + Vector2(0, glint), WHITE, 2)
-
-
-# --- Impacts ---------------------------------------------------------------
-
-## A chipped edge of light at entry, then splinters in the flight direction.
-## One bounded fan per target and damage type, even for saturated groups.
-static func arrow_hit(c: CanvasItem, at: Vector2, direction: int, count: int, critical: bool, t: float, seed: int) -> void:
-	var tier := 3 if count >= 16 else (2 if count >= 4 else (1 if count >= 2 else 0))
-	var hot := WHITE if critical else (TEAL_LIGHT if tier else AMBER)
-	var edge := MINT if tier else HOT
-	var core := (1.0 - smoothstep(0.0, 0.45, t))
-	var power := 1.0 + tier * 0.28 + (0.38 if critical else 0.0)
-	if core > 0:
-		var radius := roundf(12 * power * core)
-		for i in range(-3, 4):
-			var reach := radius * (1.0 - absf(i) * 0.25)
-			var y := at.y + 3 * i
-			bar(c, at.x - reach, at.x + reach, y, 3, Color(edge, 0.48 * core))
-		bar(c, at.x - direction * radius * 2.6, at.x + direction * radius, at.y, 4, Color(WHITE,core))
-		px(c, at, radius * 0.78, Color(WHITE,core))
-		if critical:
-			c.draw_line(at - Vector2(0, radius * 1.9), at + Vector2(0, radius * 1.9), Color(WHITE,core), 4)
-	var fade := 1.0 - smoothstep(0.28, 1.0, t)
-	# Crescent of displaced light on the far side of a large group.
-	if tier >= 2:
-		var wave := (14 + t * 41) * power
-		for i in range(-9,10):
-			var u := i / 9.0
-			var bend := 1.0 - 0.65 * u * u
-			var point := at + Vector2(direction * wave * bend, wave * u)
-			var length := (3 + tier * 2) * (1.0 - absf(u) * 0.8)
-			var tail := point.x - direction * length
-			bar(c, tail, point.x, point.y, 6, Color(TEAL, 0.46 * fade))
-			bar(c, tail, point.x, point.y, 3, Color(TEAL_LIGHT, 0.94 * fade))
-	for i in 7 + tier * 3:
-		var angle := (hash01(i, seed) - 0.5) * 2.6
-		var ray := Vector2(cos(angle) * direction, sin(angle))
-		if i % 4 == 0:
+## Thin directional splinters and a bow wave. A thousand arrows have the
+## same particle cost as sixteen and the number carries the exact group.
+static func arrow_hit(c: CanvasItem, at: Vector2, direction: int, count: int, critical: bool, t: float,
+		seed: int, follow_up := false) -> void:
+	var tier := 3 if count>=16 else (2 if count>=4 else (1 if count>=2 else 0))
+	var chain := follow_up or tier > 0
+	var hot := WHITE if critical else (TEAL_LIGHT if chain else AMBER)
+	var edge := MINT if chain else HOT
+	var core := 1.0-smoothstep(0.0,0.48,t)
+	var power := 1.0+tier*0.28+(0.38 if critical else 0.0)
+	var size := 53*power*(0.31+0.69*core)
+	if core>0:
+		Gleam.glow(c,at,1.83*size,Color(edge,0.78*core))
+		Gleam.draw(c,Gleam.FLASH,at-Vector2(0.22*size*direction,0),1.76*size,21,Color(hot,core))
+		Gleam.draw(c,Gleam.RAY if critical else Gleam.STAR,at,size*0.91,
+			size*(1.26 if critical else 0.67),Color(WHITE,core))
+	var fade := 1.0-smoothstep(0.28,1.0,t)
+	if tier>=2:
+		var wave := (14+t*41)*power
+		var layers := [PackedVector2Array(),PackedVector2Array()]
+		for i in range(2-ceili(wave),ceili(wave),2):
+			var u := i/wave
+			var x := roundf(at.x+direction*wave*(1.0-0.65*u*u))
+			var y := roundf(at.y+i)
+			var length := roundf((3+tier*2)*(1.0-u*u))
+			layers[0].append(Vector2(x-direction*length,y))
+			layers[0].append(Vector2(x,y))
+			layers[1].append(Vector2(x-direction*0.27*length,y))
+			layers[1].append(Vector2(x,y))
+		c.draw_multiline(layers[0],Color(TEAL,0.46*fade),2)
+		c.draw_multiline(layers[1],Color(TEAL_LIGHT,0.94*fade),2)
+	for i in 7+tier*3:
+		var angle := (hash01(i,seed)-0.5)*2.6
+		var ray := Vector2(cos(angle)*direction,sin(angle))
+		if i%4==0:
 			ray.x *= -0.75
-		var distance := (23 + 32 * hash01(i + 21, seed)) * power
-		var tip := at + ray * distance * (0.16 + 0.84 * sqrt(t)) + Vector2(0, 26 * t * t)
-		var tail := tip - ray * (4 + 8 * power) * (1.0 - t)
-		var hue := hot if i % 3 else edge
-		for j in 4:
-			var point := (tail.lerp(tip, j / 3.0) * 0.5).round() * 2.0
-			px(c, point, 2 if j < 2 else 4, Color(hue if j < 3 else WHITE, fade * (0.4 + 0.2 * j)))
+		var distance := (23+32*hash01(i+21,seed))*power
+		var tip := at+ray*distance*(0.16+0.84*sqrt(t))+Vector2(0,26*t*t)
+		_spark(c,tip,ray,(3+8*power)*(1.0-t),hot if i%3 else edge,fade,i%4==1)
 
 
-## Hit / critical / hurt / block burst. Sparks only; labels are drawn later.
+static func _spark(c: CanvasItem, tip: Vector2, dir: Vector2, length: float,
+		hue: Color, fade: float, lit: bool) -> void:
+	var destination := tip.snapped(Vector2(2,2))
+	var trail := (tip-dir*length).snapped(Vector2(2,2))
+	if trail!=destination:
+		c.draw_line(trail,destination,Color(hue,0.61*fade),2)
+	if lit:
+		Gleam.glow(c,destination,21,Color(hue,0.70*fade))
+		Gleam.star(c,destination,10,Color(WHITE,fade))
+	else:
+		px(c,destination,3,Color(hue,fade))
+
+
+## A ward catches a shot as a blue facet. An immortal Ranger answers a blow
+## with a gold and jade echo. Flesh takes a short, warm flash instead.
 static func impact(c: CanvasItem, kind: String, center: Vector2, t: float, seed: int) -> void:
-	var crit := kind == "critical"
-	var tint := RED if kind == "hurt" else (HOT if crit else (ICE if kind == "block" else WHITE))
-	var fade := 1.0 - t
-	if crit and t < 0.4:
-		var flash := (1.0 - t / 0.4)
-		var reach := 46.0 * flash + 10
-		c.draw_rect(Rect2(center.x - reach, center.y - 3, reach * 2, 6).abs(), Color(WHITE, flash))
-		c.draw_rect(Rect2(center.x - 3, center.y - reach * 0.75, 6, reach * 1.5).abs(), Color(WHITE, flash))
-		px(c, center, 18 * flash + 6, Color(AMBER, flash))
-	var sparks := 12 if crit else 8
-	for i in sparks:
-		var angle := i * TAU / sparks + hash01(i, seed) * 0.4
-		var speed := (70.0 if crit else 52.0) * (0.7 + 0.5 * hash01(i + 17, seed))
-		var at := center + Vector2.from_angle(angle) * speed * sqrt(t) + Vector2(0, 30 * t * t)
-		outlined_px(c, at.round(), (6.0 if crit else 4.0) * (1.0 - t * 0.6), Color(tint if i % 2 == 0 else WHITE, fade))
-	# Expanding square ring.
-	var ring := 16.0 + t * (64.0 if crit else 44.0)
-	for i in 12:
-		var dot := center + Vector2.from_angle(i * TAU / 12) * ring
-		px(c, dot.round(), 3, Color(tint, fade * 0.8))
-	if kind == "block":
-		for s in [-1, 1]:
-			bar(c, center.x + s * 8, center.x + s * 26, center.y - 20 + 10 * t, 4, Color(ICE, fade))
+	var tint := WHITE
+	var guard := kind=="block"
+	match kind:
+		"hurt":
+			tint = RED
+		"immortal":
+			_everlife(c,center,t,seed)
+			return
+		"block":
+			tint = ICE
+		"critical":
+			tint = HOT
+		"silence":
+			tint = Color("d89bff")
+	var fade := 1.0-smoothstep(0.17,0.90,t)
+	var flash := 1.0-smoothstep(0.0,0.35,t)
+	if guard:
+		var side := 55.0+63*sqrt(t)
+		Gleam.draw(c,Gleam.RUNE,center,side,side,Color(tint,fade))
+		Gleam.draw(c,Gleam.RUNE,center,side-15,side-15,Color(WHITE,fade))
+	Gleam.glow(c,center,109,Color(tint,0.81*flash))
+	Gleam.draw(c,Gleam.RAY,center,74*flash,80*flash,Color(WHITE,0.83*flash))
+	for i in 8:
+		var ray := Vector2.from_angle(i*TAU/8+hash01(i,seed)*0.4)
+		var speed := (72 if guard else 49)*(0.7+0.5*hash01(i+17,seed))
+		var at := center+ray*speed*sqrt(t)+Vector2(0,30*t*(t-0.56))
+		_spark(c,at,ray,12*fade,tint if i%2==0 else WHITE,fade,i%3==0)
 
 
-## Hunt warning payoff (ironfall / prism): columns plus a floor shockwave.
+# The ward catches on the rim. Preserve the face and the bow at impact.
+static func _everlife(c: CanvasItem, mid: Vector2, t: float, seed: int) -> void:
+	var alpha := 1.-smoothstep(.21,.87,t)
+	var radius := 44.+28.*sqrt(t)
+	for side in [-1,1]:
+		var edge := PackedVector2Array()
+		for j in 17:
+			var a := lerpf(-1.08,.96,float(j)/16.)
+			var p := Vector2(cos(a)*side*radius,sin(a)*63)
+			edge.append((mid+p).snapped(Vector2(2,2)))
+		c.draw_polyline(edge,Color("163444",alpha*.87),5)
+		c.draw_polyline(edge,Color(MINT,alpha),2)
+		var at := edge[8]
+		Gleam.glow(c,at,81,Color(MINT,.67*alpha))
+		Gleam.draw(c,Gleam.RUNE,at,13,21,Color(WHITE,alpha))
+		for i in 5:
+			var ray := Vector2(side,-.9+1.8*hash01(i+side,seed))
+			var pos := at+ray*(12+42*sqrt(t))+Vector2(0,(i-2)*12)
+			_spark(c,pos,ray,15*alpha,MINT,alpha,i==1)
+
+
+## The central beam or press lands first. The light then breaks across the
+## width already shown on the paving. No full-screen flash or solid wash.
 static func hunt_impact(c: CanvasItem, kind: String, floor_at: Vector2, half_width: float, t: float, seed: int) -> void:
 	var prism := kind == "prism"
-	var tint := MINT if prism else AMBER
-	var height := 340.0 if prism else 90.0
+	var tint := Color("6de3ff") if prism else HOT
 	var fade := 1.0 - t
-	c.draw_rect(Rect2(floor_at.x - half_width, floor_at.y - height, half_width * 2, height), Color(tint, 0.42 * fade))
-	for i in 7:
-		var base := floor_at + Vector2((i - 3) * half_width * 0.3, 0)
-		c.draw_line(base, base - Vector2(0, height * fade), Color(tint, fade), 4)
-	var wave := half_width + 160.0 * sqrt(t)
-	for s in [-1, 1]:
-		for k in 4:
-			var x: float = floor_at.x + s * (wave - k * 12)
-			px(c, Vector2(x, floor_at.y - 4 - k * 2), 8 - k * 2, Color(WHITE if k == 0 else tint, fade * (1.0 - k * 0.2)))
-	for i in 10:
-		var dir := (hash01(i, seed) - 0.5) * 2.0
-		var at := floor_at + Vector2(dir * half_width * 1.1 + dir * 120 * t, -(150 + 90 * hash01(i + 5, seed)) * t + 260 * t * t)
-		if at.y <= floor_at.y:
-			outlined_px(c, at.round(), 8 if not prism else 6, Color(Color("7b4838") if not prism else Color("9872fc"), fade))
-
-
-## Boss phase change: double shock ring and a light pillar.
-static func phase(c: CanvasItem, center: Vector2, t: float) -> void:
-	var fade := (1.0 - t) * (1.0 - t)
-	c.draw_rect(Rect2(center.x - 22 * fade, 0, 44 * fade, center.y + 151), Color(AMBER, 0.35 * fade))
-	for ring in [[65.0 + t * 280.0, AMBER], [52.0 + t * 190.0, WHITE]]:
-		var r: float = ring[0]
-		for i in 40:
-			var dot: Vector2 = center + Vector2.from_angle(i * TAU / 40) * Vector2(r, r * 0.6)
-			px(c, dot.round(), 4, Color(ring[1], fade))
-
-
-## Boss collapse: embers rising from the fallen silhouette.
-static func boss_embers(c: CanvasItem, feet: Vector2, t: float, seed: int) -> void:
-	var fade := 1.0 - t
+	var ground := floor_at - Vector2(0,3)
+	Gleam.draw(c,Gleam.LAMP,ground,half_width*2.55,126,Color(tint,0.78*fade))
+	if prism:
+		var height := 236.0
+		var p := ground - Vector2(0,height*0.5)
+		Gleam.draw(c,Gleam.LAMP,p,94*fade,height*1.65,Color(tint,0.92*fade))
+		c.draw_line(ground,ground-Vector2(0,height),Color("397dda",0.95*fade),23*fade)
+		c.draw_line(ground,ground-Vector2(0,height),Color(tint,fade),13*fade)
+		c.draw_line(ground,ground-Vector2(0,height),Color(WHITE,fade),6*fade)
+		Gleam.draw(c,Gleam.RAY,ground,125*fade,162*fade,Color(WHITE,fade))
+	else:
+		for i in 5:
+			var p := ground+Vector2((i-2)*24,0)
+			Gleam.glow(c,p,66*fade,Color(HOT,fade))
+			Gleam.star(c,p,41*fade,Color(WHITE,fade))
+	Gleam.draw(c,Gleam.FLASH,ground,half_width*2.25,44,Color(WHITE,fade))
 	for i in 18:
-		var x := (hash01(i, seed) - 0.5) * 220
-		var rise := fposmod(hash01(i + 40, seed) + t * 1.4, 1.0)
-		var at := feet + Vector2(x + 10 * sin(t * 9 + i), -40 - rise * 260)
-		px(c, at.round(), 6 if i % 3 == 0 else 4, Color(HOT if i % 2 else AMBER, fade * (1.0 - rise)))
+		var dir := (hash01(i,seed)-0.5)*2.0
+		var v := 98+255*hash01(i+5,seed)
+		var at := ground + Vector2(dir*half_width*(0.56+0.55*t),-(v*t-295*t*t))
+		if at.y <= ground.y:
+			if prism or i%3:
+				Gleam.draw(c,Gleam.SHARD,at,15*fade,20*fade,Color(WHITE if i%2 else tint,fade))
+				Gleam.glow(c,at,22,Color(tint,0.55*fade))
+			else:
+				outlined_px(c,at.round(),7,Color("765141",fade))
+				px(c,at-Vector2(0,2),4,Color(AMBER,fade))
 
 
-# --- Skills ----------------------------------------------------------------
-
-## Volley: arrows rain on a zone centred on the target. half_width is screen px.
-static func volley(c: CanvasItem, floor_at: Vector2, half_width: float, t: float, seed: int) -> void:
-	var fade := 1.0 - t
-	# Zone brackets on the floor so the strike area reads against stripes.
-	for s in [-1, 1]:
-		var edge: float = floor_at.x + s * half_width
-		c.draw_line(Vector2(edge, floor_at.y - 22), Vector2(edge, floor_at.y + 2), Color(OUTLINE, fade), 6)
-		c.draw_line(Vector2(edge, floor_at.y - 22), Vector2(edge, floor_at.y + 2), Color(AMBER, fade), 2)
-		bar(c, edge, edge - s * 18, floor_at.y, 2, Color(AMBER, fade))
-	# A leading strike lands on the damage tick, trailed by the rest of the rain.
-	if t < 0.36:
-		var brightness := 1.0 - t / 0.36
-		var contact := floor_at - Vector2(0, 62)
-		for i in 4:
-			c.draw_line(contact - Vector2(24,310),contact, Color(HOT,brightness*(0.14+i*0.10)),22-i*6)
-		impact(c, "critical", contact, t/0.36, seed)
-	var count := 16
-	for i in count:
-		var x := floor_at.x + (hash01(i, seed) - 0.5) * 2.0 * half_width * 0.92
-		var delay := hash01(i + 31, seed) * 0.42
-		var local := (t - delay) / 0.3
-		if local < 0.0:
-			continue
-		var ground := Vector2(roundf(x), floor_at.y - 2)
-		if local < 1.0:
-			var fall := local * local
-			var tip := ground + Vector2(-26 * (1.0 - fall), -330 * (1.0 - fall))
-			var forward := Vector2(0.08, 1.0).normalized()
-			var tail := tip - forward * 34
-			for layer in 3:
-				var trail := tail - forward * (45 - layer*12)
-				c.draw_line(trail,tip, Color(EMBER,0.10+0.09*layer), 15-4*layer)
-			c.draw_line(tail-forward*22,tip,Color(HOT,0.68),3)
-			for k in 3:
-				px(c, (tail - forward * (8 + k * 10)).round(), 4 - k, Color(AMBER, 0.7 - k * 0.2))
-			c.draw_line(tail, tip, OUTLINE, 4)
-			c.draw_line(tail, tip, AMBER, 2)
-			c.draw_line(tip - forward * 6, tip, WHITE, 3)
-			for sign_x in [-1,1]:
-				c.draw_line(tip+Vector2(sign_x*5,-9),tip, AMBER, 3)
-			for s in [-1, 1]:
-				c.draw_line(tail + Vector2(s * 3, 0), tail - forward * 7 + Vector2(s * 3, 0), HOT, 2)
-		else:
-			var after := clampf(local - 1.0, 0.0, 1.0)
-			var stuck := 1.0 - after
-			c.draw_line(ground - Vector2(3, 22), ground, Color(OUTLINE, stuck), 4)
-			c.draw_line(ground - Vector2(3, 22), ground, Color(AMBER, stuck), 2)
-			if after < 0.5:
-				for k in 4:
-					var puff := ground + Vector2((k - 1.5) * 8 * (1 + after * 2), -6 - 10 * after * (1 + k % 2))
-					px(c, puff.round(), 6 - after * 6, Color(Color("d9c3a0"), 1.0 - after * 2))
-	if t < 0.25:
-		var f := 1.0 - t / 0.25
-		bar(c, floor_at.x - half_width, floor_at.x + half_width, floor_at.y - 340, 4, Color(AMBER, 0.6 * f))
-
-
-## Frost nova: ring expands along the floor from the Ranger, raising ice spikes.
-static func frost(c: CanvasItem, floor_at: Vector2, radius: float, t: float, seed: int) -> void:
-	var grow := 1.0 - pow(1.0 - t, 3)
-	var r := radius * grow
-	var fade := 1.0 - t * t
-	var body := floor_at - Vector2(0, 57)
-	if t < 0.2:
-		var f := 1.0 - t / 0.2
-		Ground.draw_pool(c,body,165,ICE,0.83*f)
-	# Bright advancing rim. The light pools stay above the danger stripes.
-	for side in [-1,1]:
-		var edge := floor_at + Vector2(r*side,-14)
-		Ground.draw_pool(c,edge,120,ICE,0.85*fade)
-		for k in 3:
-			var arc := PackedVector2Array()
-			for j in 21:
-				var theta := j*PI/20
-				arc.append((floor_at + Vector2(cos(theta)*r*(1-k*0.05), -9+side*sin(theta)*(18-3*k)*grow)).round())
-			c.draw_polyline(arc,Color(ICE if k==0 else DEEP_ICE,fade*(0.80-k*0.18)), 3)
-	c.draw_arc(body, r*0.42, t, TAU+t, 48,Color(DEEP_ICE,fade*0.40),6)
-	c.draw_arc(body, r*0.42, t, TAU+t, 48,Color(ICE,fade*0.66),2)
-	# Body burst ring.
-	for i in 28:
-		var dot := body + Vector2.from_angle(i * TAU / 28 + t) * r * 0.42
-		outlined_px(c, dot.round(), 6 if i % 4 == 0 else 4, Color(ICE if i % 2 else WHITE, fade * 0.9))
-	# Floor ellipse ring.
-	for i in 48:
-		var angle := i * TAU / 48
-		var dot := floor_at + Vector2(cos(angle) * r, sin(angle) * r * 0.08 - 2)
-		px(c, dot.round(), 6 if i % 2 == 0 else 4, Color(DEEP_ICE if sin(angle) < 0 else ICE, fade * 0.85))
-	# Ice spikes rise where the front has passed.
-	for j in range(-6, 7):
-		if j == 0:
-			continue
-		var off := float(j) / 6.0 * radius
-		if absf(off) > r:
-			continue
-		var age := clampf((r - absf(off)) / (radius * 0.35), 0.0, 1.0)
-		var tall := (22.0 + 42.0 * hash01(j + 6, seed)) * minf(age * 2.0, 1.0) * (1.0 - smoothstep(0.7, 1.0, t))
-		var base := floor_at + Vector2(roundf(off), -2)
-		var peak := base + Vector2(signf(off)*roundf(tall*0.34), -tall)
-		var right := base+Vector2(11,0)
-		var left := base-Vector2(11,0)
-		c.draw_polygon(PackedVector2Array([left,peak,right]),PackedColorArray([Color(DEEP_ICE,fade),Color(WHITE,fade),Color(ICE,fade)]))
-		c.draw_line(base,peak,Color(WHITE,fade),2)
-		var steps := int(tall / 6)
-		for k in steps:
-			var w := maxf(2.0, 12.0 - k * 12.0 / maxf(steps, 1))
-			c.draw_rect(Rect2(roundf(base.x - w * 0.5) - 2, base.y - (k + 1) * 6 - 2, roundf(w) + 4, 8), Color(OUTLINE, fade * 0.7))
-		for k in steps:
-			var w := maxf(2.0, 12.0 - k * 12.0 / maxf(steps, 1))
-			c.draw_rect(Rect2(roundf(base.x - w * 0.5), base.y - (k + 1) * 6, roundf(w), 6), Color(WHITE if k == steps - 1 else (ICE if k % 2 else DEEP_ICE), fade))
-	# Drifting frost motes.
+## Three lead arrows strike the primary target on the damage tick. The
+## following rain has a fixed spread in the marked radius and no extra hits.
+static func volley(c: CanvasItem, floor_at: Vector2, half_width: float, t: float, seed: int,
+		height: float, side: int) -> void:
+	var crimson := Color("ff4825")
+	var sun := Color("ffd265")
+	var contact := floor_at-Vector2(0,height)
+	if t<0.37:
+		var k := 1.0-t/0.37
+		for i in [-1,0,1]:
+			var dir := Vector2(side*0.26+i*0.06,1).normalized()
+			var at := contact+Vector2(i*14,absf(i)*13)
+			_streak(c,at,dir,minf(297.0,floor_at.y-height-108)*k,crimson,k)
+			Flight.stamp(c,Flight.VOLLEY,at,dir,2,Color(WHITE,k))
+		Gleam.draw(c,Gleam.RAY,contact,144*k,148*k,Color(WHITE,k))
+		Gleam.glow(c,contact,157,Color(crimson,0.74*k))
+	# Drop in alternating columns so there is never a solid curtain.
 	for i in 14:
-		var a := hash01(i, seed) * TAU
-		var d := r * (0.3 + 0.7 * hash01(i + 9, seed))
-		var mote := body + Vector2(cos(a) * d, sin(a) * d * 0.5 - 20 * t)
-		px(c, mote.round(), 3, Color(WHITE, fade * 0.8))
-
-
-## Frost-bound ordinary foe: icy shards clamp the feet. `remaining` runs 1 -> 0
-## over the freeze; shards thin out and crack as it ends.
-static func frozen(c: CanvasItem, feet: Vector2, height: float, remaining: float, seed: int) -> void:
-	var span := height * 0.42
-	var alpha := clampf(0.35 + remaining, 0.0, 1.0)
-	c.draw_rect(Rect2(roundf(feet.x - span), feet.y - 6, roundf(span * 2), 6), Color(ICE, 0.35 * alpha))
-	for j in 7:
-		var off := (float(j) / 6.0 - 0.5) * 2.0 * span
-		var keep := hash01(j, seed) < 0.25 + remaining
-		if not keep:
+		var f := (i+0.18+0.64*hash01(i,seed))/14
+		var x := roundf(floor_at.x+(f*2.0-1.0)*half_width)
+		var delay := hash01(i+31,seed)*0.37
+		var u := (t-delay)/0.31
+		if u<0 or u>=1.92:
 			continue
-		var tall := (14.0 + 22.0 * hash01(j + 11, seed)) * (0.6 + 0.4 * remaining)
-		var lean := (hash01(j + 23, seed) - 0.5) * 6
-		var steps := maxi(2, int(tall / 5))
-		for k in steps:
-			var w := maxf(2.0, 10.0 - k * 10.0 / steps)
-			var at := Vector2(roundf(feet.x + off + lean * k / steps - w * 0.5), feet.y - (k + 1) * 5)
-			c.draw_rect(Rect2(at - Vector2(2, 2), Vector2(roundf(w) + 4, 9)), Color(OUTLINE, 0.7 * alpha))
-		for k in steps:
-			var w := maxf(2.0, 10.0 - k * 10.0 / steps)
-			var at := Vector2(roundf(feet.x + off + lean * k / steps - w * 0.5), feet.y - (k + 1) * 5)
-			c.draw_rect(Rect2(at, Vector2(roundf(w), 5)), Color(WHITE if k == steps - 1 else (ICE if k % 2 else DEEP_ICE), alpha))
+		var ground := Vector2(x,floor_at.y-4-2*(i%4))
+		var pitch := Vector2(side*(0.21+0.11*hash01(i+42,seed)),1).normalized()
+		if u<1:
+			var p := (ground-pitch*(1-pow(u,1.5))*327).round()
+			var alpha := smoothstep(0,0.12,u)
+			_streak(c,p,pitch,82+27*u,crimson,alpha)
+			Flight.stamp(c,Flight.VOLLEY,p,pitch,1.45,Color(WHITE,alpha))
+			Gleam.star(c,p,17,Color(sun,alpha))
+		else:
+			var rest := u-1
+			var fade := 1-smoothstep(0.23,0.92,rest)
+			var point := pitch.rotated(0.16*sin(rest*23)*fade)
+			Flight.stamp(c,Flight.VOLLEY,ground,point,1.14,Color(1,0.87,0.74,fade))
+			var flash := 1-smoothstep(0,0.38,rest)
+			Gleam.star(c,ground,24*flash,WHITE)
+			Gleam.glow(c,ground,51*fade,Color(crimson,0.82*fade))
+			for j in 3:
+				var dust := ground+Vector2((j-1)*35.0*rest,-(16+j*3)*sin(rest*PI))
+				Gleam.star(c,dust,9,Color(sun,fade))
+
+
+static func _streak(c: CanvasItem, tip: Vector2, direction: Vector2, reach: float, tone: Color, alpha: float) -> void:
+	if reach<2:
+		return
+	var tail := tip-direction*reach
+	for j in 6:
+		var p := tail.lerp(tip,j/6.0)
+		var q := tail.lerp(tip,(j+1)/6.0)
+		var fade := alpha*(0.14+j*0.15)
+		c.draw_line(p,q,Color(tone,fade*0.31),11+j)
+		c.draw_line(p,q,Color(tone,fade),3+j*0.75)
+		c.draw_line(p,q,Color(WHITE,fade),2)
+	Gleam.glow(c,tip-direction*7,52,Color(tone,alpha*0.71))
+
+
+static func charge_wake(c: CanvasItem, feet: Vector2, direction: int, tick: int) -> void:
+	var base := feet-Vector2(direction*26,4)
+	Gleam.draw(c,Gleam.LAMP,base-Vector2(direction*36,0),162,33,Color(EMBER,0.64))
+	for i in 12:
+		var t := posmod(tick+5*i,13)/13.0
+		var p := base-Vector2(direction*137*t,sin(PI*t)*(13+i%5*9))
+		var heat := 1.0-smoothstep(0.2,0.94,t)
+		var slope := Vector2(-direction,-0.58*cos(PI*t)).normalized()
+		if i%3:
+			_spark(c,p,slope,25*heat,AMBER if i%2 else RED,heat,i%5==0)
+		else:
+			Gleam.draw(c,Gleam.LAMP,p,46+35*t,34+20*t,Color(EMBER,0.73*heat))
+
+
+static func ward(c: CanvasItem, center: Vector2, radius: float, time: float) -> void:
+	for i in 8:
+		var angle := i*TAU/8+0.12*sin(time)
+		var point := center+Vector2.from_angle(angle)*radius
+		var arc := PackedVector2Array()
+		for j in range(-4,5):
+			arc.append((center+Vector2.from_angle(angle+j*0.086)*radius).snapped(Vector2(2,2)))
+		var pulse := 0.5+0.5*sin(time*4+i)
+		c.draw_polyline(arc,Color("173763d0"),7)
+		c.draw_polyline(arc,Color(ICE,0.66+0.32*pulse),3)
+		Gleam.glow(c,point,55,Color(ICE,0.34+pulse*0.34))
+		Gleam.draw(c,Gleam.SHARD,point,31,18,OUTLINE)
+		Gleam.draw(c,Gleam.SHARD,point,23,14,DEEP_ICE)
+		Gleam.draw(c,Gleam.RUNE,point,21,13,TEAL_LIGHT)
+		Gleam.star(c,point,7+15*pulse,WHITE)
+
+
+static func strike(c: CanvasItem, at: Vector2, width: float, kind: String, dir: int, t: float, seed: int, accent := Color.TRANSPARENT) -> void:
+	if kind in ["contact","sweep"]:
+		_cut(c,at,width,dir,kind=="sweep",t,accent)
+	elif kind=="silence":
+		_chime(c,at,width,t)
+	else:
+		_bolt(c,at,width,t,seed)
+
+
+## An unbroken, two-pixel stepped blade. Its leading edge crosses the full
+## range on the damaging frame. The tail then peels away from the hand.
+static func _cut(c: CanvasItem, at: Vector2, width: float, dir: int, heavy: bool, t: float, accent: Color) -> void:
+	var ink := accent.darkened(.66) if accent.a>0 else Color("880f22")
+	var edge := accent if accent.a>0 else Color("ff4923")
+	var sheen := accent.lightened(.45) if accent.a>0 else Color("ff9d50")
+	var height := 149.0 if heavy else 83.0
+	var fade := 1.0-smoothstep(0.19,1.0,t)
+	var extent := width*2
+	var first := t*t*0.94
+	var shadow := PackedVector2Array()
+	var inner := PackedVector2Array()
+	var rim := PackedVector2Array()
+	var echo := PackedVector2Array()
+	for j in range(ceili(first*width)*2,ceili(extent),2):
+		var u := float(j)/extent
+		var bend := sin(PI*(u-first)/(1.0-first))
+		var x := roundf(at.x+dir*(j-width))
+		var y := roundf(at.y-(1.0-u)*height-12-0.24*height*sin(PI*u)+19*t)
+		var h := roundf((19 if heavy else 11)*bend*fade)
+		var low := Vector2(x,y+h*0.45)
+		claw_line(shadow,low+Vector2(0,3),h+8)
+		claw_line(inner,low,h+2)
+		claw_line(rim,low,h*0.42+1.6)
+		var tip := Vector2(x,y-0.25*bend*height)
+		claw_line(echo,tip,maxf(1,0.21*h))
+	c.draw_multiline(shadow,Color(ink,fade*0.73),2)
+	c.draw_multiline(inner,Color(edge,fade),2)
+	c.draw_multiline(echo,Color(sheen,fade*0.85),2)
+	c.draw_multiline(rim,Color(WHITE,fade),2)
+	var tip := at+Vector2(width*dir*0.83,-16)
+	Gleam.draw(c,Gleam.LAMP,tip,94,86,Color(edge,fade))
+	Gleam.star(c,tip,48*fade,WHITE)
+	for i in 7:
+		var p := tip+Vector2(-dir*i*width*0.18,-9*i)
+		_spark(c,p+Vector2(dir*(22+i*4)*t,-sin(PI*t)*33),Vector2(dir,-0.55),17*fade,sheen,fade,i%3==1)
+
+
+static func claw_line(lines: PackedVector2Array, end: Vector2, length: float) -> void:
+	lines.append(end)
+	lines.append(end-Vector2(0,roundf(length)))
+
+
+## The bell's violet peal runs back along the same paving as the warning.
+static func _chime(c: CanvasItem, at: Vector2, width: float, t: float) -> void:
+	var tint := Color("d48bff")
+	var fade := 1.0-t
+	var foot := at-Vector2(0,4)
+	Gleam.draw(c,Gleam.LAMP,foot,width*2.14,190,Color(tint,fade))
+	Gleam.draw(c,Gleam.FLASH,foot,width*2.3,26,Color(WHITE,fade))
+	for i in 3:
+		var size := width*(0.86+0.23*t-i*0.22)
+		var p := foot-Vector2(0,8+31*t+i*9)
+		var rim := PackedVector2Array()
+		for j in range(49):
+			var ray := Vector2.from_angle(TAU*j/48.0)
+			rim.append((p+ray*Vector2(size,11+0.024*size)).snapped(Vector2(2,2)))
+		c.draw_polyline(rim,Color("8d39c4",fade*0.6),9)
+		c.draw_polyline(rim,Color(WHITE.lerp(tint,i/3.0),fade),3)
+		for side in [-1,1]:
+			Gleam.star(c,p+Vector2(size*side,0),24*fade,WHITE)
+
+
+static func _bolt(c: CanvasItem, at: Vector2, width: float, t: float, seed: int) -> void:
+	var fade := 1.0-t
+	var foot := at-Vector2(0,4)
+	Gleam.draw(c,Gleam.LAMP,foot,width*2.74,120,Color(Flight.LAVA,fade))
+	Gleam.draw(c,Gleam.FLASH,foot,width*2.32,34,Color(WHITE,fade))
+	Gleam.draw(c,Gleam.RAY,foot,72*fade,134*fade,Color(AMBER,fade))
+	for i in 11:
+		var ray := Vector2.from_angle(-0.34-hash01(i,seed)*2.45)
+		var v := 24+82*hash01(i+12,seed)
+		var tip := foot+ray*v*(0.12+0.64*sqrt(t))+Vector2(0,t*t*38)
+		if tip.y<=at.y:
+			_spark(c,tip,ray,14*fade,AMBER if i%3 else RED,fade,i%3==1)
+
+
+static func enemy_vitals(c: CanvasItem, at: Vector2, width: int, ratio: float, elite: bool, selected: bool, flash: bool) -> void:
+	var x := roundf(at.x-width*0.5)
+	var y := roundf(at.y)
+	var edge := AMBER if elite else Color("d5966b") if selected else Color("826263")
+	var fill := Color("ffc667") if elite else Color("ed5743")
+	var length := roundf(width*clampf(ratio,0.0,1.0))
+	c.draw_rect(Rect2(x-3,y-2,width+6,11),Color("0c1021"))
+	c.draw_rect(Rect2(x,y,width,7),Color("421e2b"))
+	c.draw_rect(Rect2(x,y,length,6),fill.lightened(0.45) if flash else fill)
+	c.draw_rect(Rect2(x,y,length,2),Color("ffe4a0") if elite else Color("ffa582"))
+	c.draw_rect(Rect2(x,y+5,length,2),Color("5f1926a9"))
+	for side in [-1,1]:
+		var cap := Vector2(x-2 if side<0 else x+width+2,y+3)
+		for i in 5:
+			var size := 2*(5-i)
+			c.draw_rect(Rect2(cap.x+i*side,cap.y-size/2.0,2,size),OUTLINE)
+		px(c,cap,6,edge)
+		px(c,cap,2,OUTLINE)
+		if elite:
+			for i in 4:
+				px(c,cap+Vector2((i+2)*side,-i-1),4,edge)
+			px(c,cap+Vector2(6*side,-6),3,WHITE)

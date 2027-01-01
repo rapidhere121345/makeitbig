@@ -28,7 +28,8 @@ func _initialize() -> void:
 	_expect_hex(CombatPalette.COPPER_DULL, "896043", "CombatPalette.COPPER_DULL")
 	_expect_hex(CombatPalette.COLD, "61a6a5", "CombatPalette.COLD")
 	# Widgets.
-	_expect_hex(TalentBoard.COPPER, "ad7950", "RangerTalentBoard.COPPER")
+	_expect_hex(TalentBoard.BRASS, "ffce80", "RangerTalentBoard.BRASS")
+	_expect_hex(TalentBoard.JADE, "7df7cb", "RangerTalentBoard.JADE")
 	_expect_hex(TalentBoard.BONE, "e9ddc3", "RangerTalentBoard.BONE")
 	_expect_hex(TalentBoard.INK, "111820", "RangerTalentBoard.INK")
 	_expect_hex(MotionOverlay.INK, "111820", "RangerMotionOverlay.INK")

@@ -8,7 +8,7 @@ const MODIFIER_MIN_WIDTH := 260
 ## 1536px is the complete workspace at 1600x900 after the page gutters; wider
 ## windows keep that useful density and centre the content in the extra room.
 const MAX_CONTENT_WIDTH := 1536.0
-const LOADOUT_MAX_HEIGHT := 720.0
+const LOADOUT_MAX_HEIGHT := 900.0
 const SUPPORTING_PAGE_MAX_HEIGHT := 660.0
 const LOADOUT_WEIGHTS := [0.38, 0.62]
 ## Forge keeps setup on the left and one decision surface on the right. The old

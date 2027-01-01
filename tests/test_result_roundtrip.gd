@@ -55,7 +55,7 @@ func _run() -> void:
 	var result: Control = game.current_screen
 	var review := result.find_children("ReviewDrop_*", "Button", true, false)[0] as Button
 	_expect(review.text == "Compare at Loadout" and not review.disabled
-		and result.get_equipment_card_summaries()[0].contains("Stored, Not Equipped"),
+		and result.get_equipment_card_summaries()[0].contains("In Bag"),
 		"fresh drop state/action is wrong: %s / %s" % [review.text, result.get_equipment_card_summaries()], failures)
 	review.pressed.emit()
 	await _frames(3)
@@ -81,7 +81,7 @@ func _run() -> void:
 		"equipping rewrote the acquisition receipt", failures)
 	(result.find_child("EquipmentDetailButton", true, false) as Button).pressed.emit()
 	var detail := result.find_child("EquipmentDetailBody", true, false) as Label
-	_expect(detail.text.contains("At acquisition: added to equipment storage") and detail.text.contains("Currently equipped and in use")
+	_expect(detail.text.contains("Stats as found  ·  Now equipped") and not detail.text.contains("In your bag")
 		and not detail.text.contains("Not equipped; current build unchanged"),
 		"equipment detail mixed historical reward and current equipment state", failures)
 	(result.find_child("EquipmentDetailClose", true, false) as Button).pressed.emit()
@@ -95,7 +95,7 @@ func _run() -> void:
 		_return_to_result(game, failures)
 		await _frames(3)
 		result = game.current_screen
-		_expect(result.get_equipment_card_summaries()[0].contains("Stored, Not Equipped")
+		_expect(result.get_equipment_card_summaries()[0].contains("In Bag")
 			and (result.find_children("ReviewDrop_*", "Button", true, false)[0] as Button).text == "Compare at Loadout"
 			and game.application_state.last_result == receipt,
 			"unequip return failed to refresh status or changed reward facts: %s" % [result.get_equipment_card_summaries()], failures)

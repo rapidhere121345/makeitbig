@@ -12,7 +12,7 @@ v1.0.0 follows one Ranger. In the Spire, any build that delivers enough damage w
 
 ## The first threshold
 
-In the [Ranger model](../src/systems/piercing_arrow_model.gd), let *p* be the chance of a successful continuation. With Breeding Split and Pack Hunt Mark connected, a success produces two successors. The expected number per arrow is **R = 2p**. Without both connections the current model uses **R = p**.
+In the [Ranger model](../src/systems/piercing_arrow_model.gd), let *p* be the chance of a successful continuation. With Split Shot and Shared Prey connected, a success produces two successors. The expected number per arrow is **R = 2p**. Without both connections the current model uses **R = p**.
 
 | Continuation | R with both effects | Expected size of the next generation |
 | --- | --- | --- |
